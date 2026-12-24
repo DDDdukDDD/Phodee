@@ -3,6 +3,7 @@ const ICONS = {
   sent: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" />,
   events: <><rect x="3" y="5" width="18" height="16" /><path d="M3 10h18M8 2v5M16 2v5" /></>,
   prep: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
+  plans: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.5" /></>,
 };
 
 export interface RailItem {

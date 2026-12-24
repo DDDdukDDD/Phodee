@@ -467,6 +467,50 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .sign .links { justify-content: flex-start; }
 @media (max-width: 560px) { .sign { grid-template-columns: 1fr; } .sign > img, .sign > span { max-height: 52dvh; width: auto; margin-inline: auto; } }
 
+/* ---------- Trial events and packages ---------- */
+.trial { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px 10px 16px; background: var(--soft, var(--wall)); border-radius: 12px; font-size: 14px; line-height: 1.5; }
+.trial b { color: var(--acc); margin-right: 4px; }
+.trial.full { background: #FDECEA; color: #7A1D12; }
+.trial.full b { color: var(--bad); }
+.trial .go { min-height: 38px; padding: 0 16px; font-size: 14px; }
+[data-theme="dark"] .trial.full { background: #3A1A17; color: #F7C9C3; }
+.go.quiet { background: transparent; color: var(--acc); border: 1px solid var(--line); }
+.go.quiet:hover:not(:disabled) { border-color: var(--acc); }
+.plans { display: grid; gap: 22px; align-content: start; }
+.plans > section { display: grid; gap: 10px; }
+.plans h1 { margin: 0; }
+.plans h2 { margin: 0; }
+.plans .now { grid-template-columns: 1fr auto; align-items: end; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
+.plans .now p { margin: 4px 0 0; }
+.plans .trial-now { border-color: var(--acc); }
+.tag { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--soft, var(--wall)); color: var(--acc); font-size: 13px; font-weight: 700; }
+.plan-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
+.plan-cards > li { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; padding: 20px 18px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
+.plan-cards > li.pop { border: 2px solid var(--acc); padding: 19px 17px 17px; }
+.plan-cards > li > i { position: absolute; top: -12px; left: 16px; padding: 2px 10px; border-radius: 999px; background: var(--mark, var(--acc)); color: #0B1B2B; font: 700 12px/1.6 inherit; font-style: normal; }
+.plan-cards .price { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+.plan-cards .price small { font-size: 14px; font-weight: 500; color: var(--mute); letter-spacing: 0; }
+.plan-cards ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; color: var(--mute); }
+.plan-cards .go { min-height: 44px; font-size: 15px; }
+.plans .calc { display: grid; grid-template-columns: minmax(0, 240px) 1fr; gap: 6px 18px; align-items: end; }
+.plans .calc p { margin: 0 0 10px; }
+.plans .kit { padding: 18px 20px; border-radius: 16px; background: var(--soft, var(--wall)); }
+.plans .kit p { margin: 0; }
+table.paid { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.paid th { text-align: left; font-weight: 500; color: var(--mute); border-bottom: 1px solid var(--line); padding: 8px 6px; }
+table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
+.pay .promptpay { display: grid; justify-items: center; gap: 4px; padding: 22px; border: 2px dashed var(--line); border-radius: 16px; text-align: center; }
+.pay .promptpay span { font-weight: 700; color: var(--acc); }
+.pay .promptpay b { display: grid; place-items: center; width: 150px; height: 150px; background: repeating-linear-gradient(45deg, var(--wall) 0 8px, var(--in) 8px 16px); border-radius: 10px; color: var(--mute); font-weight: 600; }
+.pay .promptpay small { color: var(--mute); }
+.kinds-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.kinds-row button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--in); font-size: 14px; }
+.kinds-row [aria-pressed="true"] { border-color: var(--acc); background: var(--soft, var(--wall)); color: var(--acc); font-weight: 700; }
+@media (max-width: 640px) {
+  .plans .now, .plans .calc { grid-template-columns: 1fr; }
+  .plans .calc p { margin: 0; }
+}
+
 /* ---------- Phodee: clear blue, one bold sans, rounded controls (data-color="phodee") ---------- */
 [data-color="phodee"] {
   --bg: #F4F7FB; --wall: #E8EEF5; --in: #FFFFFF; --line: #D9E2EC;

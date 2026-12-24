@@ -27,6 +27,8 @@ export interface CloudBranding {
   accent?: string;
   /** The event's logo, from this site, for brand cards. */
   logoUrl?: string | null;
+  /** A trial event: the card is stamped "ตัวอย่าง" until the event is opened for real. */
+  sample?: boolean;
 }
 
 /** Dark words on a light colour, white words on a dark one. */
@@ -285,6 +287,7 @@ export interface CardInput {
 
 export async function composeStripInBrowser(params: CardInput): Promise<{ printBlob: Blob; stripBlob: Blob; stripDataUrl: string; printWidth: number; printHeight: number }> {
   const { print, strip } = params.template.plain ? await drawPlain(params) : await drawCard(params);
+  if (params.branding.sample) stampSample(print, strip);
   const [printBlob, stripBlob] = await Promise.all([canvasToJpegBlob(print, 0.94), canvasToJpegBlob(strip, 0.92)]);
   return { printBlob, stripBlob, stripDataUrl: strip.toDataURL("image/jpeg", 0.78), printWidth: print.width, printHeight: print.height };
 }
@@ -292,7 +295,32 @@ export async function composeStripInBrowser(params: CardInput): Promise<{ printB
 /** The same card for the screen only, without making the files to send. */
 export async function previewCard(params: CardInput): Promise<string> {
   const { strip } = params.template.plain ? await drawPlain(params, 1400) : await drawCard(params);
+  if (params.branding.sample) stampSample(strip);
   return strip.toDataURL("image/jpeg", 0.78);
+}
+
+/** Diagonal "ตัวอย่าง · Phodee" across the whole card, faint enough to see the photo, plain enough not to crop out. */
+function stampSample(...canvases: HTMLCanvasElement[]) {
+  for (const canvas of new Set(canvases)) {
+    const ctx = canvas.getContext("2d")!;
+    const { width, height } = canvas;
+    const size = Math.round(Math.min(width, height) / 13);
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(-Math.PI / 6);
+    ctx.font = `700 ${size}px "Anuphan", "IBM Plex Sans Thai", Arial, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = Math.max(2, size / 22);
+    ctx.strokeStyle = "rgba(11, 27, 43, 0.16)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.38)";
+    const reach = Math.hypot(width, height);
+    for (let y = -reach / 2; y <= reach / 2; y += size * 4.2) {
+      ctx.strokeText("ตัวอย่าง · Phodee", 0, y, reach);
+      ctx.fillText("ตัวอย่าง · Phodee", 0, y, reach);
+    }
+    ctx.restore();
+  }
 }
 
 /** The whole photo in its own shape. Colour and zoom still apply; nothing is written on it. */

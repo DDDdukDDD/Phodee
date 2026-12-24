@@ -10,6 +10,7 @@ import { getCloudTemplate } from "../lib/templates";
 import {
   api,
   ApiError,
+  TRIAL_PHOTOS,
   type Photo,
   type Printer,
   type Role,
@@ -68,6 +69,23 @@ function savedLook(event: StudioEvent): CardLook {
   }
 }
 
+/** A trial event says plainly what it allows, and how to lift it. */
+function TrialBar({ used, onPlans }: { used: number; onPlans?: () => void }) {
+  const full = used >= TRIAL_PHOTOS;
+  return (
+    <div className={full ? "trial full" : "trial"} role="status">
+      <span>
+        <b>{full ? "ครบ 50 รูปแล้ว" : "ทดลองฟรี"}</b> ใช้แล้ว {Math.min(used, TRIAL_PHOTOS)} จาก {TRIAL_PHOTOS} รูป · การ์ดมีคำว่า “ตัวอย่าง” · อัลบั้มเก็บ 3 วัน
+      </span>
+      {onPlans && (
+        <button className="go fit small" onClick={onPlans}>
+          เปิดงานจริง ฿390
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function PhotosPane(props: {
   event: StudioEvent;
   role: Role;
@@ -83,6 +101,8 @@ export function PhotosPane(props: {
   notify: (m: string) => void;
   onSent: (s: Sent) => void;
   onEventChanged: () => Promise<void>;
+  /** Opens the packages screen, for the owner. */
+  onPlans?: () => void;
 }) {
   const { event, photos, zone, look, notify, printer } = props;
   const [picked, setPicked] = useState<Photo[]>([]);
@@ -195,9 +215,10 @@ export function PhotosPane(props: {
         watermarkText: event.watermarkEnabled ? event.studioCredit : "",
         accent: event.themeAccent,
         logoUrl: event.logoCardUrl,
+        sample: event.plan === "trial",
       },
     }),
-    [template, picked, fit, crops, tone, lab, words, event.watermarkEnabled, event.studioCredit, event.themeAccent, event.logoCardUrl]
+    [template, picked, fit, crops, tone, lab, words, event.watermarkEnabled, event.studioCredit, event.themeAccent, event.logoCardUrl, event.plan]
   );
 
   useEffect(() => {
@@ -315,23 +336,31 @@ export function PhotosPane(props: {
       if (files.length === 0) return;
       const folder = zone || event.activeFolder;
       const bad: File[] = [];
+      let full = "";
       setFailed([]);
       for (let i = 0; i < files.length; i++) {
         setProgress({ done: i, total: files.length });
         try {
           await uploadPhoto(event.id, await preparePhoto(files[i]), folder);
-        } catch {
+        } catch (err) {
+          // A full trial event refuses every photo after this one: retrying would not help.
+          if (err instanceof ApiError && err.code === "TRIAL_LIMIT") {
+            full = err.message;
+            break;
+          }
           bad.push(files[i]);
         }
       }
       setProgress(null);
       setFailed(bad);
-      if (bad.length < files.length) {
+      if (full) notify(full);
+      else if (bad.length < files.length) {
         notify(`เพิ่ม ${files.length - bad.length} รูป${folder ? `ใน “${folder}”` : ""} แล้ว`);
       }
       await refresh();
+      if (event.plan === "trial") await props.onEventChanged();
     },
-    [event.id, event.activeFolder, zone, notify, refresh]
+    [event.id, event.activeFolder, event.plan, zone, notify, refresh, props.onEventChanged]
   );
 
   const onFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -476,6 +505,12 @@ export function PhotosPane(props: {
         </Sections>
         {joining && <CameraDialog camera={props.camera} onClose={() => setJoining(false)} />}
         {sign && <EventSign event={event} onClose={() => setSign(false)} />}
+        {event.plan === "trial" && (
+          <TrialBar
+            used={Math.max(event.photoCount || 0, !zone && !look.q.trim() ? photos.total : 0)}
+            onPlans={props.onPlans}
+          />
+        )}
         {finding && (
           <div className="find">
             <input

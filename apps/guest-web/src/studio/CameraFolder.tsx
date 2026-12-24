@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { StudioEvent } from "./api";
+import { ApiError, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 import { preparePhoto, uploadPhoto } from "./upload";
 
@@ -141,9 +141,11 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
     let over = false;
     let count = 0;
     let misses = 0;
+    // A full trial event refuses photos; ask again only now and then, so a long day does not hammer it.
+    let fullUntil = 0;
 
     const look = async () => {
-      if (busy || over) return;
+      if (busy || over || Date.now() < fullUntil) return;
       busy = true;
       let problem = "";
       try {
@@ -169,8 +171,12 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
           if (over) return;
           try {
             await uploadPhoto(eventId, ready, latest.current.into);
-          } catch {
-            problem = "ส่งรูปขึ้นไม่ได้ กำลังลองใหม่เอง ดูว่าเครื่องนี้มีเน็ต";
+          } catch (err) {
+            const full = err instanceof ApiError && err.code === "TRIAL_LIMIT";
+            if (full) fullUntil = Date.now() + 30_000;
+            problem = full
+                ? `${err.message} รูปที่เหลือยังอยู่ในกล้อง จะส่งต่อให้เองเมื่อเปิดงานจริง`
+                : "ส่งรูปขึ้นไม่ได้ กำลังลองใหม่เอง ดูว่าเครื่องนี้มีเน็ต";
             break;
           }
           seen.add(p.key);

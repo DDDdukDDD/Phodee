@@ -29,7 +29,25 @@ export interface StudioEvent {
   /** Newest photo and newest card, shown when no cover is chosen. */
   photoUrl?: string | null;
   cardUrl?: string | null;
+  /** "trial" until the owner opens the event for real; then the package bought. */
+  plan?: Plan;
+  kind?: EventKind;
+  /** Cards a guest has opened at least once. */
+  scannedCount?: number;
 }
+
+export type Plan = "trial" | "signature" | "brand" | "pack" | "company";
+export type EventKind = "wedding" | "company" | "school" | "restaurant" | "party" | "other";
+export const EVENT_KINDS: [EventKind, string][] = [
+  ["wedding", "งานแต่ง"],
+  ["company", "งานบริษัท"],
+  ["school", "โรงเรียน / รับปริญญา"],
+  ["restaurant", "ร้านอาหาร / คาเฟ่"],
+  ["party", "ปาร์ตี้"],
+  ["other", "อื่น ๆ"],
+];
+/** The same limit the server keeps for trial events. */
+export const TRIAL_PHOTOS = 50;
 
 export interface Photo {
   id: string;
@@ -51,6 +69,8 @@ export interface Strip {
   thumbUrl?: string;
   guestUrl: string;
   printStatus: string;
+  /** How many times guests opened this card. */
+  scans?: number;
 }
 
 export interface Printer {

@@ -14,6 +14,7 @@ import { EventsPane } from "./EventsPane";
 import { EventSign } from "./EventSign";
 import { Login } from "./Login";
 import { PhotosPane, type Look } from "./PhotosPane";
+import { PlansPane } from "./PlansPane";
 import { prepSteps } from "./prep";
 import { PrepPane } from "./PrepPane";
 import { QrView, type Sent } from "./QrView";
@@ -70,7 +71,7 @@ export function StudioPage() {
   );
 }
 
-type Tab = "photos" | "sent" | "events" | "prep" | "settings";
+type Tab = "photos" | "sent" | "events" | "prep" | "plans" | "settings";
 
 function Workspace(props: {
   role: Role;
@@ -220,12 +221,13 @@ function Workspace(props: {
 
   if (!events) return null;
   const attention = jobs.filter((j) => j.status === "failed" || j.status === "check").length;
-  const view: Tab = !event && role === "owner" && tab !== "settings" && tab !== "prep" ? "events" : tab;
+  const view: Tab =
+    !event && role === "owner" && tab !== "settings" && tab !== "prep" && tab !== "plans" ? "events" : role !== "owner" && tab === "plans" ? "photos" : tab;
   const go = (t: Tab) => {
     setTab(t);
     setSent(null);
     // Counts and expiry dates may have moved while this screen was open.
-    if (t === "events" || t === "prep") void loadEvents();
+    if (t === "events" || t === "prep" || t === "plans" || t === "sent") void loadEvents();
   };
   const menu: RailItem[] = [
     { id: "photos", icon: "studio", label: "Studio" },
@@ -240,6 +242,7 @@ function Workspace(props: {
     menu.push({ id: "events", icon: "events", label: "งาน" });
   }
   menu.push({ id: "prep", icon: "prep", label: "เตรียมงาน" });
+  if (role === "owner") menu.push({ id: "plans", icon: "plans", label: "แพ็กเกจ" });
 
   const loadDemo = async () => {
     const d = await api("/admin/seed-demo", "POST");
@@ -324,6 +327,7 @@ function Workspace(props: {
               if (s.printing) void loadPrints();
             }}
             onEventChanged={loadEvents}
+            onPlans={role === "owner" ? () => go("plans") : undefined}
           />
         </div>
       )}
@@ -400,6 +404,9 @@ function Workspace(props: {
             ไปหน้างาน
           </button>
         </div>
+      )}
+      {view === "plans" && (
+        <PlansPane event={event} events={events} onChanged={loadEvents} notify={notify} />
       )}
       {view === "settings" && (
         <SettingsPane
