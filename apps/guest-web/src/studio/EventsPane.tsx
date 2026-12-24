@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { thaiDate } from "../lib/guest";
-import { api, type StudioEvent } from "./api";
+import { api, EVENT_KINDS, type StudioEvent } from "./api";
+import { planName } from "./PlansPane";
 import { Dialog } from "./Dialog";
 import { EventForm } from "./EventForm";
 import { EventSign } from "./EventSign";
@@ -81,7 +82,8 @@ export function EventsPane(props: {
               )}
               <h2>{e.name}</h2>
               <p className="small mute">
-                {[e.dateText, `${e.photoCount || 0} รูป`, `ส่งแล้ว ${e.stripCount || 0}`]
+                <b className="tag">{planName(e.plan)}</b>{" "}
+                {[EVENT_KINDS.find(([k]) => k === e.kind)?.[1], e.dateText, `${e.photoCount || 0} รูป`, `ส่งแล้ว ${e.stripCount || 0}`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>

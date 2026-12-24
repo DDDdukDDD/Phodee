@@ -25,6 +25,8 @@ export function SentPane(props: {
   onOpen: (s: Sent) => void;
   onJobsChanged: () => Promise<void>;
   notify: (m: string) => void;
+  /** Cards of this event a guest has opened at least once. */
+  opened?: number;
 }) {
   const { strips, printer } = props;
   const active = props.jobs.filter((j) => STATUS[j.status]);
@@ -76,6 +78,12 @@ export function SentPane(props: {
         </section>
       )}
       <h2>ส่งแล้ว{strips.total ? ` ${strips.total} ภาพ` : ""}</h2>
+      {strips.total > 0 && props.opened !== undefined && (
+        <p className="opened">
+          แขกเปิดดูแล้ว <b>{Math.min(props.opened, strips.total)}</b> จาก {strips.total} ภาพ
+          <span className="mute"> · {Math.round((Math.min(props.opened, strips.total) / strips.total) * 100)}% ใช้คุยกับลูกค้าตอนขายงานถัดไปได้</span>
+        </p>
+      )}
       {strips.loaded && strips.items.length === 0 && (
         <p className="mute">
           ภาพที่แขกเห็นแล้วจะอยู่ที่นี่ แตะเพื่อเปิด QR ของภาพนั้นให้แขกสแกน
@@ -94,6 +102,7 @@ export function SentPane(props: {
               loading="lazy"
               decoding="async"
             />
+            {(s.scans || 0) > 0 && <i className="seen">เปิด {s.scans}</i>}
           </button>
         ))}
       </div>

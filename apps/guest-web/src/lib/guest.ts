@@ -7,7 +7,18 @@ export interface EventLook {
   logoUrl?: string | null;
   pdpaEnabled?: boolean;
   expiresAt?: string | null;
+  /** "trial" while the studio is still trying Phodee on this event. */
+  plan?: string;
+  /** Where guests book the studio, shown on Brand and company events. */
+  bookingUrl?: string;
 }
+
+/** Brand and company events show the studio's booking button to guests. */
+export const bookingLink = (look?: EventLook | null) => {
+  const url = (look?.bookingUrl || "").trim();
+  if (!url || (look?.plan !== "brand" && look?.plan !== "company")) return "";
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+};
 
 export const isPast = (iso?: string | null) => Boolean(iso) && new Date(iso!).getTime() < Date.now();
 

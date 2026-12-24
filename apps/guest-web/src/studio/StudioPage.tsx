@@ -348,6 +348,7 @@ function Workspace(props: {
           onOpen={setSent}
           onJobsChanged={loadPrints}
           notify={notify}
+          opened={event?.scannedCount}
         />
       )}
       {view === "events" && (

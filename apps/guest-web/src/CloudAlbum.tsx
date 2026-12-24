@@ -148,9 +148,9 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
           </>
         )}
         <p className="small">
-          {album.studioCredit || "189 Wedding Studio"}
-          {album.expiresAt ? ` · เก็บรูปถึง ${thaiDate(album.expiresAt)}` : ""}
+          {[album.studioCredit, album.expiresAt ? `เก็บรูปถึง ${thaiDate(album.expiresAt)}` : "", "ทำด้วย Phodee"].filter(Boolean).join(" · ")}
         </p>
+        {album.plan === "trial" && <p className="small">อัลบั้มทดลองใช้ ร้านยังไม่ได้เปิดงานนี้เป็นงานจริง</p>}
       </footer>
     </div>
   );

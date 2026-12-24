@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Home } from "./Home";
 import { albumUrl, type Album } from "./CloudAlbum";
-import { accentStyle, loadPhotoLook, thaiDate, type EventLook } from "./lib/guest";
+import { accentStyle, bookingLink, loadPhotoLook, thaiDate, type EventLook } from "./lib/guest";
 
 const RETRIES = 12;
 
@@ -133,6 +133,13 @@ export function GuestPhoto({ r2PublicUrl, uuid }: { r2PublicUrl: string; uuid: s
           {note || (look?.expiresAt ? `เก็บรูปไว้ให้ถึง ${thaiDate(look.expiresAt)}` : `รหัสรูป ${uuid}`)}
         </p>
         {look?.pdpaEnabled && <p className="small mute">ภาพนี้เก็บไว้ให้แขกในงานเท่านั้น ตาม PDPA</p>}
+        {bookingLink(look) && (
+          <a className="go quiet booking" href={bookingLink(look)} target="_blank" rel="noreferrer">
+            จองคิวถ่ายงานของคุณกับ {look?.studioCredit || "ร้านนี้"}
+          </a>
+        )}
+        {look?.plan === "trial" && <p className="small mute">รูปจากการทดลองใช้ ร้านยังไม่ได้เปิดงานนี้เป็นงานจริง</p>}
+        <p className="small mute made">ทำด้วย Phodee</p>
       </section>
     </main>
   );

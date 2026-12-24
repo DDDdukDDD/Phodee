@@ -19,9 +19,25 @@ export function SettingsPane(props: {
   const [stats, setStats] = useState<{ usedBytes: number; quotaBytes: number; quotaPct: number } | null>(null);
   const [busy, setBusy] = useState("");
 
+  const [studio, setStudio] = useState<{ name: string; bookingUrl: string } | null>(null);
+  const [saved, setSaved] = useState("");
   useEffect(() => {
     api("/admin/stats").then(setStats).catch(() => {});
+    api("/admin/studio")
+      .then((d) => {
+        setStudio(d);
+        setSaved(JSON.stringify(d));
+      })
+      .catch(() => {});
   }, []);
+
+  const saveStudio = async () => {
+    if (!studio) return;
+    const d = await api("/admin/studio", "PATCH", studio);
+    setStudio(d);
+    setSaved(JSON.stringify(d));
+    props.notify("บันทึกข้อมูลร้านแล้ว");
+  };
 
   const run = async (label: string, job: () => Promise<void>) => {
     setBusy(label);
@@ -50,6 +66,43 @@ export function SettingsPane(props: {
     <div className="pane">
       <h1>ตั้งค่า</h1>
       <div className="system">
+        {studio && (
+          <section className="wide studio-card">
+            <h3>ร้านของคุณ</h3>
+            <p className="small mute">แสดงบนหน้าที่แขกเปิดรูป พร้อมปุ่มให้แขกจองคิวถ่ายงานถัดไป</p>
+            <form
+              className="two"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run("studio", saveStudio);
+              }}
+            >
+              <label className="field">
+                ชื่อร้าน
+                <input
+                  id="studio-name"
+                  maxLength={80}
+                  required
+                  value={studio.name}
+                  onChange={(e) => setStudio({ ...studio, name: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                ลิงก์จองคิว (LINE OA, Instagram หรือเว็บ)
+                <input
+                  id="studio-booking"
+                  maxLength={200}
+                  placeholder="https://lin.ee/..."
+                  value={studio.bookingUrl}
+                  onChange={(e) => setStudio({ ...studio, bookingUrl: e.target.value })}
+                />
+              </label>
+              <button className="go fit" disabled={Boolean(busy) || saved === JSON.stringify(studio)}>
+                {busy === "studio" ? "กำลังบันทึก" : "บันทึก"}
+              </button>
+            </form>
+          </section>
+        )}
         {health && (
           <section>
             <h3>รูปต้นฉบับ</h3>

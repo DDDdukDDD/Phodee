@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { expiryFor, parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
 import { CLOUD_TEMPLATES } from "../lib/templates";
-import { api, type StudioEvent } from "./api";
+import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 
 const ACCENTS = ["#86642c", "#141414", "#6e5a4f", "#3b5249", "#4a5568", "#7a4b56"];
@@ -34,8 +34,11 @@ export function EventForm({
     themeAccent: (event?.themeAccent || ACCENTS[0]).toLowerCase(),
     watermarkEnabled: event?.watermarkEnabled ?? true,
     shareAll: event?.shareAll ?? false,
-    keep: event ? "" : "30",
+    keep: "",
+    kind: (event?.kind || "wedding") as EventKind,
   });
+  // New events start as a trial, whose album is kept 3 days whatever is chosen here.
+  const trial = !event || event.plan === "trial";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // A new logo waits here until the event is saved; drop takes the old one away.
@@ -71,8 +74,11 @@ export function EventForm({
 
   // The same rule the server applies, so the date shown is the date that will be saved.
   const moved = event && !event.archivedAt && event.expiresAt && f.dateText.trim() !== event.dateText;
-  const expires =
-    f.keep !== ""
+  const expires = trial
+    ? event && !moved
+      ? event.expiresAt
+      : expiryFor(f.dateText, 3)
+    : f.keep !== ""
       ? expiryFor(f.dateText, Number(f.keep))
       : moved
       ? expiryFor(f.dateText, event.retentionDays)
@@ -87,7 +93,7 @@ export function EventForm({
     // Card text follows the event unless it was customised separately.
     if (!event || event.title === event.name) body.title = f.name;
     if (!event || event.subtitle === event.dateText) body.subtitle = f.dateText;
-    if (keep !== "") body.retentionDays = Number(keep);
+    if (keep !== "" && !trial) body.retentionDays = Number(keep);
     try {
       const d = event
         ? await api(`/events/${event.id}`, "PATCH", body)
@@ -115,11 +121,29 @@ export function EventForm({
           ชื่อคู่บ่าวสาวหรือชื่องาน
           <input {...text("name", 80)} required placeholder="Non & Mint" />
         </label>
+        <div className="field">
+          ประเภทงาน
+          <div className="kinds-row" role="group" aria-label="ประเภทงาน">
+            {EVENT_KINDS.map(([id, label]) => (
+              <button type="button" key={id} aria-pressed={f.kind === id} onClick={() => setF({ ...f, kind: id })}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="two">
           <label className="field">
             วันที่
             <input {...text("dateText", 40)} placeholder="20 ธันวาคม 2026" />
           </label>
+          {trial ? (
+            <div className="field">
+              เก็บรูปไว้
+              <span className="small mute" style={{ paddingTop: 10 }}>
+                ทดลองฟรี 3 วันหลังวันงาน เปิดงานจริงที่เมนูแพ็กเกจเพื่อเก็บนานขึ้น
+              </span>
+            </div>
+          ) : (
           <label className="field">
             เก็บรูปไว้
             <select
@@ -139,6 +163,7 @@ export function EventForm({
               ))}
             </select>
           </label>
+          )}
         </div>
         {expires && (
           <p className="small mute">
