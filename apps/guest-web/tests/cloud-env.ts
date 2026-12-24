@@ -30,9 +30,19 @@ export class MemoryBucket {
   }
 }
 
-export function createCloud(opts: { privateBucket?: boolean } = {}) {
+/** The schema as it was before Phodee added columns, to check that old databases are brought up to date. */
+function beforePhodee(sql: string) {
+  return sql
+    .split("\n")
+    .filter((l) => !/^\s*(booking_url|plan|event_kind|scan_count) |^\s*-- Phodee/.test(l))
+    .join("\n")
+    .replace(/,(\s*\n\);)/g, "$1");
+}
+
+export function createCloud(opts: { privateBucket?: boolean; oldSchema?: boolean } = {}) {
   const sqlite = new Database(":memory:");
-  sqlite.exec(fs.readFileSync(fileURLToPath(new URL("../schema.sql", import.meta.url)), "utf8"));
+  const schema = fs.readFileSync(fileURLToPath(new URL("../schema.sql", import.meta.url)), "utf8");
+  sqlite.exec(opts.oldSchema ? beforePhodee(schema) : schema);
   const statement = (sql: string, args: any[] = []): any => ({
     bind: (...next: any[]) => statement(sql, next),
     first: async () => sqlite.prepare(sql).get(...args) ?? null,

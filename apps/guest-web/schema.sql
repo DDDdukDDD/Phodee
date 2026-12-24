@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS studios (
   domain_slug TEXT UNIQUE,
   default_retention_days INTEGER NOT NULL DEFAULT 30,
   theme_accent TEXT NOT NULL DEFAULT '#9E7C44',
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  booking_url TEXT NOT NULL DEFAULT ''
 );
 
 INSERT OR IGNORE INTO studios (id, name, credit_text, domain_slug, default_retention_days, theme_accent, created_at)
@@ -34,7 +35,10 @@ CREATE TABLE IF NOT EXISTS events (
   retention_days INTEGER NOT NULL DEFAULT 30,
   expires_at TEXT,
   created_at TEXT NOT NULL,
-  archived_at TEXT
+  archived_at TEXT,
+  -- Phodee: trial | signature | brand | pack | company. Older databases get these from the API itself.
+  plan TEXT NOT NULL DEFAULT 'signature',
+  event_kind TEXT NOT NULL DEFAULT 'wedding'
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_studio ON events(studio_id, created_at DESC);
@@ -68,7 +72,8 @@ CREATE TABLE IF NOT EXISTS strips (
   print_bytes INTEGER NOT NULL DEFAULT 0,
   filter TEXT NOT NULL DEFAULT 'original',
   created_at TEXT NOT NULL,
-  deleted_at TEXT
+  deleted_at TEXT,
+  scan_count INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_strips_event ON strips(event_id, created_at DESC);

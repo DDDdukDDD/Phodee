@@ -140,6 +140,41 @@ function r2Base(env: Env): string {
 
 const MAX_FOLDERS = 16;
 
+// ---- Phodee plans. A new event starts on trial: cards carry "ตัวอย่าง", up to 50 photos, the album lasts 3 days.
+// Paying moves it to one of the others. Events made before plans existed count as paid (Signature).
+export const TRIAL_PHOTOS = 50;
+export const PLAN_DAYS: Record<string, number> = { trial: 3, signature: 30, brand: 90, pack: 30, company: 90 };
+const PAID_PLANS = ["signature", "brand", "pack", "company"];
+const planOf = (v: unknown) => (typeof v === "string" && v in PLAN_DAYS ? v : "signature");
+export const EVENT_KINDS = ["wedding", "company", "school", "restaurant", "party", "other"];
+const kindOf = (v: unknown) => (typeof v === "string" && EVENT_KINDS.includes(v) ? v : "wedding");
+
+// Columns added after the first release. Each database gets them once, the first time the API runs on it.
+const ADDED_COLUMNS: Array<[string, string, string]> = [
+  ["events", "plan", "TEXT NOT NULL DEFAULT 'signature'"],
+  ["events", "event_kind", "TEXT NOT NULL DEFAULT 'wedding'"],
+  ["strips", "scan_count", "INTEGER NOT NULL DEFAULT 0"],
+  ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
+];
+const schemaReady = new WeakMap<object, Promise<void>>();
+function ensureSchema(db: D1Database): Promise<void> {
+  let ready = schemaReady.get(db);
+  if (!ready) {
+    ready = (async () => {
+      for (const [table, column, type] of ADDED_COLUMNS) {
+        try {
+          await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+        } catch (err) {
+          if (!/duplicate column/i.test(String((err as Error)?.message || err))) throw err;
+        }
+      }
+    })();
+    ready.catch(() => schemaReady.delete(db));
+    schemaReady.set(db, ready);
+  }
+  return ready;
+}
+
 // folders_json is a plain list, or { list, into, all } once new photos have been pointed at one part of the
 // day (into) or every photo taken goes to the guest album (all).
 function readFolders(jsonStr: string | null | undefined): { list: string[]; into: string; all: boolean } {
@@ -198,6 +233,8 @@ function mapEvent(row: any, env: Env) {
     logoCardUrl: row.logo_key ? `/api/events/${row.id}/logo?v=${encodeURIComponent(String(row.logo_key).split("/").pop() || "")}` : null,
     retentionDays: Number(row.retention_days ?? 30),
     expiresAt: row.expires_at || null,
+    plan: planOf(row.plan),
+    kind: kindOf(row.event_kind),
     createdAt: row.created_at,
     archivedAt: row.archived_at || null,
   };
@@ -254,6 +291,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
     themeAccent: evt.themeAccent,
     pdpaEnabled: evt.pdpaEnabled,
     expiresAt: evt.expiresAt,
+    plan: evt.plan,
     coverUrl: evt.coverUrl,
     logoUrl: evt.logoUrl,
     folders,
@@ -298,6 +336,22 @@ async function deleteKeys(env: Env, keys: string[]): Promise<void> {
   }
 }
 
+/** A trial event takes TRIAL_PHOTOS photos; after that it answers with a refusal the screens can explain. */
+async function trialFull(env: Env, eventId: string, plan: unknown): Promise<Response | null> {
+  if (planOf(plan) !== "trial") return null;
+  const n = await env.DB!.prepare(`SELECT COUNT(*) AS n FROM source_photos WHERE event_id = ?`)
+    .bind(eventId)
+    .first<{ n: number }>();
+  if (Number(n?.n || 0) < TRIAL_PHOTOS) return null;
+  return json(
+    {
+      error: `โหมดทดลองรับได้ ${TRIAL_PHOTOS} รูปต่องาน เปิดงานจริงเพื่อรับรูปไม่จำกัด`,
+      code: "TRIAL_LIMIT",
+    },
+    402,
+  );
+}
+
 /** What the guest page shows around one picture. */
 async function writeMeta(env: Env, evt: ReturnType<typeof mapEvent>, uuid: string, folder: string): Promise<void> {
   const metaJson = JSON.stringify({
@@ -310,6 +364,7 @@ async function writeMeta(env: Env, evt: ReturnType<typeof mapEvent>, uuid: strin
     logoUrl: evt.logoUrl,
     pdpaEnabled: evt.pdpaEnabled,
     expiresAt: evt.expiresAt,
+    plan: evt.plan,
     folder,
   });
   await env.R2!.put(`meta/${uuid}.json`, metaJson, {
@@ -554,6 +609,8 @@ export async function onRequest(context: {
       );
     }
 
+    await ensureSchema(env.DB);
+
     // -------- Public: which event a guest photo belongs to, and whether it is still open --------
     const publicPhotoMatch = subPath.match(/^\/public\/photo\/([^/]+)$/);
     if (method === "GET" && publicPhotoMatch) {
@@ -575,9 +632,18 @@ export async function onRequest(context: {
         return json({ known: true, expired: true }, 410);
       }
       const evt = mapEvent(row, env);
+      // Counts each time a guest opens the card, so the team can see how many cards reached someone.
+      await env.DB.prepare(`UPDATE strips SET scan_count = scan_count + 1 WHERE uuid = ?`)
+        .bind(sanitizeId(publicPhotoMatch[1]))
+        .run();
+      const studio = await env.DB.prepare(`SELECT booking_url FROM studios WHERE id = ?`)
+        .bind(evt.studioId)
+        .first<{ booking_url: string }>();
       return json({
         known: true,
         eventId: evt.id,
+        plan: evt.plan,
+        bookingUrl: studio?.booking_url || "",
         title: evt.showCustomText && evt.title ? evt.title : evt.name,
         dateText: evt.dateText,
         studioCredit: evt.studioCredit,
@@ -795,9 +861,9 @@ export async function onRequest(context: {
         if (!eventId || !(full instanceof File)) {
           return json({ error: "eventId and file required" }, 400);
         }
-        const evt = await env.DB.prepare(`SELECT folders_json FROM events WHERE id = ?`)
+        const evt = await env.DB.prepare(`SELECT folders_json, plan FROM events WHERE id = ?`)
           .bind(eventId)
-          .first<{ folders_json: string }>();
+          .first<{ folders_json: string; plan: string }>();
         if (!evt) return json({ error: "Event not found" }, 404);
         if (full.size > MAX_UPLOAD_BYTES) return json({ error: "File too large" }, 413);
         const fullBytes = new Uint8Array(await full.arrayBuffer());
@@ -809,6 +875,8 @@ export async function onRequest(context: {
           .bind(id)
           .first<{ event_id: string }>();
         if (known) return known.event_id === eventId ? json({ ok: true, id }) : json({ error: "Photo id in use" }, 400);
+        const full2 = await trialFull(env, eventId, evt.plan);
+        if (full2) return full2;
         const fullKey = `private/events/${eventId}/${id}.jpg`;
         const thumbKey = `private/events/${eventId}/${id}_t.jpg`;
         await privateBucket(env).put(fullKey, fullBytes, {
@@ -883,6 +951,7 @@ export async function onRequest(context: {
         `SELECT e.*,
            (SELECT COUNT(*) FROM source_photos p WHERE p.event_id = e.id) AS photo_count,
            (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL) AS strip_count,
+           (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.scan_count > 0) AS scanned_count,
            (SELECT p.thumb_key FROM source_photos p WHERE p.event_id = e.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS last_thumb,
            (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip
          FROM events e
@@ -895,6 +964,7 @@ export async function onRequest(context: {
         ...mapEvent(r, env),
         photoCount: Number(r.photo_count || 0),
         stripCount: Number(r.strip_count || 0),
+        scannedCount: Number(r.scanned_count || 0),
         photoUrl: privateKeyUrl(r.last_thumb),
         cardUrl: publicKeyUrl(r.last_strip, r2Base(env)),
       }));
@@ -927,11 +997,12 @@ export async function onRequest(context: {
             .filter(Boolean)
             .slice(0, MAX_FOLDERS)
         : [];
-      const retentionDays = Math.max(0, Math.min(3650, Number(body.retentionDays ?? 30)));
+      // Every new event starts on trial; its album lasts PLAN_DAYS.trial until the event is paid for.
+      const retentionDays = PLAN_DAYS.trial;
       const expiresAt = expiryFor(dateText, retentionDays);
       await env.DB.prepare(
-        `INSERT INTO events (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, retention_days, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO events (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, retention_days, expires_at, created_at, plan, event_kind)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trial', ?)`,
       )
         .bind(
           id,
@@ -957,6 +1028,7 @@ export async function onRequest(context: {
           retentionDays,
           expiresAt,
           nowIso(),
+          kindOf(body.kind),
         )
         .run();
 
@@ -976,10 +1048,19 @@ export async function onRequest(context: {
         .first<any>();
       if (!existing) return json({ error: "ไม่พบงานนี้" }, 404);
       const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-      const retentionDays =
+      const oldPlan = planOf(existing.plan);
+      if (body.plan !== undefined && !PAID_PLANS.includes(body.plan)) {
+        return json({ error: "ไม่รู้จักแพ็กเกจนี้" }, 400);
+      }
+      const plan = body.plan !== undefined ? String(body.plan) : oldPlan;
+      const upgraded = plan !== oldPlan;
+      const asked =
         body.retentionDays !== undefined
           ? Math.max(0, Math.min(3650, Number(body.retentionDays)))
-          : Number(existing.retention_days ?? 30);
+          : upgraded
+            ? PLAN_DAYS[plan]
+            : Number(existing.retention_days ?? 30);
+      const retentionDays = plan === "trial" ? Math.min(asked, PLAN_DAYS.trial) : asked;
       const dateText =
         body.dateText !== undefined
           ? String(body.dateText).trim().slice(0, 40)
@@ -987,8 +1068,9 @@ export async function onRequest(context: {
       const parts = readFolders(existing.folders_json);
       // Moving the wedding moves the deletion day with it.
       const moved = dateText !== (existing.date_text || "") && !existing.archived_at;
+      const keep = body.retentionDays !== undefined || upgraded;
       const expiresAt =
-        body.retentionDays !== undefined || (moved && existing.expires_at)
+        keep || (moved && existing.expires_at)
           ? expiryFor(dateText, retentionDays)
           : existing.expires_at;
       await env.DB.prepare(
@@ -996,6 +1078,7 @@ export async function onRequest(context: {
            name = ?, date_text = ?, studio_credit = ?, theme_accent = ?,
            template_id = ?, title = ?, subtitle = ?, footer_text = ?,
            watermark_enabled = ?, pdpa_enabled = ?, retention_days = ?, expires_at = ?, folders_json = ?,
+           plan = ?, event_kind = ?,
            archived_at = CASE WHEN ? THEN NULL ELSE archived_at END
          WHERE id = ? AND studio_id = ?`,
       )
@@ -1025,7 +1108,9 @@ export async function onRequest(context: {
           retentionDays,
           expiresAt,
           typeof body.shareAll === "boolean" ? writeFolders(parts.list, parts.into, body.shareAll) : existing.folders_json,
-          body.retentionDays !== undefined ? 1 : 0,
+          plan,
+          body.kind !== undefined ? kindOf(body.kind) : kindOf(existing.event_kind),
+          keep ? 1 : 0,
           id,
           session.studioId,
         )
@@ -1330,10 +1415,12 @@ export async function onRequest(context: {
 
     if (method === "POST" && evtPhotosMatch) {
       const eventId = sanitizeId(evtPhotosMatch[1]);
-      const evt = await env.DB.prepare(`SELECT folders_json FROM events WHERE id = ? AND studio_id = ?`)
+      const evt = await env.DB.prepare(`SELECT folders_json, plan FROM events WHERE id = ? AND studio_id = ?`)
         .bind(eventId, session.studioId)
-        .first<{ folders_json: string }>();
+        .first<{ folders_json: string; plan: string }>();
       if (!evt) return json({ error: "ไม่พบงานนี้" }, 404);
+      const full = await trialFull(env, eventId, evt.plan);
+      if (full) return full;
 
       const form = await request.formData();
       const file = form.get("file");
@@ -1443,10 +1530,10 @@ export async function onRequest(context: {
       const pub = r2Base(env);
       const before = parseBefore(url.searchParams.get("before"));
       const count = await env.DB.prepare(
-        `SELECT COUNT(*) AS n FROM strips WHERE event_id = ? AND deleted_at IS NULL`,
+        `SELECT COUNT(*) AS n, SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS opened FROM strips WHERE event_id = ? AND deleted_at IS NULL`,
       )
         .bind(eventId)
-        .first<{ n: number }>();
+        .first<{ n: number; opened: number | null }>();
       const res = await env.DB.prepare(
         `SELECT s.*,
            (SELECT status FROM print_queue q WHERE q.strip_uuid = s.uuid ORDER BY q.created_at DESC LIMIT 1) AS print_status
@@ -1462,6 +1549,7 @@ export async function onRequest(context: {
       const last = rows.length === PAGE_SIZE ? rows[rows.length - 1] : null;
       return json({
         total: Number(count?.n || 0),
+        opened: Number(count?.opened || 0),
         next: last ? `${last.created_at}|${last.id}` : null,
         strips: rows.map((r) => ({
           id: r.id,
@@ -1474,6 +1562,7 @@ export async function onRequest(context: {
           thumbUrl: pub && isSharedPhoto(r.id) ? `${pub}/strips/${r.uuid}_t.jpg` : "",
           guestUrl: `${url.origin}/p/${r.uuid}`,
           printStatus: r.print_status || "qr_only",
+          scans: Number(r.scan_count || 0),
           createdAt: r.created_at,
         })),
       });
@@ -1830,6 +1919,29 @@ export async function onRequest(context: {
           eventId: DEMO_EVT_ID,
           photosSeeded: DEMO_PHOTOS.length,
         });
+      }
+
+      // ---- This studio's own name and booking link, shown to guests under their photos
+      if (subPath === "/admin/studio" && (method === "GET" || method === "PATCH")) {
+        if (method === "PATCH") {
+          const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+          const name = body.name !== undefined ? String(body.name).trim().slice(0, 80) : undefined;
+          if (name !== undefined && !name) return json({ error: "กรุณาใส่ชื่อสตูดิโอ" }, 400);
+          const link = body.bookingUrl !== undefined ? String(body.bookingUrl).trim().slice(0, 200) : undefined;
+          if (link && !/^(https?:\/\/|lin\.ee\/|line\.me\/|instagram\.com\/|www\.)/i.test(link)) {
+            return json({ error: "ลิงก์จองต้องขึ้นต้นด้วย https:// หรือ lin.ee/" }, 400);
+          }
+          if (name !== undefined) {
+            await env.DB.prepare(`UPDATE studios SET name = ? WHERE id = ?`).bind(name, session.studioId).run();
+          }
+          if (link !== undefined) {
+            await env.DB.prepare(`UPDATE studios SET booking_url = ? WHERE id = ?`).bind(link, session.studioId).run();
+          }
+        }
+        const row = await env.DB.prepare(`SELECT name, booking_url FROM studios WHERE id = ?`)
+          .bind(session.studioId)
+          .first<{ name: string; booking_url: string }>();
+        return json({ name: row?.name || "", bookingUrl: row?.booking_url || "" });
       }
 
       if (method === "GET" && subPath === "/admin/studios") {

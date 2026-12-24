@@ -79,11 +79,12 @@ test("photos are kept after the wedding day, not after the day the event was cre
   const inDays = (n: number) => new Date(Date.now() + n * 864e5);
   const day = (d: Date) => `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}`;
   const gap = (iso: string) => Math.round((Date.parse(iso) - Date.now()) / 864e5);
+  // A new event is on trial: its album lasts three days after the wedding, whatever is asked for.
   const ev = (await owner("POST", "/events", { name: "C", dateText: day(inDays(60)), retentionDays: 7 })).data.event;
-  assert.ok(Math.abs(gap(ev.expiresAt) - 67) <= 1);
+  assert.ok(Math.abs(gap(ev.expiresAt) - 63) <= 1);
 
   const later = (await owner("PATCH", `/events/${ev.id}`, { dateText: day(inDays(90)) })).data.event;
-  assert.ok(Math.abs(gap(later.expiresAt) - 97) <= 1);
+  assert.ok(Math.abs(gap(later.expiresAt) - 93) <= 1);
   const renamed = (await owner("PATCH", `/events/${ev.id}`, { name: "D" })).data.event;
   assert.equal(renamed.expiresAt, later.expiresAt);
 });
@@ -382,4 +383,101 @@ test("more photos than fit in one go are all shared", async () => {
   } while (next && calls < 9);
   assert.equal(calls, 3);
   assert.equal(albumItems(open, a.id).length, 27);
+});
+
+// ---- Phodee: plans, event types, scans and the studio's own details
+
+test("a new event starts on trial and paying for it keeps the album for the plan's days", async () => {
+  const { owner, a } = await twoCouples();
+  assert.equal(a.plan, "trial");
+  assert.equal(a.retentionDays, 3);
+  const asked = (await owner("PATCH", `/events/${a.id}`, { retentionDays: 365 })).data.event;
+  assert.equal(asked.retentionDays, 3, "a trial album cannot be kept longer");
+
+  const paid = (await owner("PATCH", `/events/${a.id}`, { plan: "signature" })).data.event;
+  assert.equal(paid.plan, "signature");
+  assert.equal(paid.retentionDays, 30);
+  const brand = (await owner("PATCH", `/events/${a.id}`, { plan: "brand" })).data.event;
+  assert.equal(brand.retentionDays, 90);
+  assert.equal((await owner("PATCH", `/events/${a.id}`, { plan: "trial" })).status, 400, "no way back to trial");
+  assert.equal((await owner("PATCH", `/events/${a.id}`, { plan: "gold" })).status, 400);
+});
+
+test("staff cannot change an event's plan", async () => {
+  const { login, a } = await twoCouples();
+  const staff = await login("staff-pin");
+  assert.equal((await staff("PATCH", `/events/${a.id}`, { plan: "signature" })).status, 403);
+});
+
+test("a trial event takes 50 photos from the studio or the camera, a paid one takes more", async () => {
+  const { owner, bridge, sqlite, a } = await twoCouples();
+  const insert = sqlite.prepare(
+    `INSERT INTO source_photos (id, event_id, r2_key, thumb_key, created_at) VALUES (?, ?, 'k', 't', '2026-01-01')`,
+  );
+  for (let i = 0; i < 49; i++) insert.run(`ph-x${i}`, a.id);
+  assert.equal((await owner("POST", `/events/${a.id}/photos`, photoForm())).status, 201);
+  const refused = await owner("POST", `/events/${a.id}/photos`, photoForm());
+  assert.equal(refused.status, 402);
+  assert.equal(refused.data.code, "TRIAL_LIMIT");
+  const fd = photoForm("");
+  fd.append("eventId", a.id);
+  fd.append("sourceId", "aabbccddeeff");
+  assert.equal((await bridge("POST", "/bridge/photos", fd)).status, 402);
+
+  await owner("PATCH", `/events/${a.id}`, { plan: "signature" });
+  assert.equal((await owner("POST", `/events/${a.id}/photos`, photoForm())).status, 201);
+  assert.equal((await owner("GET", `/events/${a.id}/photos`)).data.total, 51);
+});
+
+test("the event type is kept, and anything unknown counts as a wedding", async () => {
+  const { owner } = await twoCouples();
+  const school = (await owner("POST", "/events", { name: "Graduation", kind: "school" })).data.event;
+  assert.equal(school.kind, "school");
+  const odd = (await owner("POST", "/events", { name: "Odd", kind: "rocket" })).data.event;
+  assert.equal(odd.kind, "wedding");
+  const moved = (await owner("PATCH", `/events/${school.id}`, { kind: "restaurant" })).data.event;
+  assert.equal(moved.kind, "restaurant");
+});
+
+test("opening a card counts as a scan, and the team sees how many cards were opened", async () => {
+  const { owner, call, a } = await twoCouples();
+  await owner("POST", `/events/${a.id}/photos`, photoForm());
+  const one = (await owner("POST", `/events/${a.id}/strips`, stripForm())).data;
+  await owner("POST", `/events/${a.id}/strips`, stripForm());
+  const guest = (await call("GET", `/public/photo/${one.uuid}`)).data;
+  assert.equal(guest.plan, "trial");
+  await call("GET", `/public/photo/${one.uuid}`);
+
+  const list = (await owner("GET", `/events/${a.id}/strips`)).data;
+  assert.equal(list.total, 2);
+  assert.equal(list.opened, 1);
+  assert.equal(list.strips.find((s: any) => s.uuid === one.uuid).scans, 2);
+  const ev = (await owner("GET", "/events")).data.events.find((e: any) => e.id === a.id);
+  assert.equal(ev.scannedCount, 1);
+});
+
+test("the owner sets the studio name and booking link, and guests see the link", async () => {
+  const { owner, login, call, a } = await twoCouples();
+  const staff = await login("staff-pin");
+  assert.equal((await staff("PATCH", "/admin/studio", { name: "X" })).status, 403);
+  assert.equal((await owner("PATCH", "/admin/studio", { bookingUrl: "javascript:alert(1)" })).status, 400);
+  assert.equal((await owner("PATCH", "/admin/studio", { name: "  " })).status, 400);
+  const saved = (await owner("PATCH", "/admin/studio", { name: "Mint Studio", bookingUrl: "https://lin.ee/mint" })).data;
+  assert.deepEqual(saved, { name: "Mint Studio", bookingUrl: "https://lin.ee/mint" });
+
+  await owner("POST", `/events/${a.id}/photos`, photoForm());
+  const strip = (await owner("POST", `/events/${a.id}/strips`, stripForm())).data;
+  assert.equal((await call("GET", `/public/photo/${strip.uuid}`)).data.bookingUrl, "https://lin.ee/mint");
+});
+
+test("a database made before Phodee gets the new columns, and its events stay paid", async () => {
+  const cloud = createCloud({ oldSchema: true });
+  cloud.sqlite
+    .prepare(`INSERT INTO events (id, name, created_at) VALUES ('evt-old', 'Old couple', '2026-01-01')`)
+    .run();
+  const owner = await cloud.login("owner-pin");
+  const events = (await owner("GET", "/events")).data.events;
+  assert.equal(events.find((e: any) => e.id === "evt-old").plan, "signature");
+  const fresh = (await owner("POST", "/events", { name: "New couple" })).data.event;
+  assert.equal(fresh.plan, "trial");
 });
