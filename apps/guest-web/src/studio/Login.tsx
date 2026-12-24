@@ -34,7 +34,9 @@ export function Login({ onDone, again }: { onDone: (role: Role) => void; again?:
 
   return (
     <Split>
-      <h1>189<br />Wedding Studio</h1>
+      <p className="brand-mark" aria-hidden="true">Phodee<i>.</i></p>
+      <h1>เข้าสู่ Studio</h1>
+      <p className="mute">ใส่รหัสของเจ้าของร้านหรือผู้ช่วยหน้างาน</p>
       {setup && <p className="bad">{setup}</p>}
       {again && <p>หมดเวลาเข้าระบบ ใส่รหัสอีกครั้ง กล้องและการ์ดที่ทำไว้ยังอยู่ รูปที่ถ่ายระหว่างนี้จะขึ้นเอง</p>}
       <form onSubmit={signIn}>

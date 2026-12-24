@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 export const COLORS = [
+  ["phodee", "น้ำเงิน Phodee"],
   ["gold", "ทองอ่อน"],
   ["rose", "ชมพู"],
   ["mix", "ชมพูทอง"],
@@ -18,8 +19,8 @@ export function readTheme(): Theme {
     color = localStorage.getItem("189_color");
     mode = localStorage.getItem("189_theme");
   } catch {}
-  // Light gold until someone chooses otherwise on this device.
-  return { color: COLORS.find(([id]) => id === color)?.[0] ?? "gold", dark: mode === "dark" };
+  // Phodee blue until someone chooses otherwise on this device.
+  return { color: COLORS.find(([id]) => id === color)?.[0] ?? "phodee", dark: mode === "dark" };
 }
 
 /** The colours themselves are in styles.css. */

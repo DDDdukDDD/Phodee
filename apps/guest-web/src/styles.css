@@ -118,7 +118,9 @@ button:disabled { cursor: default; opacity: 0.45; }
 .team { height: 100dvh; display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 .team > :not(.rail):not(.toast) { min-height: 0; }
 .topbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 0 22px; height: 60px; padding-right: 20px; border-bottom: 1px solid var(--line); }
-.topbar > b { flex: 0 0 104px; margin-right: -1px; font: 400 32px/1 var(--serif); font-variant-numeric: lining-nums; text-align: center; }
+.topbar > b { flex: 0 0 104px; margin-right: -1px; font: 700 21px/1 "Anuphan", var(--serif); letter-spacing: -0.02em; text-align: center; }
+.topbar > b i, .brand-mark i { font-style: normal; color: #F2B705; }
+.brand-mark { margin: 0 0 6px; font: 700 26px/1 "Anuphan", sans-serif; letter-spacing: -0.02em; }
 .topbar .now { flex: 1; display: flex; align-items: center; gap: 0 20px; }
 .topbar .now > .which { flex: 0 1 auto; }
 .topbar .now > :not(.which) { flex: none; }
@@ -242,7 +244,7 @@ progress::-moz-progress-bar { background: var(--acc); }
 .events .face i { position: absolute; left: 0; bottom: 0; background: var(--acc); color: var(--bg); font-style: normal; font-size: 14px; padding: 4px 12px; }
 .events .links, .system .links { justify-content: flex-start; }
 .system { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 34px 28px; margin-block: 26px; }
-.swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 150px)); gap: 12px; margin-bottom: 6px; }
+.swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 150px)); gap: 12px; margin-bottom: 6px; }
 .swatches button { background: var(--bg); color: var(--ink); border: 1px solid var(--line); padding: 0 0 8px; display: grid; gap: 8px; justify-items: center; }
 .swatches i { width: 100%; height: 58px; background: linear-gradient(var(--btn), var(--btn)) center / 46% 16px no-repeat var(--wall); }
 .swatches [aria-pressed="true"] { outline: 2px solid var(--acc); outline-offset: 2px; font-weight: 500; }
@@ -464,3 +466,53 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .sign > img, .sign > span { width: 100%; aspect-ratio: 1240 / 1748; border: 1px solid var(--line); }
 .sign .links { justify-content: flex-start; }
 @media (max-width: 560px) { .sign { grid-template-columns: 1fr; } .sign > img, .sign > span { max-height: 52dvh; width: auto; margin-inline: auto; } }
+
+/* ---------- Phodee: clear blue, one bold sans, rounded controls (data-color="phodee") ---------- */
+[data-color="phodee"] {
+  --bg: #F4F7FB; --wall: #E8EEF5; --in: #FFFFFF; --line: #D9E2EC;
+  --ink: #0B1B2B; --mute: #4B5B6B; --acc: #0C4369; --btn: #0C4369; --btn-ink: #fff; --bad: #B42318;
+  --soft: #E8F0F8; --mark: #FFD54A;
+  --serif: "Anuphan", "IBM Plex Sans Thai", system-ui, sans-serif;
+  color-scheme: light;
+}
+[data-theme="dark"][data-color="phodee"] {
+  --bg: #0B1420; --wall: #13202F; --in: #0F1A27; --line: #24364A;
+  --ink: #EEF3F8; --mute: #A8B6C4; --acc: #8CC0EA; --btn: #FFD54A; --btn-ink: #0B1B2B; --bad: #F2867B;
+  --soft: #1A2B3D;
+  color-scheme: dark;
+}
+[data-color="phodee"] body, [data-color="phodee"] button, [data-color="phodee"] input, [data-color="phodee"] select, [data-color="phodee"] textarea { font-family: "Anuphan", "IBM Plex Sans Thai", system-ui, sans-serif; }
+[data-color="phodee"] .serif, [data-color="phodee"] .page h1, [data-color="phodee"] .page h2,
+[data-color="phodee"] .list .serif, [data-color="phodee"] .kinds button > b, [data-color="phodee"] .setup .lead,
+[data-color="phodee"] .stepper i, [data-color="phodee"] .manual .flow li::before { font-weight: 700; letter-spacing: -0.01em; }
+[data-color="phodee"] .page h1 { font-size: clamp(28px, 5vw, 40px); }
+[data-color="phodee"] .page h2 { font-size: 22px; }
+[data-color="phodee"] .team .which { font-weight: 700; font-size: 20px; }
+[data-color="phodee"] .go { border-radius: 999px; font-weight: 600; }
+[data-color="phodee"] .ico.add, [data-color="phodee"] .idea { border-radius: 999px; }
+[data-color="phodee"] .field input, [data-color="phodee"] .field select, [data-color="phodee"] .line select, [data-color="phodee"] .line input,
+[data-color="phodee"] .find input, [data-color="phodee"] select { border-radius: 10px; }
+[data-color="phodee"] dialog { border-radius: 20px; }
+[data-color="phodee"] .status-box { border-radius: 16px; background: var(--in); }
+[data-color="phodee"] .toast { border-radius: 999px; }
+[data-color="phodee"] .swatches button, [data-color="phodee"] .kinds button, [data-color="phodee"] .first, [data-color="phodee"] .setup p.ok,
+[data-color="phodee"] .manual .modes > div { border-radius: 14px; }
+[data-color="phodee"] .kinds button { background: var(--in); }
+[data-color="phodee"] .first, [data-color="phodee"] .setup p.ok { border-left: 0; background: var(--soft); }
+[data-color="phodee"] .topbar { background: var(--in); }
+[data-color="phodee"] .rail { background: var(--in); gap: 4px; padding: 12px 8px; }
+[data-color="phodee"] .rail button { border: 0; border-radius: 12px; }
+[data-color="phodee"] .rail [aria-current] { background: var(--soft); color: var(--acc); font-weight: 700; }
+[data-color="phodee"] .shots button, [data-color="phodee"] .tones span, [data-color="phodee"] .frames .box, [data-color="phodee"] .events .face { border-radius: 12px; }
+[data-color="phodee"] .shots [aria-pressed="true"]::after { border-radius: 12px; border-width: 3px; }
+[data-color="phodee"] .shots .pin { border-radius: 50%; }
+[data-color="phodee"] .shots i { border-radius: 0 10px 0 12px; }
+[data-color="phodee"] .tabs [aria-expanded="true"] { color: var(--acc); font-weight: 700; }
+[data-color="phodee"] .opts [aria-pressed="true"], [data-color="phodee"] .opts [aria-current="page"] { color: var(--acc); font-weight: 700; }
+[data-color="phodee"] .qrview canvas { border-radius: 12px; }
+[data-color="phodee"] .dots button, [data-color="phodee"] .dots .pick { border-radius: 50%; }
+[data-color="phodee"] .logo-seen { border-radius: 10px; }
+@media (max-width: 1023px), (orientation: portrait) {
+  [data-color="phodee"] .rail { padding: 4px 6px env(safe-area-inset-bottom); gap: 2px; }
+  [data-color="phodee"] .rail button { margin: 4px 0; }
+}

@@ -31,7 +31,7 @@ export function StudioPage() {
   // so the camera keeps its folder and the card keeps its frame. Signing out on purpose clears it.
   const [expired, setExpired] = useState(false);
   useEffect(() => {
-    document.title = "189 Wedding Studio";
+    document.title = "Phodee Studio";
     api("/auth/me")
       .then((d) => setRole(d.authenticated ? d.role : null))
       .catch(() => setRole(null));
@@ -285,7 +285,7 @@ function Workspace(props: {
             ))}
           </select>
         ) : (
-          <span className="serif which">189 Wedding Studio</span>
+          <span className="serif which">Phodee</span>
         )}
         {photos.offline && (
           <span className="bad small" role="status">

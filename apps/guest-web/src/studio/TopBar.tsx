@@ -99,7 +99,7 @@ export function TopBar(props: {
   const { settings, role } = props;
   return (
     <header className="topbar">
-      <b aria-hidden="true">189</b>
+      <b aria-hidden="true">Phodee<i>.</i></b>
       <div className="now">{props.children}</div>
       <div className="mine">
         {props.extra}
