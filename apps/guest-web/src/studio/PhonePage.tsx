@@ -1,0 +1,40 @@
+import { useEffect, useRef, useState } from "react";
+import { api } from "./api";
+import { Door } from "./SignIn";
+import { openAt } from "./tab";
+
+/** Where a phone lands after scanning the QR on the computer: signs it in, then straight to taking photos. */
+export function PhonePage() {
+  const [error, setError] = useState("");
+  const begun = useRef(false);
+  useEffect(() => {
+    document.title = "ต่อมือถือ | Phodee";
+    // The code works once, so it is sent once.
+    if (begun.current) return;
+    begun.current = true;
+    const code = window.location.hash.slice(1);
+    // The code is spent now; it need not stay in the address bar or the history.
+    window.history.replaceState(null, "", "/phone");
+    api("/auth/phone", "POST", { code })
+      .then((d) => {
+        openAt("setup", d.eventId);
+        window.location.replace("/studio");
+      })
+      .catch((err) => setError((err as Error).message));
+  }, []);
+  return (
+    <Door>
+      <div>
+        <h1>{error ? "ต่อมือถือไม่สำเร็จ" : "กำลังต่อมือถือ"}</h1>
+        <p className={error ? undefined : "mute"} role={error ? "alert" : "status"}>
+          {error || "รอสักครู่"}
+        </p>
+      </div>
+      {error && (
+        <a className="go" href="/studio">
+          ไปหน้าเข้าระบบ
+        </a>
+      )}
+    </Door>
+  );
+}

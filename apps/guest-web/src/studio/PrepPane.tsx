@@ -13,7 +13,7 @@ export interface PrepStep {
 export type PrepGroup = [title: string, steps: PrepStep[]];
 
 /** Ticks are kept per event on this device. */
-function useTicks(eventId: string) {
+export function useTicks(eventId: string) {
   const key = `189_prep_${eventId}`;
   const read = (): string[] => {
     try {
@@ -31,7 +31,7 @@ function useTicks(eventId: string) {
       localStorage.setItem(key, JSON.stringify(next));
     } catch {}
   };
-  return { tick, isDone: (s: PrepStep) => s.done ?? ticked.includes(s.id) };
+  return { tick, isDone: (s: Pick<PrepStep, "id" | "done">) => s.done ?? ticked.includes(s.id) };
 }
 
 function Rows({ steps, tick, isDone }: { steps: PrepStep[] } & ReturnType<typeof useTicks>) {

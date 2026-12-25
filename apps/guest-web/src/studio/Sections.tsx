@@ -26,10 +26,13 @@ export function Sections(props: {
   onMoving: (ids: string[] | null) => void;
   shown: string[];
   onMove: (ids: string[], to: string) => Promise<void>;
+  /** Opened from a menu to add the first part; `onCancel` puts it away again. */
+  adding?: boolean;
+  onCancel?: () => void;
   children?: ReactNode;
 }) {
   const { names, current, into, moving } = props;
-  const [form, setForm] = useState<"add" | "edit" | null>(null);
+  const [form, setForm] = useState<"add" | "edit" | null>(props.adding ? "add" : null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -115,7 +118,14 @@ export function Sections(props: {
               เลิกแยกช่วงนี้ (รูปยังอยู่)
             </button>
           )}
-          <button type="button" className="txt" onClick={() => setForm(null)}>
+          <button
+            type="button"
+            className="txt"
+            onClick={() => {
+              setForm(null);
+              props.onCancel?.();
+            }}
+          >
             ยกเลิก
           </button>
         </form>

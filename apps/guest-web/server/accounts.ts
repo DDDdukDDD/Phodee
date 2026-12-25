@@ -29,6 +29,13 @@ export const ACCOUNT_TABLES = [
     sent_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS phone_links (
+    code_hash TEXT PRIMARY KEY,
+    studio_id TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL
+  )`,
 ];
 export const ACCOUNT_COLUMNS: Array<[string, string, string]> = [
   ["studios", "invite_code", "TEXT NOT NULL DEFAULT ''"],
@@ -44,6 +51,7 @@ const PIN_TRIES = 5;
 const PIN_WINDOW = 15 * 60;
 const OWNER_SEC = 30 * 24 * HOUR;
 const HELPER_SEC = 24 * HOUR;
+const PHONE_SEC = 5 * 60;
 
 const now = () => Math.floor(Date.now() / 1000);
 const iso = () => new Date().toISOString();
@@ -88,6 +96,8 @@ export interface AccountContext {
   sendCode?: (email: string, code: string) => Promise<void>;
   json: (data: unknown, status?: number, headers?: Record<string, string>) => Response;
   sessionCookie: (token: string, maxAge: number) => string;
+  /** Who is signed in on this device now, if anyone. */
+  current: () => Promise<{ studioId: string } | null>;
 }
 
 async function startSession(c: AccountContext, role: "owner" | "staff", studioId: string, userId: string | null) {
@@ -222,7 +232,66 @@ export async function accountRoutes(c: AccountContext): Promise<Response | null>
     await db.prepare(`DELETE FROM auth_attempts WHERE ip IN (?, ?)`).bind(mine, `join:${studio.id}`).run();
     return json({ ok: true, role: "staff", studioId: studio.id }, 200, await startSession(c, "staff", studio.id, null));
   }
+  // A phone that scanned the QR on the computer. It comes in as a helper of that studio.
+  if (method === "POST" && path === "/auth/phone") {
+    const code = String((await body()).code || "");
+    const gone = () => json({ error: "QR นี้ใช้ไปแล้วหรือหมดอายุ กด “แสดง QR” บนคอมอีกครั้ง แล้วสแกนใหม่", code: "LINK_GONE" }, 410);
+    if ((await tryCount(db, `phone:${c.ip}`, PIN_WINDOW)) > 30) {
+      return json({ error: "ลองหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่", code: "TOO_MANY" }, 429);
+    }
+    if (!/^[a-f0-9]{32}$/.test(code)) return gone();
+    const hash = await sha(`phone:${code}`);
+    const link = await db
+      .prepare(`SELECT studio_id, event_id FROM phone_links WHERE code_hash = ? AND used = 0 AND expires_at >= ?`)
+      .bind(hash, now())
+      .first<{ studio_id: string; event_id: string }>();
+    if (!link) return gone();
+    const here = await c.current();
+    // Someone signed in to another studio must not be moved out of it by a scan.
+    if (here && here.studioId !== link.studio_id) {
+      return json({ error: "เครื่องนี้เข้าอยู่อีกสตูดิโอ ออกจากระบบก่อน แล้วสแกนใหม่", code: "OTHER_STUDIO" }, 409);
+    }
+    // Only one phone gets through, even when two scan at the same moment.
+    const mine = await db
+      .prepare(`UPDATE phone_links SET used = 1 WHERE code_hash = ? AND used = 0 AND expires_at >= ?`)
+      .bind(hash, now())
+      .run();
+    if (!mine.meta?.changes) return gone();
+    const done = { ok: true, studioId: link.studio_id, eventId: link.event_id };
+    // Already in this studio: an owner stays an owner.
+    return here ? json(done) : json(done, 200, await startSession(c, "staff", link.studio_id, null));
+  }
   return null;
+}
+
+/** The QR that signs one phone in: made by someone already in the studio, for one event, for a few minutes. */
+export async function phoneRoutes(
+  c: AccountContext,
+  studioId: string,
+  ownsEvent: (eventId: string) => Promise<boolean>,
+): Promise<Response | null> {
+  const { db, json, path } = c;
+  if (c.method !== "POST") return null;
+  const b = ((await c.request.json().catch(() => null)) || {}) as Record<string, unknown>;
+  if (path === "/phone-link/check") {
+    const row = await db
+      .prepare(`SELECT used, expires_at FROM phone_links WHERE code_hash = ? AND studio_id = ?`)
+      .bind(await sha(`phone:${String(b.code || "")}`), studioId)
+      .first<{ used: number; expires_at: number }>();
+    return json({ used: Boolean(row?.used), open: Boolean(row && !row.used && row.expires_at >= now()) });
+  }
+  const eventId = String(b.eventId || "");
+  if (!(await ownsEvent(eventId))) return json({ error: "ไม่พบงานนี้" }, 404);
+  if ((await tryCount(db, `phone-link:${studioId}`, HOUR)) > 60) {
+    return json({ error: "สร้าง QR บ่อยเกินไป กรุณารอสักพักแล้วลองใหม่", code: "TOO_MANY" }, 429);
+  }
+  await db.prepare(`DELETE FROM phone_links WHERE expires_at < ?`).bind(now() - HOUR).run();
+  const code = hex(16);
+  await db
+    .prepare(`INSERT INTO phone_links (code_hash, studio_id, event_id, used, expires_at) VALUES (?, ?, ?, 0, ?)`)
+    .bind(await sha(`phone:${code}`), studioId, eventId, now() + PHONE_SEC)
+    .run();
+  return json({ code, seconds: PHONE_SEC }, 201);
 }
 
 /** The owner's invite link and helper PIN, made the first time they are asked for. */
@@ -232,6 +301,7 @@ export async function teamRoutes(c: AccountContext, studioId: string): Promise<R
     await db.prepare(`UPDATE studios SET staff_pin = ? WHERE id = ?`).bind(sixDigits(), studioId).run();
     // A new PIN is how an owner removes a helper, so those already in must enter it too.
     await db.prepare(`DELETE FROM sessions WHERE studio_id = ? AND role = 'staff'`).bind(studioId).run();
+    await db.prepare(`DELETE FROM phone_links WHERE studio_id = ?`).bind(studioId).run();
   } else if (!(method === "GET" && path === "/team")) return null;
   await db.prepare(`UPDATE studios SET invite_code = ? WHERE id = ? AND invite_code = ''`).bind(hex(8), studioId).run();
   await db.prepare(`UPDATE studios SET staff_pin = ? WHERE id = ? AND staff_pin = ''`).bind(sixDigits(), studioId).run();

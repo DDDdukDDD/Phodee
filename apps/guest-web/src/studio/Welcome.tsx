@@ -91,7 +91,7 @@ const SAMPLES: [string, string][] = [
 ];
 
 /** A real card with a working QR from sample photos. It is kept out of the album, the lists and the 50 photos. */
-export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (to: "photos" | "settings") => void }) {
+export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (to: "home" | "setup" | "settings") => void }) {
   const [picked, setPicked] = useState([0, 1, 2]);
   const [preview, setPreview] = useState("");
   const [made, setMade] = useState<{ image: string; link: string } | null>(null);
@@ -165,7 +165,7 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
         <span className="brand-mark">
           Phodee<i>.</i>
         </span>
-        <button className="txt" onClick={() => onStudio("photos")}>
+        <button className="txt" onClick={() => onStudio("home")}>
           ข้ามไป Studio
         </button>
       </header>
@@ -206,7 +206,7 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
                   </a>
                 </p>
               </div>
-              <button className="go next" onClick={() => onStudio("photos")}>
+              <button className="go next" onClick={() => onStudio("setup")}>
                 ใช้กับรูปของฉัน
               </button>
             </>
@@ -217,7 +217,7 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
           )}
           <p className="small mute">ทำต่อได้เมื่อพร้อม</p>
           <div className="nexts">
-            <button onClick={() => onStudio("photos")}>ต่อกล้องหรือเพิ่มรูปของคุณ</button>
+            <button onClick={() => onStudio("setup")}>ต่อกล้องหรือมือถือ</button>
             <button onClick={() => onStudio("settings")}>ใส่ลิงก์จองคิวของร้าน</button>
             <button onClick={() => setInviting(true)}>เชิญผู้ช่วยหน้างาน</button>
           </div>

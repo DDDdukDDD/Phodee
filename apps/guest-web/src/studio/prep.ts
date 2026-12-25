@@ -8,7 +8,7 @@ import { printerText } from "./SentPane";
 export function prepSteps(
   event: StudioEvent,
   now: { isPrivate: boolean; printer: Printer; albumLink: string },
-  go: (to: "events" | "settings" | "photos") => void,
+  go: (to: "home" | "settings" | "work") => void,
   onCopyAlbum: () => void
 ): PrepGroup[] {
   const { printer } = now;
@@ -26,7 +26,7 @@ export function prepSteps(
             : event.dateText
             ? `อ่านวันที่ “${event.dateText}” ไม่ออก ลองพิมพ์แบบ 20 ธันวาคม 2026`
             : "ยังไม่ได้ใส่วันที่ ระบบจึงนับวันเก็บรูปจากวันที่สร้างงาน",
-          action: { label: "แก้งาน", onClick: () => go("events") },
+          action: { label: "ไปหน้างาน", onClick: () => go("home") },
         },
         {
           id: "keep",
@@ -39,7 +39,7 @@ export function prepSteps(
           id: "private",
           title: "รูปต้นฉบับเป็นส่วนตัว",
           done: now.isPrivate,
-          detail: now.isPrivate ? "เปิดได้เฉพาะทีมงาน" : "ใครได้ลิงก์ไฟล์ไปจะเปิดได้ทันที วิธีแก้อยู่ในตั้งค่า",
+          detail: now.isPrivate ? "เปิดได้เฉพาะทีมงาน" : "ใครได้ลิงก์ไฟล์ไปจะเปิดได้ทันที วิธีแก้อยู่ใน “ร้านและทีมงาน”",
           action: now.isPrivate ? undefined : { label: "ดูวิธีแก้", onClick: () => go("settings") },
         },
         {
@@ -70,8 +70,8 @@ export function prepSteps(
               : "ถ่ายหนึ่งรูป รูปจะขึ้นอัลบั้มให้เอง"
             : event.stripCount
             ? `ทำแล้ว ${event.stripCount} ใบ`
-            : "แตะรูปใน Studio แล้วกดสร้าง QR",
-          action: { label: "ไป Studio", onClick: () => go("photos") },
+            : "เลือกรูป แล้วกดสร้าง QR",
+          action: { label: "ไปทำการ์ด", onClick: () => go("work") },
         },
         { id: "scan", title: "สแกนด้วยเน็ตมือถือ", detail: "ปิด Wi-Fi ก่อนสแกน แล้วลองบันทึกรูปลงเครื่อง" },
         { id: "line", title: "ลองเปิดใน LINE", detail: "ส่งลิงก์รูปให้ตัวเอง แล้วเปิดและบันทึกจากใน LINE" },

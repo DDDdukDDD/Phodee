@@ -10,6 +10,8 @@ const UPRIGHT_TABLET = "(min-width: 641px) and (orientation: portrait)";
  */
 export function PhotoRows<T extends { id: string; width?: number; height?: number }>(props: {
   items: T[];
+  /** How many side by side; by default three, or four on an upright tablet. */
+  perRow?: number;
   children: (item: T, onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => void) => ReactNode;
 }) {
   const [, redraw] = useState(0);
@@ -20,7 +22,7 @@ export function PhotoRows<T extends { id: string; width?: number; height?: numbe
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
   }, []);
-  const perRow = tablet ? 4 : 3;
+  const perRow = props.perRow ?? (tablet ? 4 : 3);
 
   const shape = (p: T) => {
     const r = shapes.get(p.id) ?? (p.width && p.height ? p.width / p.height : 1.5);

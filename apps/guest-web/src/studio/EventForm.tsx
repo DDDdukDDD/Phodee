@@ -142,7 +142,7 @@ export function EventForm({
             <div className="field">
               เก็บรูปไว้
               <span className="small mute" style={{ paddingTop: 10 }}>
-                ทดลองฟรี 3 วันหลังวันงาน เปิดงานจริงที่เมนูแพ็กเกจเพื่อเก็บนานขึ้น
+                ทดลองฟรี 3 วันหลังวันงาน ขอเปิดงานจริงเพื่อเก็บนานขึ้น
               </span>
             </div>
           ) : (

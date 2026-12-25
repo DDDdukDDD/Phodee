@@ -1,0 +1,348 @@
+import { useState } from "react";
+import { parseEventDate } from "../lib/event-date";
+import { thaiDate } from "../lib/guest";
+import { handheld } from "./AddPhotos";
+import { api, type Role, type StudioEvent } from "./api";
+import type { CameraFolder } from "./CameraFolder";
+import { Dialog } from "./Dialog";
+import { EventForm } from "./EventForm";
+import { EventSign } from "./EventSign";
+import type { Tab } from "./Frame";
+import { Icon } from "./Icon";
+import { Invite } from "./Invite";
+import { planName } from "./PlansPane";
+import { useTicks } from "./PrepPane";
+import { whenIs } from "./when";
+
+/** The chosen cover, else the newest photo, else the newest card. */
+function Face({ event: e, big }: { event: StudioEvent; big?: boolean }) {
+  const photo = e.coverUrl || e.photoUrl;
+  if (e.archivedAt) return <span className="s-face mute">ลบรูปแล้ว</span>;
+  if (photo) return <img className="s-face" src={photo} alt="" loading={big ? undefined : "lazy"} />;
+  if (e.cardUrl) return <img className="s-face card" src={e.cardUrl} alt="" loading={big ? undefined : "lazy"} />;
+  return <span className="s-face mute">{big ? "ปกอัลบั้มจะเป็นรูปแรกของงาน" : <Icon name="image" />}</span>;
+}
+
+interface Step {
+  id: string;
+  title: string;
+  detail: string;
+  /** Left out for what only a person can confirm. */
+  done?: boolean;
+  go?: () => void;
+}
+
+/** What is left before guests arrive. The system ticks what it can see for itself. */
+function Checklist({ eventId, steps, onGuide }: { eventId: string; steps: Step[]; onGuide: () => void }) {
+  const { tick, isDone } = useTicks(eventId);
+  const left = steps.filter((s) => !isDone(s)).length;
+  return (
+    <section className="s-steps">
+      <header>
+        <h2>{left ? `อีก ${left} ข้อก็พร้อม` : "พร้อมแล้ว"}</h2>
+        <button type="button" className="txt" onClick={onGuide}>
+          ดูวิธีเตรียมงานทั้งหมด
+        </button>
+      </header>
+      <ul>
+        {steps.map((s, i) => {
+          const done = isDone(s);
+          return (
+            <li key={s.id}>
+              <button type="button" aria-pressed={s.done === undefined ? done : undefined} onClick={s.done === undefined ? () => tick(s.id) : s.go}>
+                <i className={done ? "done" : undefined}>{done ? "✓" : i + 1}</i>
+                <span>
+                  <b>{s.title}</b>
+                  <span className="mute">{s.detail}</span>
+                </span>
+                {s.done === undefined ? <small>{done ? "ยังไม่ได้ทำ" : "ทำแล้ว"}</small> : !done && <small aria-hidden="true">›</small>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** The day's event first, then what is left to prepare, then everything else. */
+export function HomePane(props: {
+  events: StudioEvent[];
+  event: StudioEvent | null;
+  role: Role;
+  studioName: string;
+  camera: CameraFolder;
+  total: number;
+  onOpen: (id: string) => void;
+  onGo: (t: Tab) => void;
+  onDemo: () => Promise<void>;
+  onChanged: () => Promise<void>;
+  notify: (m: string) => void;
+}) {
+  const { events, event, notify, camera, total } = props;
+  const owner = props.role === "owner";
+  const [editing, setEditing] = useState<StudioEvent | "new" | null>(null);
+  const [removing, setRemoving] = useState<StudioEvent | null>(null);
+  const [sign, setSign] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState("");
+
+  const run = async (label: string, job: () => Promise<void>) => {
+    setBusy(label);
+    try {
+      await job();
+    } catch (err) {
+      notify((err as Error).message);
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const others = events.filter((e) => e.id !== event?.id && (owner || !e.archivedAt));
+  const listed = all ? others : others.slice(0, 5);
+  const soon = event?.expiresAt && new Date(event.expiresAt).getTime() - Date.now() < 7 * 864e5;
+  const steps: Step[] = [];
+  if (event) {
+    if (owner && parseEventDate(event.dateText) === null) {
+      steps.push({
+        id: "date",
+        title: "ใส่วันที่จัดงาน",
+        done: false,
+        detail: event.dateText ? `อ่านวันที่ “${event.dateText}” ไม่ออก ลองพิมพ์แบบ 20 ธันวาคม 2026` : "ใช้พิมพ์บนการ์ด และนับวันเก็บอัลบั้ม",
+        go: () => setEditing(event),
+      });
+    }
+    steps.push(
+      {
+        id: "camera",
+        title: "ต่อกล้องหรือมือถือ",
+        done: Boolean(camera.on) || total > 0,
+        detail: camera.on ? `กล้องต่ออยู่ มีแล้ว ${total} รูป` : total ? `รับรูปแล้ว ${total} รูป` : "กดหนึ่งหรือสองครั้ง แล้วถ่ายหนึ่งรูปดู",
+        go: () => props.onGo("setup"),
+      },
+      {
+        id: "card",
+        title: event.shareAll ? "รูปขึ้นอัลบั้มเอง" : "ลองทำการ์ดหนึ่งใบ",
+        done: (event.stripCount || 0) > 0,
+        detail: event.stripCount
+          ? event.shareAll
+            ? `แขกเห็นแล้ว ${event.stripCount} รูป`
+            : `ทำแล้ว ${event.stripCount} ใบ`
+          : event.shareAll
+            ? "ถ่ายหนึ่งรูป รูปจะขึ้นอัลบั้มให้เอง"
+            : "ถ่าย เลือกรูป แล้วกดสร้าง QR",
+        go: () => props.onGo("work"),
+      },
+      { id: "scan", title: "สแกนด้วยเน็ตมือถือ", detail: "ปิด Wi-Fi แล้วลองบันทึกรูปลงเครื่อง ทำแล้วแตะข้อนี้" }
+    );
+    if (owner && (event.plan === "trial" || event.askedPlan)) {
+      steps.push({
+        id: "plan",
+        title: event.askedPlan ? "ส่งคำขอเปิดงานจริงแล้ว" : "ขอเปิดงานจริง ฿390",
+        done: false,
+        detail: event.askedPlan ? "เราจะติดต่อกลับเรื่องการจ่ายเงิน" : "รับรูปไม่จำกัด การ์ดไม่มีคำว่า “ตัวอย่าง” ส่งคำขอก่อน จ่ายทีหลัง",
+        go: () => props.onGo("plans"),
+      });
+    }
+  }
+
+  const albumLink = `${window.location.origin}/album/${event?.id}`;
+  const words = event?.name.trim().split(/\s+/) || [];
+  // "งานแต่ง มิ้นท์ & ต้น": the kind of event on its own line, the names underlined.
+  const lead = words.length > 1 ? words[0] : "";
+
+  return (
+    <main className="s-home">
+      {event ? (
+        <section className="s-hero">
+          <div>
+            <h1>
+              {lead && <>{lead} </>}
+              <mark>{lead ? words.slice(1).join(" ") : event.name}</mark>
+            </h1>
+            <p className="mute">
+              {[whenIs(event.dateText), event.dateText].filter(Boolean).join(" · ") || "ยังไม่ได้ใส่วันที่"}
+              <br />
+              {event.shareAll ? "แขกสแกน QR ครั้งเดียว เห็นทุกรูปที่ถ่าย" : "แขกสแกน QR รับการ์ดของตัวเอง"}
+            </p>
+            <button type="button" className="s-big navy" onClick={() => props.onGo("work")}>
+              ทำการ์ด
+            </button>
+            <div className="s-links">
+              {owner && (
+                <button type="button" className="txt" onClick={() => setEditing(event)}>
+                  แก้ไขงาน
+                </button>
+              )}
+              <button type="button" className="txt" onClick={() => props.onGo("setup")}>
+                ต่อกล้องหรือมือถือ
+              </button>
+            </div>
+            {owner && (
+              <p className={soon ? "small bad" : "small mute"}>
+                {planName(event.plan)}
+                {event.expiresAt && ` · อัลบั้มลบเองวันที่ ${thaiDate(event.expiresAt)}`}
+              </p>
+            )}
+          </div>
+          <Face event={event} big />
+        </section>
+      ) : (
+        <section className="s-none">
+          <h1>ยังไม่มีงาน</h1>
+          <p className="mute">{owner ? "สร้างงานแรก หรือลองกับรูปตัวอย่างก่อน" : "ให้เจ้าของสตูดิโอสร้างงานก่อน"}</p>
+          {owner ? (
+            <>
+              <button type="button" className="s-big navy" onClick={() => setEditing("new")}>
+                สร้างงาน
+              </button>
+              <button type="button" className="txt" disabled={Boolean(busy)} onClick={() => void run("demo", props.onDemo)}>
+                {busy === "demo" ? "กำลังเตรียม" : "เปิดงานตัวอย่าง 30 รูป"}
+              </button>
+            </>
+          ) : (
+            <button type="button" className="txt" onClick={() => void props.onChanged()}>
+              ตรวจอีกครั้ง
+            </button>
+          )}
+        </section>
+      )}
+
+      <div className="s-two">
+        {event && <Checklist eventId={event.id} steps={steps} onGuide={() => props.onGo("guide")} />}
+        {(others.length > 0 || (owner && event)) && (
+          <section className="s-others">
+            <header>
+              <h2>งานอื่น</h2>
+              {owner && (
+                <button type="button" className="s-pill" onClick={() => setEditing("new")}>
+                  <Icon name="plus" />
+                  สร้างงาน
+                </button>
+              )}
+            </header>
+            <ul>
+              {listed.map((e) => (
+                <li key={e.id}>
+                  {/* An event whose photos are gone can still be renamed or removed. */}
+                  <button type="button" onClick={() => (e.archivedAt ? setEditing(e) : props.onOpen(e.id))}>
+                    <Face event={e} />
+                    <span>
+                      <b>{e.name}</b>
+                      <span className="mute">{[e.dateText, e.stripCount ? `ส่งแล้ว ${e.stripCount} ใบ` : `${e.photoCount || 0} รูป`].filter(Boolean).join(" · ")}</span>
+                    </span>
+                    <small className="mute">{whenIs(e.dateText)}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {others.length === 0 && <p className="mute">งานที่สร้างเพิ่มจะอยู่ตรงนี้</p>}
+            {others.length > listed.length && (
+              <button type="button" className="txt" onClick={() => setAll(true)}>
+                ดูทั้งหมด {others.length} งาน
+              </button>
+            )}
+          </section>
+        )}
+      </div>
+
+      {event && (
+        <section>
+          <h2>ให้แขกและทีม</h2>
+          <div className="s-tiles">
+            <button type="button" onClick={() => setSign(true)}>
+              <i>
+                <Icon name="qr" />
+              </i>
+              <span>
+                <b>ป้าย QR ทั้งงาน</b>
+                <span className="mute">วางที่โต๊ะหน้างาน</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void navigator.clipboard.writeText(albumLink).then(
+                  () => notify("คัดลอกลิงก์อัลบั้มแล้ว"),
+                  () => notify(albumLink)
+                )
+              }
+            >
+              <i>
+                <Icon name="sent" />
+              </i>
+              <span>
+                <b>คัดลอกลิงก์อัลบั้ม</b>
+                <span className="mute">ส่งให้เจ้าของงานหลังจบงาน</span>
+              </span>
+            </button>
+            {owner && (
+              <button type="button" onClick={() => setInviting(true)}>
+                <i>
+                  <Icon name="team" />
+                </i>
+                <span>
+                  <b>เชิญผู้ช่วย</b>
+                  <span className="mute">เข้าด้วยลิงก์และ PIN</span>
+                </span>
+              </button>
+            )}
+          </div>
+          {handheld() && (
+            <a className="txt" href={albumLink} target="_blank" rel="noreferrer">
+              เปิดดูอัลบั้มแบบที่แขกเห็น
+            </a>
+          )}
+        </section>
+      )}
+
+      {editing && (
+        <EventForm
+          event={editing === "new" ? null : editing}
+          studioName={props.studioName}
+          onClose={() => setEditing(null)}
+          onDelete={
+            editing === "new"
+              ? undefined
+              : () => {
+                  setRemoving(editing);
+                  setEditing(null);
+                }
+          }
+          onSaved={async (id, isNew) => {
+            setEditing(null);
+            await props.onChanged();
+            if (isNew) props.onOpen(id);
+          }}
+        />
+      )}
+      {sign && event && <EventSign event={event} onClose={() => setSign(false)} />}
+      {inviting && <Invite onClose={() => setInviting(false)} />}
+      {removing && (
+        <Dialog title={`ลบ ${removing.name}`} onClose={() => setRemoving(null)}>
+          <div className="stack">
+            <p>
+              รูป {removing.photoCount || 0} ใบ การ์ด {removing.stripCount || 0} ใบ และอัลบั้มจะถูกลบถาวร ลิงก์ของแขกจะเปิดไม่ได้ทันที
+            </p>
+            <button
+              type="button"
+              className="go"
+              disabled={Boolean(busy)}
+              onClick={() =>
+                void run("delete", async () => {
+                  await api(`/events/${removing.id}`, "DELETE");
+                  setRemoving(null);
+                  notify(`ลบ ${removing.name} แล้ว`);
+                  await props.onChanged();
+                })
+              }
+            >
+              {busy === "delete" ? "กำลังลบ" : "ลบถาวร"}
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </main>
+  );
+}

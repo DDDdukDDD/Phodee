@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type StudioEvent } from "./api";
-import { Dialog } from "./Dialog";
 import { preparePhoto, uploadPhoto } from "./upload";
 
 type Dir = FileSystemDirectoryHandle & {
@@ -35,7 +34,8 @@ async function list(dir: Dir, known?: Set<string>, depth = 2, path = ""): Promis
   return { pictures: pictures.sort((a, b) => a.at - b.at), raws };
 }
 
-const canWatch = "showDirectoryPicker" in window;
+/** Only Chrome and Edge on a computer let a page read a folder. */
+export const canWatch = "showDirectoryPicker" in window;
 
 /**
  * The chosen folder is kept in this browser, so a reload, a tab Chrome put to sleep or signing in again
@@ -73,18 +73,24 @@ async function remember(saved: Saved | null) {
 }
 const allowed = async (dir: Dir) => (dir.queryPermission ? (await dir.queryPermission({ mode: "read" })) === "granted" : true);
 
+/** When this event's camera was last seen working, so a break can say since when. */
+const aliveKey = (eventId: string) => `189_cam_alive_${eventId}`;
+
 /** Watches the folder where the camera program saves, and adds each new photo to the event. */
 export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => Promise<unknown>) {
   const [on, setOn] = useState<{ name: string } | null>(null);
   const [sent, setSent] = useState(0);
   const [trouble, setTrouble] = useState("");
-  const [ask, setAsk] = useState<{ dir: Dir; pictures: Found[]; raws: string[] } | null>(null);
+  /** The folder being read for the first time; a big one takes a moment. */
+  const [opening, setOpening] = useState("");
+  /** Photos that were in the folder before it was chosen. They stay out unless asked for. */
+  const [older, setOlder] = useState(0);
+  const takeOlder = useRef<() => void>(() => {});
+  const [lostAt, setLostAt] = useState(0);
   /** The folder used last time, when it is not being watched now. */
   const [before, setBefore] = useState<Dir | null>(null);
   /** The page opened again while this event's camera was on, and the browser wants a tap to carry on. */
   const [cutOff, setCutOff] = useState(false);
-  /** The camera box shows itself once per page opening, not every time the Studio comes back. */
-  const [shown, setShown] = useState(false);
   const stopRef = useRef<() => void>(() => {});
   const latest = useRef({ into: "", onAdded });
   latest.current = { into: event?.activeFolder || "", onAdded };
@@ -119,7 +125,7 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
     hold.current = null;
   }, []);
 
-  const watch = (dir: Dir, seen: Set<string>, oldRaws: string[]) => {
+  const watch = (dir: Dir, seen: Set<string>, oldRaws: string[], older: string[] = []) => {
     if (!eventId) return;
     stopRef.current();
     void remember({ dir, eventId });
@@ -143,6 +149,16 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
     let misses = 0;
     // A full trial event refuses photos; ask again only now and then, so a long day does not hammer it.
     let fullUntil = 0;
+    let noted = 0;
+    takeOlder.current = () => {
+      for (const k of older) {
+        seen.delete(k);
+        known.delete(k.slice(0, k.lastIndexOf("|")));
+      }
+      keep();
+      setOlder(0);
+      void look();
+    };
 
     const look = async () => {
       if (busy || over || Date.now() < fullUntil) return;
@@ -151,6 +167,12 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
       try {
         const now = await list(dir, ++round % 10 ? known : undefined);
         misses = 0;
+        if (Date.now() - noted > 15_000) {
+          noted = Date.now();
+          try {
+            localStorage.setItem(aliveKey(eventId), String(noted));
+          } catch {}
+        }
         for (const p of now.pictures) {
           if (over) return;
           if (seen.has(p.key)) continue;
@@ -194,7 +216,9 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
           // The browser took back its permission: one tap gives it again.
           stopRef.current();
           setBefore(dir);
-          setTrouble("เบราว์เซอร์ขออนุญาตโฟลเดอร์อีกครั้ง กด “ต่อกล้อง” แล้วกดอนุญาต");
+          setCutOff(true);
+          setLostAt(Date.now());
+          setTrouble("เบราว์เซอร์ขออนุญาตโฟลเดอร์อีกครั้ง กด “ต่อกล้องอีกครั้ง” แล้วกดอนุญาต");
           return;
         }
         // A camera program busy writing can make one look fail. Only a lasting problem is worth telling.
@@ -221,10 +245,11 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
       window.removeEventListener("beforeunload", stay);
       stopRef.current = () => {};
       setOn(null);
+      setOlder(0);
       setTrouble("");
     };
     setSent(0);
-    setAsk(null);
+    setOlder(older.length);
     setBefore(null);
     setCutOff(false);
     setTrouble("");
@@ -239,19 +264,25 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
       setTrouble("กล้องต่ออยู่ในอีกแท็บหนึ่งแล้ว ใช้แท็บนั้น หรือปิดแท็บนั้นก่อนแล้วกดต่อที่นี่");
       return;
     }
+    setOpening(dir.name);
     try {
       const found = await list(dir);
       if (at !== turn.current) return letGo();
       const old = localStorage.getItem(`189_cam_${eventId}_${dir.name}`);
       // Joined before: photos taken while this page was closed are still new.
       if (old) watch(dir, new Set(JSON.parse(old)), found.raws);
-      else if (found.pictures.length) setAsk({ dir, ...found });
-      else watch(dir, new Set(), found.raws);
+      else {
+        // A folder the camera program already uses holds other days' photos: only new ones come in by themselves.
+        const older = found.pictures.map((p) => p.key);
+        watch(dir, new Set(older), found.raws, older);
+      }
     } catch {
       letGo();
       if (at !== turn.current) return;
       setBefore(dir);
       setTrouble("เปิดโฟลเดอร์นี้ไม่ได้ ดูว่าโปรแกรมกล้องยังเปิดอยู่ หรือเลือกโฟลเดอร์ใหม่");
+    } finally {
+      setOpening("");
     }
   };
 
@@ -259,7 +290,6 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
   // carries on by itself when the browser still allows it; otherwise it waits for one tap.
   useEffect(() => {
     const at = ++turn.current;
-    setAsk(null);
     setBefore(null);
     setCutOff(false);
     if (eventId && canWatch) {
@@ -270,6 +300,7 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
         } else if (at === turn.current) {
           setBefore(saved.dir);
           setCutOff(saved.eventId === eventId);
+          setLostAt(Number(localStorage.getItem(aliveKey(eventId))) || 0);
         }
       });
     }
@@ -286,6 +317,8 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
       dir = await (window as unknown as { showDirectoryPicker(o: object): Promise<Dir> }).showDirectoryPicker({
         id: "camera",
         mode: "read",
+        // Most camera programs save under Pictures. The browser opens the last folder instead once there is one.
+        startIn: "pictures",
       });
     } catch {
       return; // Closed without choosing.
@@ -315,96 +348,22 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
     on,
     sent,
     trouble,
-    ask,
+    opening,
+    older,
+    takeOlder: () => takeOlder.current(),
+    lostAt,
     before: before && !on ? before.name : "",
     cutOff: cutOff && Boolean(before) && !on,
-    popUp: cutOff && !shown && Boolean(before) && !on,
-    poppedUp: () => setShown(true),
     pick,
     resume,
     /** The person chose to stop: the folder is forgotten too, so it does not join again by itself. */
     stop: () => {
       stop();
       setBefore(null);
+      setCutOff(false);
       void remember(null);
     },
-    answer: (all: boolean) =>
-      ask && watch(ask.dir, new Set(all ? [] : ask.pictures.map((p) => p.key)), ask.raws),
   };
 }
 
 export type CameraFolder = ReturnType<typeof useCameraFolder>;
-
-export function CameraDialog({ camera, onClose }: { camera: CameraFolder; onClose: () => void }) {
-  const { on, ask, trouble } = camera;
-  return (
-    <Dialog title={on ? "กล้องต่ออยู่" : "ต่อกล้อง"} onClose={onClose}>
-      <div className="stack cam">
-        {on ? (
-          <>
-            <p>
-              ถ่ายได้เลย รูปใหม่จะขึ้นเอง ย่อหน้านี้ได้ แต่อย่าปิด
-            </p>
-            <p className="mute">
-              โฟลเดอร์ {on.name} · รับแล้ว {camera.sent} รูป
-            </p>
-          </>
-        ) : ask ? (
-          <>
-            <p>
-              ในโฟลเดอร์ {ask.dir.name} มีรูปอยู่แล้ว {ask.pictures.length} รูป จะเอาเข้างานนี้ด้วยไหม
-            </p>
-            <button className="go" onClick={() => camera.answer(false)}>
-              เอาเฉพาะรูปที่ถ่ายใหม่
-            </button>
-            <button className="txt" onClick={() => camera.answer(true)}>
-              เอารูปที่มีอยู่ด้วย
-            </button>
-          </>
-        ) : canWatch && camera.before ? (
-          <>
-            <p>
-              {camera.cutOff ? "หน้านี้เพิ่งเปิดใหม่ กล้องจึงหลุด กดปุ่มด้านล่างเพื่อต่อเหมือนเดิม" : "ต่อโฟลเดอร์เดิมได้เลย"} รูปที่ถ่ายไว้ระหว่างนั้นจะขึ้นมาเอง
-              ถ้าเบราว์เซอร์ถาม ให้กดอนุญาต (ถ้ามีให้เลือกแบบอนุญาตทุกครั้ง ครั้งหน้าจะต่อเองเลย)
-            </p>
-            <button className="go" onClick={() => void camera.resume()}>
-              ต่อโฟลเดอร์เดิม “{camera.before}”
-            </button>
-            <button className="txt" onClick={() => void camera.pick()}>
-              เลือกโฟลเดอร์อื่น
-            </button>
-          </>
-        ) : canWatch ? (
-          <>
-            <p>ต่อครั้งเดียว จากนั้นถ่ายแล้วรูปขึ้นจอนี้เอง ไม่ต้องก๊อปรูป</p>
-            <ol>
-              <li>เสียบสายกล้องเข้าคอม แล้วเปิดโปรแกรมของกล้อง</li>
-              <li>ตั้งให้โปรแกรมนั้นเก็บรูปไว้ในโฟลเดอร์หนึ่งบนคอม เช่น “รูปวันนี้”</li>
-              <li>กดปุ่มด้านล่าง เลือกโฟลเดอร์เดียวกัน ถ้าเบราว์เซอร์ถาม ให้กดอนุญาต</li>
-            </ol>
-            <button className="go" onClick={() => void camera.pick()}>
-              เลือกโฟลเดอร์ของกล้อง
-            </button>
-          </>
-        ) : (
-          <p>เบราว์เซอร์นี้รับรูปจากกล้องเองไม่ได้ เปิดหน้านี้ใน Chrome หรือ Edge บนคอม แล้วกด “ต่อกล้อง” อีกครั้ง</p>
-        )}
-        {trouble && (
-          <p className="bad" role="alert">
-            {trouble}
-          </p>
-        )}
-        <div className="row">
-          <a className="txt" href="/start?mode=backdrop&step=3" target="_blank" rel="noreferrer">
-            ดูวิธีทีละขั้น
-          </a>
-          {on && (
-            <button className="txt" onClick={camera.stop}>
-              เลิกต่อกล้อง
-            </button>
-          )}
-        </div>
-      </div>
-    </Dialog>
-  );
-}

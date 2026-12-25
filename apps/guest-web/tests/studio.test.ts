@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { groupPhotos } from "../src/studio/groups.ts";
+import { localCloud, photoForm, stripForm } from "./cloud-env.ts";
+
+for (const oldSchema of [false, true]) {
+  test(`photos on a card are marked, and only those (${oldSchema ? "old" : "new"} database)`, async () => {
+    const cloud = localCloud({ oldSchema });
+    const own = await cloud.signUp("a@x.co");
+    const other = await cloud.signUp("b@x.co", "Other");
+    const base = `/events/${own.event.id}`;
+    for (let i = 0; i < 3; i++) assert.equal((await own("POST", `${base}/photos`, photoForm(""))).status, 201);
+    await other("POST", `/events/${other.event.id}/photos`, photoForm(""));
+    const list = async () => (await own("GET", `${base}/photos`)).data.photos as { id: string; made: boolean }[];
+    const before = await list();
+    assert.deepEqual(before.map((p) => p.made), [false, false, false]);
+
+    const strange = (await other("GET", `/events/${other.event.id}/photos`)).data.photos[0].id;
+    const ids = [before[0].id, before[2].id, before[0].id, strange, "'; DROP TABLE strips"].join(",");
+    assert.equal((await own("POST", `${base}/strips`, stripForm({ photoIds: ids }))).status, 201);
+    assert.deepEqual((await list()).map((p) => p.made), [true, false, true]);
+    assert.equal((await other("GET", `/events/${other.event.id}/photos`)).data.photos[0].made, false);
+
+    // The practice card of a new studio uses no photo of the event.
+    await own("POST", `${base}/strips`, stripForm({ sample: "1", photoIds: before[1].id }));
+    assert.equal((await list())[1].made, false);
+    // Cards from a page opened before this existed still work.
+    assert.equal((await own("POST", `${base}/strips`, stripForm())).status, 201);
+  });
+
+  test(`a phone signs in once with the QR (${oldSchema ? "old" : "new"} database)`, async () => {
+    const cloud = localCloud({ oldSchema });
+    const own = await cloud.signUp("a@x.co");
+    const made = await own("POST", "/phone-link", { eventId: own.event.id });
+    assert.equal(made.status, 201);
+    const { code } = made.data;
+    assert.match(code, /^[a-f0-9]{32}$/);
+    assert.equal(JSON.stringify(cloud.sqlite.prepare("SELECT * FROM phone_links").all()).includes(code), false);
+    assert.deepEqual((await own("POST", "/phone-link/check", { code })).data, { used: false, open: true });
+
+    const phone = await cloud.call("POST", "/auth/phone", { code });
+    assert.equal(phone.status, 200);
+    assert.equal(phone.data.eventId, own.event.id);
+    const me = (await cloud.call("GET", "/auth/me", undefined, phone.cookie)).data;
+    assert.equal(me.role, "staff");
+    assert.equal(me.studioId, own.studioId);
+    assert.equal((await cloud.call("POST", `/events/${own.event.id}/photos`, photoForm(""), phone.cookie)).status, 201);
+    // A helper's rights only.
+    assert.equal((await cloud.call("DELETE", `/events/${own.event.id}`, undefined, phone.cookie)).status, 403);
+    assert.equal((await cloud.call("GET", "/team", undefined, phone.cookie)).status, 403);
+
+    assert.deepEqual((await own("POST", "/phone-link/check", { code })).data, { used: true, open: false });
+    const again = await cloud.call("POST", "/auth/phone", { code });
+    assert.equal(again.status, 410);
+    assert.equal(again.cookie, "");
+  });
+}
+
+test("the phone QR expires, needs a signed-in person, and stays inside its studio", async () => {
+  const cloud = localCloud();
+  const own = await cloud.signUp("a@x.co");
+  const other = await cloud.signUp("b@x.co", "Other");
+  assert.equal((await cloud.call("POST", "/phone-link", { eventId: own.event.id })).status, 401);
+  assert.equal((await other("POST", "/phone-link", { eventId: own.event.id })).status, 404);
+
+  const link = async () => (await own("POST", "/phone-link", { eventId: own.event.id })).data.code as string;
+  const late = await link();
+  assert.deepEqual((await other("POST", "/phone-link/check", { code: late })).data, { used: false, open: false });
+  cloud.sqlite.prepare("UPDATE phone_links SET expires_at = expires_at - 301").run();
+  assert.equal((await cloud.call("POST", "/auth/phone", { code: late })).status, 410);
+  for (const code of ["", "x", "0".repeat(32), "' OR 1=1 --"]) assert.equal((await cloud.call("POST", "/auth/phone", { code })).status, 410);
+
+  // Signed in elsewhere: refused, and the QR is still good for the right phone.
+  const code = await link();
+  assert.equal((await other("POST", "/auth/phone", { code })).data.code, "OTHER_STUDIO");
+  // The owner's own phone stays an owner's phone.
+  const same = await own("POST", "/auth/phone", { code });
+  assert.equal(same.status, 200);
+  assert.equal(same.cookie, "");
+  assert.equal((await own("GET", "/auth/me")).data.role, "owner");
+
+  // A new PIN shuts helpers out, so it closes a waiting QR and the phones already in.
+  const phone = await cloud.call("POST", "/auth/phone", { code: await link() });
+  const waiting = await link();
+  await own("POST", "/team/pin");
+  assert.equal((await cloud.call("GET", "/events", undefined, phone.cookie)).status, 401);
+  assert.equal((await cloud.call("POST", "/auth/phone", { code: waiting })).status, 410);
+});
+
+test("two phones scanning together: only one gets in", async () => {
+  const cloud = localCloud();
+  const own = await cloud.signUp("a@x.co");
+  const { code } = (await own("POST", "/phone-link", { eventId: own.event.id })).data;
+  const both = await Promise.all([1, 2].map(() => cloud.call("POST", "/auth/phone", { code })));
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 410]);
+});
+
+test("guessing phone codes is slowed down", async () => {
+  const cloud = localCloud();
+  let last = 0;
+  for (let i = 0; i < 31; i++) last = (await cloud.call("POST", "/auth/phone", { code: "0".repeat(32) }, "", "9.9.9.9")).status;
+  assert.equal(last, 429);
+});
+
+test("photos taken together make one group", () => {
+  const at = (sec: number, made = false) => ({ id: `p${sec}`, createdAt: new Date(Date.UTC(2027, 1, 14, 12, 0, sec)).toISOString(), made });
+  const groups = groupPhotos([at(300), at(290), at(270), at(100, true), at(90, true), at(0)]);
+  assert.deepEqual(groups.map((g) => g.items.length), [3, 2, 1]);
+  assert.deepEqual(groups.map((g) => g.done), [false, true, false]);
+  // Works the other way round too, for the oldest-first list.
+  assert.deepEqual(groupPhotos([at(0), at(90), at(100)]).map((g) => g.items.length), [1, 2]);
+  assert.deepEqual(groupPhotos([]), []);
+});

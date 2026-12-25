@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS source_photos (
   width INTEGER NOT NULL DEFAULT 0,
   height INTEGER NOT NULL DEFAULT 0,
   origin TEXT NOT NULL DEFAULT 'cloud',
+  card_count INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -140,6 +141,15 @@ CREATE TABLE IF NOT EXISTS login_codes (
   code_hash TEXT NOT NULL,
   tries INTEGER NOT NULL DEFAULT 0,
   sent_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+-- A QR on the computer that signs one phone in, once, within a few minutes
+CREATE TABLE IF NOT EXISTS phone_links (
+  code_hash TEXT PRIMARY KEY,
+  studio_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
   expires_at INTEGER NOT NULL
 );
 

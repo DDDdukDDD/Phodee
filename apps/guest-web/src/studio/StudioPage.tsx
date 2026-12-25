@@ -3,6 +3,7 @@ import {
   api,
   MAIN_STUDIO,
   SIGNED_OUT,
+  TRIAL_PHOTOS,
   useLiveList,
   type Photo,
   type Printer,
@@ -12,29 +13,32 @@ import {
   type Strip,
   type StudioEvent,
 } from "./api";
-import { EventsPane } from "./EventsPane";
+import { useCameraFolder } from "./CameraFolder";
 import { EventSign } from "./EventSign";
-import { PhotosPane, type Look } from "./PhotosPane";
+import { Header, MainMenu, type Tab } from "./Frame";
+import { HomePane } from "./HomePane";
 import { PlansPane } from "./PlansPane";
 import { prepSteps } from "./prep";
 import { PrepPane } from "./PrepPane";
-import { QrView, type Sent } from "./QrView";
-import { Rail, type RailItem } from "./Rail";
+import { QrScreen, type Sent } from "./QrScreen";
 import { RequestsPane, type PlanRequest } from "./RequestsPane";
 import { SentPane } from "./SentPane";
 import { SettingsPane, type Health } from "./SettingsPane";
-import { INVITE, Join, readSaved, SignIn } from "./SignIn";
-import { ToneFilters } from "./ToneFilters";
-import { CameraDialog, useCameraFolder } from "./CameraFolder";
 import { Setup } from "./Setup";
-import { TopBar } from "./TopBar";
+import { SetupPane } from "./SetupPane";
+import { INVITE, Join, readSaved, SignIn } from "./SignIn";
+import "./studio.css";
+import { EVENT, readTab, saveTab } from "./tab";
+import { ToneFilters } from "./ToneFilters";
+import { useUpload } from "./useUpload";
 import { FirstCard, Welcome } from "./Welcome";
+import { WorkPane, type Look } from "./WorkPane";
 
 export function StudioPage() {
   const [me, setMe] = useState<Session | null | undefined>(undefined);
   // Set once, straight after signing up: the first card is made before the Studio opens.
   const [first, setFirst] = useState<StudioEvent | null>(null);
-  const [startAt, setStartAt] = useState<Tab>("photos");
+  const [startAt, setStartAt] = useState<Tab | null>(null);
   // When the sign-in runs out mid-event, it is asked for again over the Studio rather than in its place,
   // so the camera keeps its folder and the card keeps its frame. Signing out on purpose clears it.
   const [expired, setExpired] = useState(false);
@@ -92,7 +96,8 @@ export function StudioPage() {
               .catch(() => {})
               .finally(() => {
                 setExpired(false);
-                setStartAt("photos");
+                setStartAt(null);
+                saveTab("home");
                 setMe(null);
               })
           }
@@ -103,21 +108,21 @@ export function StudioPage() {
   );
 }
 
-type Tab = "photos" | "sent" | "events" | "prep" | "plans" | "requests" | "settings";
-
 function Workspace(props: {
   role: Role;
   main: boolean;
   admin: boolean;
   studioName: string;
   onRenamed: (name: string) => void;
-  startAt: Tab;
+  /** Where to begin, when it is not where this browser tab was last. */
+  startAt: Tab | null;
   onSignOut: () => void;
 }) {
   const { role, admin } = props;
-  const [tab, setTab] = useState<Tab>(props.startAt);
+  const [tab, setTab] = useState<Tab>(() => props.startAt ?? readTab());
+  useEffect(() => saveTab(tab), [tab]);
   const [events, setEvents] = useState<StudioEvent[] | null>(null);
-  const [eventId, setEventId] = useState(() => localStorage.getItem("189_event") || "");
+  const [eventId, setEventId] = useState(() => localStorage.getItem(EVENT) || "");
   const [zone, setZone] = useState("");
   const [look, setLook] = useState<Look>({ q: "", oldest: false });
   const [find, setFind] = useState("");
@@ -213,16 +218,24 @@ function Workspace(props: {
   }, [gone]);
 
   const choose = (id: string) => {
-    localStorage.setItem("189_event", id);
+    localStorage.setItem(EVENT, id);
     setEventId(id);
     setZone("");
     setLook({ q: "", oldest: false });
     setSent(null);
   };
 
-  const camera = useCameraFolder(event, photos.refresh);
-  const [joining, setJoining] = useState(false);
+  const camera = useCameraFolder(event ?? undefined, photos.refresh);
   const [sign, setSign] = useState(false);
+  const { refresh: refreshPhotos } = photos;
+  const trialEvent = event?.plan === "trial";
+  const afterUpload = useCallback(async () => {
+    await refreshPhotos();
+    if (trialEvent) await loadEvents(true);
+  }, [refreshPhotos, trialEvent, loadEvents]);
+  const uploads = useUpload({ event, folder: zone || event?.activeFolder || "", notify, onAdded: afterUpload });
+  // The list is newer than the event's own count, but only counts everything while nothing is filtered out.
+  const total = photos.loaded && !query ? photos.total : event?.photoCount || 0;
 
   // New photos are shared as they arrive; this sends the ones taken before the choice was made, or cut off.
   const shareId = event?.shareAll ? event.id : "";
@@ -272,38 +285,29 @@ function Workspace(props: {
   };
 
   if (!events) return null;
+  const owner = role === "owner";
   const attention = jobs.filter((j) => j.status === "failed" || j.status === "check").length;
-  const view: Tab =
-    !event && role === "owner" && !["settings", "prep", "plans", "requests"].includes(tab) ? "events" : role !== "owner" && tab === "plans" ? "photos" : tab;
+  const asks = (requests || []).filter((r) => r.status === "waiting").length;
+  const allowed = tab === "requests" ? admin : tab === "plans" || tab === "settings" ? owner : tab === "home" || Boolean(event);
+  const view: Tab = allowed ? tab : "home";
   const go = (t: Tab) => {
     setTab(t);
     setSent(null);
+    // The first photo must show up on the setup screen whatever was being looked for before.
+    if (t === "setup" || t === "home") {
+      setZone("");
+      setLook({ q: "", oldest: false });
+    }
     // Counts and expiry dates may have moved while this screen was open.
     if (t === "requests") void loadRequests();
-    if (t === "events" || t === "prep" || t === "plans" || t === "sent") void loadEvents();
+    if (t !== "work" && t !== "setup") void loadEvents(true);
   };
-  const menu: RailItem[] = [
-    { id: "photos", icon: "studio", label: "Studio" },
-    {
-      id: "sent",
-      icon: "sent",
-      label: `ส่งแล้ว${strips.total ? ` ${strips.total}` : ""}`,
-      alert: attention ? `ตรวจพิมพ์ ${attention}` : undefined,
-    },
-  ];
-  if (role === "owner") {
-    menu.push({ id: "events", icon: "events", label: "งาน" });
-  }
-  menu.push({ id: "prep", icon: "prep", label: "เตรียมงาน" });
-  if (role === "owner") menu.push({ id: "plans", icon: "plans", label: "แพ็กเกจ" });
-  const asks = (requests || []).filter((r) => r.status === "waiting").length;
-  if (admin) menu.push({ id: "requests", icon: "requests", label: "คำขอ", alert: asks ? `รอ ${asks}` : undefined });
 
   const loadDemo = async () => {
     const d = await api("/admin/seed-demo", "POST");
     await loadEvents();
     choose(d.eventId);
-    setTab("photos");
+    setTab("work");
   };
 
   const albumLink = `${window.location.origin}/album/${event?.id}`;
@@ -312,178 +316,141 @@ function Workspace(props: {
       () => notify("คัดลอกลิงก์อัลบั้มแล้ว"),
       () => notify(albumLink)
     );
+  const sentAlert = attention ? `ตรวจพิมพ์ ${attention}` : undefined;
 
   return (
-    <div className="page team">
-      <TopBar
-        role={role === "owner" ? "เจ้าของ" : "ผู้ช่วย"}
-        settings={
-          role === "owner"
-            ? {
-                current: view === "settings",
-                alert: health?.privateBucketBound === false ? "รูปไม่ส่วนตัว" : undefined,
-                onOpen: () => go("settings"),
-              }
-            : undefined
-        }
-        onSignOut={props.onSignOut}
-      >
-        {event ? (
-          <select
-            id="event"
-            className="which"
-            aria-label="งานที่กำลังทำ"
-            value={event?.id}
-            onChange={(e) => choose(e.target.value)}
-          >
-            {open.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="serif which">Phodee</span>
-        )}
+    <div className={`page stu on-${sent ? "qr" : view}`}>
+      <Header
+        current={view}
+        sentAlert={sentAlert}
+        trial={owner && trialEvent ? (event!.askedPlan ? "ส่งคำขอแล้ว รอเปิดงาน" : `ทดลองฟรี ${Math.min(total, TRIAL_PHOTOS)} จาก ${TRIAL_PHOTOS} รูป`) : undefined}
+        account={{
+          role,
+          admin,
+          asks,
+          studioName: props.studioName,
+          alert: owner && health?.privateBucketBound === false ? "รูปไม่ส่วนตัว" : undefined,
+          onSignOut: props.onSignOut,
+        }}
+        onGo={go}
+      />
+      <div className="s-view">
         {photos.offline && (
-          <span className="bad small" role="status">
+          <p className="s-offline" role="status">
             ออฟไลน์ กำลังต่อใหม่
-          </span>
+          </p>
         )}
-      </TopBar>
-      <Rail items={menu} current={view} onGo={(id) => go(id as Tab)} />
-      {sent && event && (
-        <QrView
-          sent={sent}
-          eventId={event.id}
-          onNext={() => setSent(null)}
-          nextLabel={view === "photos" ? "รูปถัดไป" : "กลับ"}
-        />
-      )}
-      {/* Stays mounted behind the QR so tone, frame and text carry over to the next guest. */}
-      {view === "photos" && event && (
-        <div style={{ display: sent ? "none" : "contents" }}>
-          <PhotosPane
-            key={event.id}
+        {sent && event && (
+          <QrScreen sent={sent} opened={strips.items.some((x) => x.uuid === sent.uuid && Boolean(x.scans))} onNext={() => setSent(null)} />
+        )}
+        {view === "home" && (
+          <HomePane
+            key={event?.id}
+            events={events}
             event={event}
             role={role}
-            photos={photos}
-            zone={zone}
-            onZone={setZone}
-            look={look}
-            onLook={setLook}
-            printer={printer}
+            studioName={props.studioName}
             camera={camera}
-            active={!sent}
+            total={total}
+            onOpen={choose}
+            onGo={go}
+            onDemo={loadDemo}
+            onChanged={loadEvents}
             notify={notify}
-            onSent={(s) => {
-              setSent(s);
-              void strips.refresh();
-              if (s.printing) void loadPrints();
-            }}
-            onEventChanged={loadEvents}
-            onPlans={role === "owner" ? () => go("plans") : undefined}
           />
-        </div>
-      )}
-      {view === "photos" && !event && (
-        <div className="message" style={{ minHeight: 0 }}>
-          <h2>ยังไม่มีงาน</h2>
-          <p className="mute">ให้เจ้าของสตูดิโอสร้างงานก่อน</p>
-          <button className="txt" onClick={() => void loadEvents()}>
-            ตรวจอีกครั้ง
-          </button>
-        </div>
-      )}
-      {view === "sent" && !sent && (
-        <SentPane
-          strips={strips}
-          jobs={jobs}
-          printer={printer}
-          onOpen={setSent}
-          onJobsChanged={loadPrints}
-          notify={notify}
-          opened={event?.scannedCount}
-        />
-      )}
-      {view === "events" && (
-        <EventsPane
-          events={events}
-          studioName={props.studioName}
-          current={event?.id}
-          onOpen={(id) => {
-            choose(id);
-            setTab("photos");
-          }}
-          onDemo={loadDemo}
-          onChanged={loadEvents}
-          notify={notify}
-        />
-      )}
-      {view === "prep" && event && (
-        <PrepPane
-          eventId={event.id}
-          eventName={event.name}
-          groups={
-            role === "owner"
-              ? prepSteps(
-                  event,
-                  { isPrivate: health?.privateBucketBound !== false, printer, albumLink },
-                  go,
-                  () => void copyAlbum()
-                )
-              : []
-          }
-        >
-          <Setup
-            live={{
-              eventId: event.id,
-              eventName: event.name,
-              cameraOn: Boolean(camera.on),
-              fromCamera: camera.sent,
-              photos: photos.total,
-              cards: strips.total,
-              shareAll: event.shareAll,
-              onShareAll: role === "owner" ? () => void shareAll() : undefined,
-              onSign: () => setSign(true),
-              onCamera: () => setJoining(true),
-              onStudio: () => go("photos"),
-            }}
+        )}
+        {/* Stays mounted behind the QR, so the frame, colours and words carry over to the next guest. */}
+        {view === "work" && event && (
+          <div style={{ display: sent ? "none" : "contents" }}>
+            <WorkPane
+              key={event.id}
+              event={event}
+              role={role}
+              photos={photos}
+              total={total}
+              zone={zone}
+              onZone={setZone}
+              look={look}
+              onLook={setLook}
+              printer={printer}
+              camera={camera}
+              uploads={uploads}
+              active={!sent}
+              notify={notify}
+              onSent={(x) => {
+                setSent(x);
+                void strips.refresh();
+                if (x.printing) void loadPrints();
+              }}
+              onEventChanged={loadEvents}
+              onSetup={() => go("setup")}
+              onPlans={owner ? () => go("plans") : undefined}
+            />
+          </div>
+        )}
+        {view === "sent" && event && (
+          <SentPane
+            key={event.id}
+            strips={strips}
+            jobs={jobs}
+            printer={printer}
+            onJobsChanged={loadPrints}
+            onWork={() => go("work")}
+            notify={notify}
+            opened={event.scannedCount || 0}
           />
-          {sign && <EventSign event={event} onClose={() => setSign(false)} />}
-          {joining && <CameraDialog camera={camera} onClose={() => setJoining(false)} />}
-        </PrepPane>
-      )}
-      {view === "prep" && !event && (
-        <div className="message" style={{ minHeight: 0 }}>
-          <h2>สร้างงานแรกก่อน</h2>
-          <button className="go fit" onClick={() => go("events")}>
-            ไปหน้างาน
-          </button>
-        </div>
-      )}
-      {view === "plans" && (
-        <PlansPane event={event} events={events} onChanged={loadEvents} notify={notify} />
-      )}
-      {view === "requests" && admin && (
-        <RequestsPane
-          requests={requests}
-          onChanged={async () => {
-            await Promise.all([loadRequests(), loadEvents(true)]);
-          }}
-          notify={notify}
-        />
-      )}
-      {view === "settings" && (
-        <SettingsPane
-          health={health}
-          main={props.main}
-          onRenamed={props.onRenamed}
-          eventId={event?.id}
-          onDemo={loadDemo}
-          notify={notify}
-        />
-      )}
+        )}
+        {view === "setup" && event && (
+          <SetupPane
+            key={event.id}
+            event={event}
+            camera={camera}
+            uploads={uploads}
+            newest={photos.items[0]}
+            total={total}
+            onWork={() => go("work")}
+            onGuide={() => go("guide")}
+          />
+        )}
+        {view === "guide" && event && (
+          <PrepPane
+            eventId={event.id}
+            eventName={event.name}
+            groups={owner ? prepSteps(event, { isPrivate: health?.privateBucketBound !== false, printer, albumLink }, go, () => void copyAlbum()) : []}
+          >
+            <Setup
+              live={{
+                eventId: event.id,
+                eventName: event.name,
+                cameraOn: Boolean(camera.on),
+                fromCamera: camera.sent,
+                photos: total,
+                cards: strips.total,
+                shareAll: event.shareAll,
+                onShareAll: owner ? () => void shareAll() : undefined,
+                onSign: () => setSign(true),
+                onCamera: () => go("setup"),
+                onStudio: () => go("work"),
+              }}
+            />
+            {sign && <EventSign event={event} onClose={() => setSign(false)} />}
+          </PrepPane>
+        )}
+        {view === "plans" && <PlansPane event={event} events={events} onChanged={loadEvents} notify={notify} />}
+        {view === "requests" && (
+          <RequestsPane
+            requests={requests}
+            onChanged={async () => {
+              await Promise.all([loadRequests(), loadEvents(true)]);
+            }}
+            notify={notify}
+          />
+        )}
+        {view === "settings" && (
+          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onDemo={loadDemo} notify={notify} />
+        )}
+      </div>
+      <MainMenu place="bottom" current={view} sentAlert={sentAlert} onGo={go} />
       <ToneFilters />
       {toast && (
         <div className="toast" role="status">

@@ -70,7 +70,7 @@ export function SettingsPane(props: {
 
   return (
     <div className="pane">
-      <h1>ตั้งค่า</h1>
+      <h1>ร้านและทีมงาน</h1>
       <div className="system">
         {studio && (
           <section className="wide studio-card">
@@ -169,7 +169,7 @@ CLOUD_BRIDGE_KEY=<ค่าเดียวกับ BRIDGE_KEY บน Cloudflare
 CLOUD_BRIDGE_EVENT_ID=${props.eventId || "<รหัสงาน>"}`}</pre>
           </>
           ) : (
-            <p>ต่อกล้องได้จากหน้า Studio ส่วนเครื่องพิมพ์ยังไม่เปิดให้ใช้กับบัญชีใหม่</p>
+            <p>ต่อกล้องได้จากหน้า “งาน” ส่วนเครื่องพิมพ์ยังไม่เปิดให้ใช้กับบัญชีใหม่</p>
           )}
         </section>
       </div>

@@ -74,6 +74,9 @@ export interface Photo {
   height?: number;
   /** Whether guests see this photo as taken: in the album, hidden by the team, or never shared. */
   share: "shown" | "hidden" | "";
+  createdAt?: string;
+  /** Already on a card. */
+  made?: boolean;
 }
 
 export interface Strip {
@@ -86,6 +89,7 @@ export interface Strip {
   printStatus: string;
   /** How many times guests opened this card. */
   scans?: number;
+  createdAt?: string;
 }
 
 export interface Printer {

@@ -1,7 +1,9 @@
-import { api, type Printer, type PrintJob, type Strip, type useLiveList } from "./api";
+import { useState } from "react";
 import { markWide } from "../lib/wide";
+import { api, type Printer, type PrintJob, type Strip, type useLiveList } from "./api";
 import { LoadMore } from "./LoadMore";
-import type { Sent } from "./QrView";
+import { GuestCode, SendRow } from "./QrScreen";
+import { dayAndClock } from "./when";
 
 const STATUS: Record<string, string> = {
   queued: "รอพิมพ์",
@@ -18,18 +20,26 @@ export function printerText(p: Printer): string {
   return `${p.state.printerName} พร้อมพิมพ์ เหลือ ${p.state.paperRemaining} แผ่น`;
 }
 
+/** Cards already handed over, to show the QR again or see who has not opened theirs. */
 export function SentPane(props: {
   strips: ReturnType<typeof useLiveList<Strip>>;
   jobs: PrintJob[];
   printer: Printer;
-  onOpen: (s: Sent) => void;
   onJobsChanged: () => Promise<void>;
+  onWork: () => void;
   notify: (m: string) => void;
   /** Cards of this event a guest has opened at least once. */
-  opened?: number;
+  opened: number;
 }) {
   const { strips, printer } = props;
+  const [unseen, setUnseen] = useState(false);
+  const [openId, setOpenId] = useState("");
   const active = props.jobs.filter((j) => STATUS[j.status]);
+  // The list on screen may already know of a guest the event's own count has not heard about.
+  const opened = Math.min(strips.total, Math.max(props.opened, strips.items.filter((s) => s.scans).length));
+  const shown = unseen ? strips.items.filter((s) => !s.scans) : strips.items;
+  const open = strips.items.find((s) => s.id === openId) || shown[0];
+
   const act = async (id: string, action: "retry" | "cancel") => {
     try {
       await api(`/print-queue/${id}/${action}`, "POST");
@@ -40,73 +50,96 @@ export function SentPane(props: {
   };
 
   return (
-    <div className="pane">
-      {(printer.state || active.length > 0) && (
-        <section>
-          <div className="row">
-            <h2>คิวพิมพ์</h2>
-            <span className={printer.online ? "mute small" : "bad small"}>
-              {printerText(printer)}
-            </span>
+    <div className="s-sent">
+      <section className="s-sent-list">
+        <div>
+          <h1>
+            ส่งแล้ว{strips.total > 0 && <mark>{strips.total.toLocaleString("th-TH")} ใบ</mark>}
+          </h1>
+          {strips.total > 0 && (
+            <p className="mute">
+              แขกเปิดรูปแล้ว {opened.toLocaleString("th-TH")} ใบ ({Math.round((opened / strips.total) * 100)}%) แตะการ์ดเพื่อเปิด QR อีกครั้ง
+            </p>
+          )}
+        </div>
+        {(printer.state || active.length > 0) && (
+          <section className="s-print">
+            <p>
+              <b>คิวพิมพ์</b> <span className={printer.online ? "mute" : "bad"}>{printerText(printer)}</span>
+            </p>
+            {active.length > 0 && (
+              <ul className="list">
+                {active.map((j) => (
+                  <li key={j.id}>
+                    <div>
+                      {j.event_name} · {j.copies} แผ่น
+                      <div className={needsPerson(j) ? "bad small" : "mute small"}>
+                        {STATUS[j.status]}
+                        {j.status === "failed" && j.error_msg ? `: ${j.error_msg}` : ""}
+                      </div>
+                    </div>
+                    <div className="links">
+                      {needsPerson(j) && (
+                        <button type="button" className="txt" onClick={() => void act(j.id, "retry")}>
+                          พิมพ์อีกครั้ง
+                        </button>
+                      )}
+                      {j.status !== "printing" && (
+                        <button type="button" className="txt" onClick={() => void act(j.id, "cancel")}>
+                          เอาออก
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+        {strips.total > 0 && (
+          <div className="s-chips" role="group" aria-label="เลือกการ์ดที่แสดง">
+            <button type="button" aria-pressed={!unseen} onClick={() => setUnseen(false)}>
+              ทั้งหมด {strips.total.toLocaleString("th-TH")}
+            </button>
+            <button type="button" aria-pressed={unseen} onClick={() => setUnseen(true)}>
+              ยังไม่เปิด {(strips.total - opened).toLocaleString("th-TH")}
+            </button>
           </div>
-          <ul className="list">
-            {active.length === 0 && <li className="mute">ไม่มีงานค้าง</li>}
-            {active.map((j) => (
-              <li key={j.id}>
-                <div>
-                  {j.event_name} · {j.copies} แผ่น
-                  <div className={needsPerson(j) ? "bad small" : "mute small"}>
-                    {STATUS[j.status]}
-                    {j.status === "failed" && j.error_msg ? `: ${j.error_msg}` : ""}
-                  </div>
-                </div>
-                <div className="links">
-                  {needsPerson(j) && (
-                    <button className="txt" onClick={() => void act(j.id, "retry")}>
-                      พิมพ์อีกครั้ง
-                    </button>
-                  )}
-                  {j.status !== "printing" && (
-                    <button className="txt" onClick={() => void act(j.id, "cancel")}>
-                      เอาออก
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+        )}
+        {strips.loaded && strips.total === 0 && (
+          <div className="s-none">
+            <h2>ยังไม่มีการ์ดที่ส่ง</h2>
+            <p className="mute">การ์ดทุกใบที่สร้าง QR แล้วจะอยู่ที่นี่ เปิด QR ให้แขกสแกนซ้ำได้เสมอ</p>
+            <button type="button" className="s-big navy" onClick={props.onWork}>
+              ไปทำการ์ด
+            </button>
+          </div>
+        )}
+        <div className="s-cards">
+          {shown.map((s) => (
+            <button key={s.id} type="button" aria-pressed={s.id === open?.id} className={s.id === openId ? "tapped" : undefined} onClick={() => setOpenId(s.id)}>
+              <span>
+                <img src={s.thumbUrl || s.stripUrl} onLoad={s.thumbUrl ? undefined : markWide} alt="" loading="lazy" decoding="async" />
+              </span>
+              <b>{s.createdAt ? dayAndClock(s.createdAt) : "การ์ด"}</b>
+              <small className={s.scans ? undefined : "wait"}>{s.scans ? "เปิดแล้ว" : "ยังไม่เปิด"}</small>
+            </button>
+          ))}
+        </div>
+        {unseen && shown.length === 0 && !strips.next && <p className="mute">แขกเปิดครบทุกใบแล้ว</p>}
+        <LoadMore next={strips.next} onMore={strips.loadMore} />
+      </section>
+      {open && (
+        <section className={openId ? "s-again on" : "s-again"} aria-label="เปิด QR อีกครั้ง">
+          <h2>การ์ดเวลา {open.createdAt ? dayAndClock(open.createdAt) : ""}</h2>
+          <GuestCode sent={open} label="QR สำหรับเปิดรูปนี้อีกครั้ง" />
+          <p role="status">{open.scans ? `แขกเปิดแล้ว ${open.scans} ครั้ง` : "ยังไม่มีใครเปิดรูปนี้"}</p>
+          <SendRow sent={{ uuid: open.uuid, guestUrl: open.guestUrl, image: open.stripUrl }} />
+          <button type="button" className="s-plain s-shut" onClick={() => setOpenId("")}>
+            ปิด
+          </button>
         </section>
       )}
-      <h2>ส่งแล้ว{strips.total ? ` ${strips.total} ภาพ` : ""}</h2>
-      {strips.total > 0 && props.opened !== undefined && (
-        <p className="opened">
-          แขกเปิดดูแล้ว <b>{Math.min(props.opened, strips.total)}</b> จาก {strips.total} ภาพ
-          <span className="mute"> · {Math.round((Math.min(props.opened, strips.total) / strips.total) * 100)}% ใช้คุยกับลูกค้าตอนขายงานถัดไปได้</span>
-        </p>
-      )}
-      {strips.loaded && strips.items.length === 0 && (
-        <p className="mute">
-          ภาพที่แขกเห็นแล้วจะอยู่ที่นี่ แตะเพื่อเปิด QR ของภาพนั้นให้แขกสแกน
-        </p>
-      )}
-      <div className="wallgrid" style={{ paddingInline: 0 }}>
-        {strips.items.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => props.onOpen({ uuid: s.uuid, guestUrl: s.guestUrl, image: s.stripUrl })}
-          >
-            <img
-              src={s.thumbUrl || s.stripUrl}
-              onLoad={s.thumbUrl ? undefined : markWide}
-              alt={`เปิด QR ของภาพ ${s.uuid}`}
-              loading="lazy"
-              decoding="async"
-            />
-            {(s.scans || 0) > 0 && <i className="seen">เปิด {s.scans}</i>}
-          </button>
-        ))}
-      </div>
-      <LoadMore next={strips.next} onMore={strips.loadMore} />
     </div>
   );
 }

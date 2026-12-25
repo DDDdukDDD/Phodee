@@ -7,6 +7,7 @@ import { applyTheme, readTheme } from "./lib/theme";
 // Guests download only the guest pages; the team tools load on their own routes.
 const StudioPage = lazy(() => import("./studio/StudioPage").then((m) => ({ default: m.StudioPage })));
 const JoinPage = lazy(() => import("./studio/JoinPage").then((m) => ({ default: m.JoinPage })));
+const PhonePage = lazy(() => import("./studio/PhonePage").then((m) => ({ default: m.PhonePage })));
 const StartPage = lazy(() => import("./StartPage").then((m) => ({ default: m.StartPage })));
 const Landing = lazy(() => import("./Landing").then((m) => ({ default: m.Landing })));
 const ManualPage = lazy(() => import("./ManualPage").then((m) => ({ default: m.ManualPage })));
@@ -16,13 +17,14 @@ const R2_PUBLIC_URL = (import.meta.env.VITE_R2_PUBLIC_URL || "").replace(/\/+$/,
 const SAMPLE_LOOK = { title: "งานแต่ง มิ้นท์ & ต้น", dateText: "14 กุมภาพันธ์ 2027", studioCredit: "Mint Studio", themeAccent: "#9E7C44" };
 
 // Team screens use the colours chosen on this device; guest pages follow the event's own colour.
-if (/^\/(studio|admin|join|manual|guide|start)(\/|$)/.test(window.location.pathname)) applyTheme(readTheme());
+if (/^\/(studio|admin|join|phone|manual|guide|start)(\/|$)/.test(window.location.pathname)) applyTheme(readTheme());
 
 export default function App() {
   const path = window.location.pathname;
   if (/^\/(studio|admin)(\/|$)/.test(path)) return <Suspense fallback={null}><StudioPage /></Suspense>;
   const invite = path.match(/^\/join\/([^/]+)/)?.[1];
   if (invite) return <Suspense fallback={null}><JoinPage invite={invite} /></Suspense>;
+  if (/^\/phone(\/|$)/.test(path)) return <Suspense fallback={null}><PhonePage /></Suspense>;
   if (/^\/start(\/|$)/.test(path)) return <Suspense fallback={null}><StartPage /></Suspense>;
   if (/^\/(manual|guide)(\/|$)/.test(path)) return <Suspense fallback={null}><ManualPage /></Suspense>;
 

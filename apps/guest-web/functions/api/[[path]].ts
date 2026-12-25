@@ -10,7 +10,7 @@ import {
   ACCOUNT_TABLES,
   accountRoutes,
   MAIN_STUDIO,
-  teamRoutes,
+  phoneRoutes, teamRoutes,
   type AccountContext,
 } from "../../server/accounts";
 import { codeEmail, mailSender } from "../../server/email";
@@ -171,6 +171,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ["events", "plan", "TEXT NOT NULL DEFAULT 'signature'"],
   ["events", "event_kind", "TEXT NOT NULL DEFAULT 'wedding'"],
   ["strips", "scan_count", "INTEGER NOT NULL DEFAULT 0"],
+  ["source_photos", "card_count", "INTEGER NOT NULL DEFAULT 0"],
   ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
   ...ACCOUNT_COLUMNS,
 ];
@@ -763,6 +764,7 @@ export async function onRequest(context: {
       sendCode: mail && ((email, code) => mail(email, codeEmail(code))),
       json,
       sessionCookie,
+      current: () => getSession(request, env),
     };
     const signedIn = await accountRoutes(accounts);
     if (signedIn) return signedIn;
@@ -1060,6 +1062,11 @@ export async function onRequest(context: {
         ...(kindOf(body.kind) !== "wedding" && { footerText: "ขอบคุณที่มาร่วมงาน" }),
       });
       return json({ event, studioName: name }, 201);
+    }
+
+    if (subPath === "/phone-link" || subPath === "/phone-link/check") {
+      const link = await phoneRoutes(accounts, session.studioId, ownsEvent);
+      if (link) return link;
     }
 
     if (subPath === "/team" || subPath.startsWith("/team/")) {
@@ -1501,6 +1508,8 @@ export async function onRequest(context: {
         url: privateKeyUrl(r.r2_key),
         thumbUrl: privateKeyUrl(r.thumb_key),
         createdAt: r.created_at,
+        /** Already on a card someone made. */
+        made: Number(r.card_count || 0) > 0,
         share: !r.share || r.share === "pending" ? "" : r.share === "shown" ? "shown" : "hidden",
       }));
       return json({
@@ -1757,6 +1766,17 @@ export async function onRequest(context: {
         await deleteKeys(env, [stripKey, metaKey, `prints/${uuid}.jpg`]).catch(() => {});
         await env.DB.prepare(`DELETE FROM strips WHERE id = ?`).bind(id).run();
         throw err;
+      }
+
+      // The team sees which photos already have a card. Losing this mark must never lose the card.
+      const used = [...new Set(String(form.get("photoIds") || "").split(",").map((x) => sanitizeId(x.trim())).filter(Boolean))].slice(0, 12);
+      if (used.length && !sample) {
+        await env.DB.prepare(
+          `UPDATE source_photos SET card_count = card_count + 1 WHERE event_id = ? AND id IN (${used.map(() => "?").join(",")})`,
+        )
+          .bind(eventId, ...used)
+          .run()
+          .catch((err) => console.error("[Cards] mark", (err as Error)?.message));
       }
 
       let queuedJobId: string | null = null;

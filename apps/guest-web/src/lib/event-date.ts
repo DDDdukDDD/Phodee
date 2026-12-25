@@ -42,6 +42,13 @@ export function parseEventDate(text: string): number | null {
   return date.getTime() + 17 * 36e5 - 1;
 }
 
+/** Whole days from today to the event, in Thailand: 0 today, negative once it is over. Null when the date cannot be read. */
+export function daysUntil(text: string, now = Date.now()): number | null {
+  const day = parseEventDate(text);
+  const index = (t: number) => Math.floor((t + 7 * 36e5) / DAY);
+  return day === null ? null : index(day) - index(now);
+}
+
 /** Photos are kept for `days` after the event day, or after today if the day has passed or cannot be read. */
 export function expiryFor(dateText: string, days: number, now = Date.now()): string | null {
   if (!days || days <= 0) return null;
