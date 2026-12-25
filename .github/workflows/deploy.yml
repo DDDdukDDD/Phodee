@@ -30,6 +30,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The tests and typecheck use the built copy of this package.
+      - run: npm --workspace=packages/shared run build
       - run: npm test
       - run: npm run typecheck
       - name: Build the website
