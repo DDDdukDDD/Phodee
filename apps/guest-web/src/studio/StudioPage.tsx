@@ -227,6 +227,7 @@ function Workspace(props: {
 
   const camera = useCameraFolder(event ?? undefined, photos.refresh);
   const [sign, setSign] = useState(false);
+  const [trying, setTrying] = useState(false);
   const { refresh: refreshPhotos } = photos;
   const trialEvent = event?.plan === "trial";
   const afterUpload = useCallback(async () => {
@@ -310,6 +311,20 @@ function Workspace(props: {
     setTab("work");
   };
 
+  // Drawn from here, so a camera that is already connected stays connected.
+  if (trying && event) {
+    return (
+      <FirstCard
+        back
+        event={event}
+        onStudio={(to) => {
+          setTrying(false);
+          go(to);
+        }}
+      />
+    );
+  }
+
   const albumLink = `${window.location.origin}/album/${event?.id}`;
   const copyAlbum = () =>
     navigator.clipboard.writeText(albumLink).then(
@@ -355,6 +370,7 @@ function Workspace(props: {
             onOpen={choose}
             onGo={go}
             onDemo={loadDemo}
+            onTry={() => setTrying(true)}
             onChanged={loadEvents}
             notify={notify}
           />

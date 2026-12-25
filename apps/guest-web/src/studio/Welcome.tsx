@@ -4,6 +4,7 @@ import { parseEventDate } from "../lib/event-date";
 import { getCloudTemplate } from "../lib/templates";
 import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Invite, QrCode } from "./Invite";
+import { samplesFor } from "./SampleCard";
 import { Door } from "./SignIn";
 
 /** The one screen between signing in and making a card. */
@@ -81,17 +82,18 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
   );
 }
 
-const SAMPLES: [string, string][] = [
-  ["backdrop_01_couple_classic.jpg", "คู่บ่าวสาวหน้าซุ้มดอกไม้"],
-  ["backdrop_02_couple_heart.jpg", "คู่บ่าวสาวทำมือรูปหัวใจ"],
-  ["backdrop_03_family_four.jpg", "ครอบครัวสี่คน"],
-  ["backdrop_04_bridesmaids.jpg", "เจ้าสาวกับเพื่อนเจ้าสาว"],
-  ["backdrop_05_groomsmen.jpg", "เจ้าบ่าวกับเพื่อนเจ้าบ่าว"],
-  ["backdrop_06_besties_trio.jpg", "เพื่อนสามคน"],
-];
-
 /** A real card with a working QR from sample photos. It is kept out of the album, the lists and the 50 photos. */
-export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (to: "home" | "setup" | "settings") => void }) {
+export function FirstCard({
+  event,
+  onStudio,
+  back,
+}: {
+  event: StudioEvent;
+  onStudio: (to: "home" | "setup" | "settings") => void;
+  /** Opened from the Studio, not straight after signing up. */
+  back?: boolean;
+}) {
+  const samples = useMemo(() => samplesFor(event.kind), [event.kind]);
   const [picked, setPicked] = useState([0, 1, 2]);
   const [preview, setPreview] = useState("");
   const [made, setMade] = useState<{ image: string; link: string } | null>(null);
@@ -102,7 +104,7 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
   const input = useMemo(
     () => ({
       template: getCloudTemplate("wedding-classic"),
-      photoUrls: picked.map((i) => `/demo-photos/${SAMPLES[i][0]}`),
+      photoUrls: picked.map((i) => samples[i].url),
       guestUrl: window.location.origin,
       fit: "cover" as const,
       filter: "original" as const,
@@ -117,7 +119,7 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
         sample: true,
       },
     }),
-    [picked, event]
+    [picked, event, samples]
   );
 
   useEffect(() => {
@@ -166,23 +168,23 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
           Phodee<i>.</i>
         </span>
         <button className="txt" onClick={() => onStudio("home")}>
-          ข้ามไป Studio
+          {back ? "กลับหน้างาน" : "ข้ามไป Studio"}
         </button>
       </header>
       <div>
         <h1>
-          ลองทำ<mark>การ์ดใบแรก</mark>
+          ลองทำ<mark>{back ? "การ์ดตัวอย่าง" : "การ์ดใบแรก"}</mark>
         </h1>
         <p className="mute">เลือกไม่เกิน 3 รูป แล้วกดสร้าง QR รูปตัวอย่างไม่นับใน 50 รูปทดลอง</p>
       </div>
       <div className="first-work">
         <div className="card-seen">{(made?.image || preview) && <img src={made?.image || preview} alt="ตัวอย่างการ์ด" />}</div>
         <div className="samples" role="group" aria-label="รูปตัวอย่าง">
-          {SAMPLES.map(([file, alt], i) => {
+          {samples.map(({ thumb, alt }, i) => {
             const n = picked.indexOf(i);
             return (
-              <button key={file} type="button" aria-pressed={n >= 0} aria-label={alt} onClick={() => pick(i)}>
-                <img src={`/demo-photos/thumbs/${file}`} alt="" />
+              <button key={thumb} type="button" aria-pressed={n >= 0} aria-label={alt} onClick={() => pick(i)}>
+                <img src={thumb} alt="" />
                 {n >= 0 && <span>{n + 1}</span>}
               </button>
             );
@@ -199,7 +201,7 @@ export function FirstCard({ event, onStudio }: { event: StudioEvent; onStudio: (
               <div className="first-made" role="status">
                 <QrCode text={made.link} label="QR ของการ์ดใบแรก" />
                 <p>
-                  <b>การ์ดใบแรกเสร็จแล้ว</b>
+                  <b>{back ? "การ์ดเสร็จแล้ว" : "การ์ดใบแรกเสร็จแล้ว"}</b>
                   <span className="small mute">ลองสแกนด้วยมือถือ เพื่อดูสิ่งที่แขกจะเห็น</span>
                   <a className="small" href={made.link} target="_blank" rel="noreferrer">
                     หรือเปิดบนเครื่องนี้

@@ -12,6 +12,7 @@ import { Icon } from "./Icon";
 import { Invite } from "./Invite";
 import { planName } from "./PlansPane";
 import { useTicks } from "./PrepPane";
+import { SampleCard } from "./SampleCard";
 import { whenIs } from "./when";
 
 /** The chosen cover, else the newest photo, else the newest card. */
@@ -76,6 +77,8 @@ export function HomePane(props: {
   onOpen: (id: string) => void;
   onGo: (t: Tab) => void;
   onDemo: () => Promise<void>;
+  /** Makes a card from example photos, for a photographer without the camera at hand. */
+  onTry: () => void;
   onChanged: () => Promise<void>;
   notify: (m: string) => void;
 }) {
@@ -102,6 +105,8 @@ export function HomePane(props: {
   const others = events.filter((e) => e.id !== event?.id && (owner || !e.archivedAt));
   const listed = all ? others : others.slice(0, 5);
   const soon = event?.expiresAt && new Date(event.expiresAt).getTime() - Date.now() < 7 * 864e5;
+  // Nothing to show or to lose yet: show what guests will get, and lead to the first photo.
+  const empty = total === 0 && !event?.photoUrl && !event?.cardUrl && !event?.coverUrl;
   const steps: Step[] = [];
   if (event) {
     if (owner && parseEventDate(event.dateText) === null) {
@@ -152,6 +157,63 @@ export function HomePane(props: {
   // "งานแต่ง มิ้นท์ & ต้น": the kind of event on its own line, the names underlined.
   const lead = words.length > 1 ? words[0] : "";
 
+  // Beside the checklist while this is the only event; below the other events once there are some.
+  const forGuests = event && (
+    <section className="s-for">
+      <h2>ให้แขกและทีม</h2>
+      <div className="s-tiles">
+        <button type="button" onClick={() => setSign(true)}>
+          <i>
+            <Icon name="qr" />
+          </i>
+          <span>
+            <b>ป้าย QR ทั้งงาน</b>
+            <span className="mute">วางที่โต๊ะหน้างาน</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            void navigator.clipboard.writeText(albumLink).then(
+              () => notify("คัดลอกลิงก์อัลบั้มแล้ว"),
+              () => notify(albumLink)
+            )
+          }
+        >
+          <i>
+            <Icon name="sent" />
+          </i>
+          <span>
+            <b>คัดลอกลิงก์อัลบั้ม</b>
+            <span className="mute">ส่งให้เจ้าของงานหลังจบงาน</span>
+          </span>
+        </button>
+        {owner && (
+          <button type="button" onClick={() => setInviting(true)}>
+            <i>
+              <Icon name="team" />
+            </i>
+            <span>
+              <b>เชิญผู้ช่วย</b>
+              <span className="mute">เข้าด้วยลิงก์และ PIN</span>
+            </span>
+          </button>
+        )}
+      </div>
+      {handheld() && (
+        <a className="txt" href={albumLink} target="_blank" rel="noreferrer">
+          เปิดดูอัลบั้มแบบที่แขกเห็น
+        </a>
+      )}
+      {owner && !others.length && (
+        <button type="button" className="s-pill" onClick={() => setEditing("new")}>
+          <Icon name="plus" />
+          สร้างงานอื่น
+        </button>
+      )}
+    </section>
+  );
+
   return (
     <main className="s-home">
       {event ? (
@@ -166,27 +228,34 @@ export function HomePane(props: {
               <br />
               {event.shareAll ? "แขกสแกน QR ครั้งเดียว เห็นทุกรูปที่ถ่าย" : "แขกสแกน QR รับการ์ดของตัวเอง"}
             </p>
-            <button type="button" className="s-big navy" onClick={() => props.onGo("work")}>
-              ทำการ์ด
+            <button type="button" className="s-big navy" onClick={() => props.onGo(empty ? "setup" : "work")}>
+              {!empty ? "ทำการ์ด" : camera.on ? "ถ่ายรูปแรก" : "ต่อกล้องหรือมือถือ"}
             </button>
             <div className="s-links">
+              {empty && owner && (
+                <button type="button" className="txt" onClick={props.onTry}>
+                  ลองด้วยรูปตัวอย่าง
+                </button>
+              )}
               {owner && (
                 <button type="button" className="txt" onClick={() => setEditing(event)}>
                   แก้ไขงาน
                 </button>
               )}
-              <button type="button" className="txt" onClick={() => props.onGo("setup")}>
-                ต่อกล้องหรือมือถือ
-              </button>
+              {!empty && (
+                <button type="button" className="txt" onClick={() => props.onGo("setup")}>
+                  ต่อกล้องหรือมือถือ
+                </button>
+              )}
             </div>
             {owner && (
-              <p className={soon ? "small bad" : "small mute"}>
+              <p className={soon && !empty ? "small bad" : "small mute"}>
                 {planName(event.plan)}
                 {event.expiresAt && ` · อัลบั้มลบเองวันที่ ${thaiDate(event.expiresAt)}`}
               </p>
             )}
           </div>
-          <Face event={event} big />
+          {empty ? <SampleCard event={event} /> : <Face event={event} big />}
         </section>
       ) : (
         <section className="s-none">
@@ -211,7 +280,8 @@ export function HomePane(props: {
 
       <div className="s-two">
         {event && <Checklist eventId={event.id} steps={steps} onGuide={() => props.onGo("guide")} />}
-        {(others.length > 0 || (owner && event)) && (
+        {!others.length && forGuests}
+        {others.length > 0 && (
           <section className="s-others">
             <header>
               <h2>งานอื่น</h2>
@@ -237,7 +307,6 @@ export function HomePane(props: {
                 </li>
               ))}
             </ul>
-            {others.length === 0 && <p className="mute">งานที่สร้างเพิ่มจะอยู่ตรงนี้</p>}
             {others.length > listed.length && (
               <button type="button" className="txt" onClick={() => setAll(true)}>
                 ดูทั้งหมด {others.length} งาน
@@ -247,55 +316,7 @@ export function HomePane(props: {
         )}
       </div>
 
-      {event && (
-        <section>
-          <h2>ให้แขกและทีม</h2>
-          <div className="s-tiles">
-            <button type="button" onClick={() => setSign(true)}>
-              <i>
-                <Icon name="qr" />
-              </i>
-              <span>
-                <b>ป้าย QR ทั้งงาน</b>
-                <span className="mute">วางที่โต๊ะหน้างาน</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                void navigator.clipboard.writeText(albumLink).then(
-                  () => notify("คัดลอกลิงก์อัลบั้มแล้ว"),
-                  () => notify(albumLink)
-                )
-              }
-            >
-              <i>
-                <Icon name="sent" />
-              </i>
-              <span>
-                <b>คัดลอกลิงก์อัลบั้ม</b>
-                <span className="mute">ส่งให้เจ้าของงานหลังจบงาน</span>
-              </span>
-            </button>
-            {owner && (
-              <button type="button" onClick={() => setInviting(true)}>
-                <i>
-                  <Icon name="team" />
-                </i>
-                <span>
-                  <b>เชิญผู้ช่วย</b>
-                  <span className="mute">เข้าด้วยลิงก์และ PIN</span>
-                </span>
-              </button>
-            )}
-          </div>
-          {handheld() && (
-            <a className="txt" href={albumLink} target="_blank" rel="noreferrer">
-              เปิดดูอัลบั้มแบบที่แขกเห็น
-            </a>
-          )}
-        </section>
-      )}
+      {others.length > 0 && forGuests}
 
       {editing && (
         <EventForm
