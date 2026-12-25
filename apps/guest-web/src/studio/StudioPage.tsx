@@ -20,6 +20,7 @@ import { prepSteps } from "./prep";
 import { PrepPane } from "./PrepPane";
 import { QrView, type Sent } from "./QrView";
 import { Rail, type RailItem } from "./Rail";
+import { RequestsPane, type PlanRequest } from "./RequestsPane";
 import { SentPane } from "./SentPane";
 import { SettingsPane, type Health } from "./SettingsPane";
 import { INVITE, Join, readSaved, SignIn } from "./SignIn";
@@ -82,6 +83,7 @@ export function StudioPage() {
         <Workspace
           role={me.role}
           main={me.studioId === MAIN_STUDIO}
+          admin={me.admin === true}
           studioName={me.studioName}
           onRenamed={(studioName) => setMe({ ...me, studioName })}
           startAt={startAt}
@@ -101,17 +103,18 @@ export function StudioPage() {
   );
 }
 
-type Tab = "photos" | "sent" | "events" | "prep" | "plans" | "settings";
+type Tab = "photos" | "sent" | "events" | "prep" | "plans" | "requests" | "settings";
 
 function Workspace(props: {
   role: Role;
   main: boolean;
+  admin: boolean;
   studioName: string;
   onRenamed: (name: string) => void;
   startAt: Tab;
   onSignOut: () => void;
 }) {
-  const { role } = props;
+  const { role, admin } = props;
   const [tab, setTab] = useState<Tab>(props.startAt);
   const [events, setEvents] = useState<StudioEvent[] | null>(null);
   const [eventId, setEventId] = useState(() => localStorage.getItem("189_event") || "");
@@ -159,6 +162,21 @@ function Workspace(props: {
       setEvents((old) => old ?? []);
     }
   }, [notify]);
+
+  const [requests, setRequests] = useState<PlanRequest[] | null>(null);
+  const loadRequests = useCallback(async () => {
+    if (!admin) return;
+    try {
+      setRequests((await api("/plan-requests")).requests);
+    } catch {
+      // Kept as it was; the next round tries again.
+    }
+  }, [admin]);
+  useEffect(() => {
+    void loadRequests();
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void loadRequests(), 60000);
+    return () => window.clearInterval(timer);
+  }, [loadRequests]);
 
   const loadPrints = useCallback(async () => {
     try {
@@ -256,11 +274,12 @@ function Workspace(props: {
   if (!events) return null;
   const attention = jobs.filter((j) => j.status === "failed" || j.status === "check").length;
   const view: Tab =
-    !event && role === "owner" && tab !== "settings" && tab !== "prep" && tab !== "plans" ? "events" : role !== "owner" && tab === "plans" ? "photos" : tab;
+    !event && role === "owner" && !["settings", "prep", "plans", "requests"].includes(tab) ? "events" : role !== "owner" && tab === "plans" ? "photos" : tab;
   const go = (t: Tab) => {
     setTab(t);
     setSent(null);
     // Counts and expiry dates may have moved while this screen was open.
+    if (t === "requests") void loadRequests();
     if (t === "events" || t === "prep" || t === "plans" || t === "sent") void loadEvents();
   };
   const menu: RailItem[] = [
@@ -277,6 +296,8 @@ function Workspace(props: {
   }
   menu.push({ id: "prep", icon: "prep", label: "เตรียมงาน" });
   if (role === "owner") menu.push({ id: "plans", icon: "plans", label: "แพ็กเกจ" });
+  const asks = (requests || []).filter((r) => r.status === "waiting").length;
+  if (admin) menu.push({ id: "requests", icon: "requests", label: "คำขอ", alert: asks ? `รอ ${asks}` : undefined });
 
   const loadDemo = async () => {
     const d = await api("/admin/seed-demo", "POST");
@@ -443,6 +464,15 @@ function Workspace(props: {
       )}
       {view === "plans" && (
         <PlansPane event={event} events={events} onChanged={loadEvents} notify={notify} />
+      )}
+      {view === "requests" && admin && (
+        <RequestsPane
+          requests={requests}
+          onChanged={async () => {
+            await Promise.all([loadRequests(), loadEvents(true)]);
+          }}
+          notify={notify}
+        />
       )}
       {view === "settings" && (
         <SettingsPane

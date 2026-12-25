@@ -13,6 +13,8 @@ import {
   teamRoutes,
   type AccountContext,
 } from "../../server/accounts";
+import { codeEmail, mailSender } from "../../server/email";
+import { adminEmail, isAdmin, PAID_PLANS, PLAN_TABLES, planRoutes } from "../../server/plans";
 
 interface D1Result<T = any> {
   results?: T[];
@@ -53,6 +55,10 @@ interface Env {
   OWNER_PIN?: string;
   STAFF_PIN?: string;
   BRIDGE_KEY?: string;
+  /** Opens email sign-in on the live site. In .dev.vars it makes this computer send real emails too. */
+  RESEND_API_KEY?: string;
+  /** The email that runs Phodee: signed in with it, paid events can be opened. A secret, so it stays out of the code. */
+  ADMIN_EMAIL?: string;
   R2_PUBLIC_URL?: string;
   /** Files shipped with the site, bound by Cloudflare Pages itself. */
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
@@ -64,6 +70,8 @@ interface Env {
 interface SessionInfo {
   role: "owner" | "staff";
   studioId: string;
+  /** Empty for PINs and helpers. */
+  email: string;
 }
 
 const COOKIE_NAME = "studio189_sess";
@@ -154,7 +162,6 @@ const MAX_FOLDERS = 16;
 // Paying moves it to one of the others. Events made before plans existed count as paid (Signature).
 export const TRIAL_PHOTOS = 50;
 export const PLAN_DAYS: Record<string, number> = { trial: 3, signature: 30, brand: 90, pack: 30, company: 90 };
-const PAID_PLANS = ["signature", "brand", "pack", "company"];
 const planOf = (v: unknown) => (typeof v === "string" && v in PLAN_DAYS ? v : "signature");
 export const EVENT_KINDS = ["wedding", "company", "school", "restaurant", "party", "other"];
 const kindOf = (v: unknown) => (typeof v === "string" && EVENT_KINDS.includes(v) ? v : "wedding");
@@ -173,7 +180,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
 const schemaDone = new WeakSet<object>();
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaDone.has(db)) return;
-  for (const sql of ACCOUNT_TABLES) await db.prepare(sql).run();
+  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES]) await db.prepare(sql).run();
   for (const [table, column, type] of ADDED_COLUMNS) {
     try {
       await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
@@ -257,14 +264,15 @@ async function getSession(req: Request, env: Env): Promise<SessionInfo | null> {
   if (!token || token.length < 20) return null;
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT role, studio_id, expires_at FROM sessions WHERE token_hash = ?`,
+    `SELECT s.role, s.studio_id, s.expires_at, u.email FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
   )
     .bind(hash)
-    .first<{ role: string; studio_id: string; expires_at: number }>();
+    .first<{ role: string; studio_id: string; expires_at: number; email: string | null }>();
   if (!row || row.expires_at < nowSec()) return null;
   return {
     role: row.role === "owner" ? "owner" : "staff",
     studioId: row.studio_id || "studio-default",
+    email: row.email || "",
   };
 }
 
@@ -613,6 +621,22 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
   return mapEvent(await env.DB!.prepare(`SELECT * FROM events WHERE id = ?`).bind(id).first(), env);
 }
 
+/** After payment: no photo limit, no "ตัวอย่าง" on new cards, and the album is kept for the plan's days. */
+async function openEvent(env: Env, eventId: string, plan: string): Promise<boolean> {
+  const row = await env.DB!.prepare(`SELECT date_text, plan, retention_days FROM events WHERE id = ?`)
+    .bind(eventId)
+    .first<{ date_text: string; plan: string; retention_days: number }>();
+  if (!row || !Object.hasOwn(PAID_PLANS, plan)) return false;
+  // An event already paid for never loses days by changing plan; 0 means it is kept with no end.
+  const had = planOf(row.plan) === "trial" ? PLAN_DAYS[plan] : Number(row.retention_days ?? 30);
+  const days = had === 0 ? 0 : Math.max(had, PLAN_DAYS[plan]);
+  await env.DB!.prepare(`UPDATE events SET plan = ?, retention_days = ?, expires_at = ?, archived_at = NULL WHERE id = ?`)
+    .bind(plan, days, expiryFor(row.date_text || "", days), eventId)
+    .run();
+  await syncAlbumToR2(env, eventId);
+  return true;
+}
+
 function getClientIp(req: Request): string {
   return (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "local")
     .split(",")[0]
@@ -648,8 +672,8 @@ export async function onRequest(context: {
         bridgeConfigured: Boolean(env.BRIDGE_KEY && env.BRIDGE_KEY.trim().length >= 12),
         r2PublicUrl: r2Base(env),
         privateBucketBound: Boolean(env.R2_PRIVATE),
-        // Until an email service is connected, codes can only be shown on a developer's own computer.
-        emailLogin: isLocal(env, url),
+        // Without a mail key, codes can only be shown on a developer's own computer.
+        emailLogin: Boolean(mailSender(env.RESEND_API_KEY)) || isLocal(env, url),
       });
     }
 
@@ -723,18 +747,20 @@ export async function onRequest(context: {
       const sess = await getSession(request, env);
       if (!sess) return json({ authenticated: false }, 200);
       const name = await studioName(env, sess.studioId);
-      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name });
+      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name, admin: isAdmin(env, sess) });
     }
 
     const sessionCookie = (token: string, maxAge: number) =>
       `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${url.protocol === "https:" ? "; Secure" : ""}`;
+    const mail = mailSender(env.RESEND_API_KEY);
     const accounts: AccountContext = {
       db: env.DB,
       request,
       method,
       path: subPath,
       ip: getClientIp(request),
-      local: isLocal(env, url),
+      local: !mail && isLocal(env, url),
+      sendCode: mail && ((email, code) => mail(email, codeEmail(code))),
       json,
       sessionCookie,
     };
@@ -1042,6 +1068,19 @@ export async function onRequest(context: {
       if (team) return team;
     }
 
+    // -------- Paid plans: owners ask, the person who runs Phodee opens --------
+    const plans = await planRoutes({
+      ...accounts,
+      session,
+      admin: isAdmin(env, session),
+      openEvent: (eventId, plan) => openEvent(env, eventId, plan),
+      tell: async (notice) => {
+        const to = adminEmail(env);
+        if (mail && to) await background(mail(to, notice));
+      },
+    });
+    if (plans) return plans;
+
     // -------- Authenticated Private Media Proxy --------
     if (method === "GET" && subPath.startsWith("/media/")) {
       const key = decodeURIComponent(subPath.slice("/media/".length));
@@ -1070,7 +1109,8 @@ export async function onRequest(context: {
            (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%') AS strip_count,
            (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' AND s.scan_count > 0) AS scanned_count,
            (SELECT p.thumb_key FROM source_photos p WHERE p.event_id = e.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS last_thumb,
-           (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip
+           (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip,
+           (SELECT r.plan FROM plan_requests r WHERE r.event_id = e.id AND r.status = 'waiting') AS asked_plan
          FROM events e
          WHERE e.studio_id = ?
          ORDER BY e.archived_at IS NOT NULL ASC, e.created_at DESC`,
@@ -1084,6 +1124,7 @@ export async function onRequest(context: {
         scannedCount: Number(r.scanned_count || 0),
         photoUrl: privateKeyUrl(r.last_thumb),
         cardUrl: publicKeyUrl(r.last_strip, r2Base(env)),
+        askedPlan: r.asked_plan || null,
       }));
       return json({ events });
     }
@@ -1108,18 +1149,14 @@ export async function onRequest(context: {
         .first<any>();
       if (!existing) return json({ error: "ไม่พบงานนี้" }, 404);
       const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-      const oldPlan = planOf(existing.plan);
-      if (body.plan !== undefined && !PAID_PLANS.includes(body.plan)) {
-        return json({ error: "ไม่รู้จักแพ็กเกจนี้" }, 400);
+      const plan = planOf(existing.plan);
+      if (body.plan !== undefined && body.plan !== plan) {
+        return json({ error: "ส่งคำขอเปิดงานจริงที่เมนูแพ็กเกจ เราจะเปิดให้หลังได้รับเงิน", code: "PLAN_NEEDS_PAYMENT" }, 403);
       }
-      const plan = body.plan !== undefined ? String(body.plan) : oldPlan;
-      const upgraded = plan !== oldPlan;
       const asked =
         body.retentionDays !== undefined
           ? Math.max(0, Math.min(3650, Number(body.retentionDays)))
-          : upgraded
-            ? PLAN_DAYS[plan]
-            : Number(existing.retention_days ?? 30);
+          : Number(existing.retention_days ?? 30);
       const retentionDays = plan === "trial" ? Math.min(asked, PLAN_DAYS.trial) : asked;
       const dateText =
         body.dateText !== undefined
@@ -1128,7 +1165,7 @@ export async function onRequest(context: {
       const parts = readFolders(existing.folders_json);
       // Moving the wedding moves the deletion day with it.
       const moved = dateText !== (existing.date_text || "") && !existing.archived_at;
-      const keep = body.retentionDays !== undefined || upgraded;
+      const keep = body.retentionDays !== undefined;
       const expiresAt =
         keep || (moved && existing.expires_at)
           ? expiryFor(dateText, retentionDays)
@@ -1138,7 +1175,7 @@ export async function onRequest(context: {
            name = ?, date_text = ?, studio_credit = ?, theme_accent = ?,
            template_id = ?, title = ?, subtitle = ?, footer_text = ?,
            watermark_enabled = ?, pdpa_enabled = ?, retention_days = ?, expires_at = ?, folders_json = ?,
-           plan = ?, event_kind = ?,
+           event_kind = ?,
            archived_at = CASE WHEN ? THEN NULL ELSE archived_at END
          WHERE id = ? AND studio_id = ?`,
       )
@@ -1168,7 +1205,6 @@ export async function onRequest(context: {
           retentionDays,
           expiresAt,
           typeof body.shareAll === "boolean" ? writeFolders(parts.list, parts.into, body.shareAll) : existing.folders_json,
-          plan,
           body.kind !== undefined ? kindOf(body.kind) : kindOf(existing.event_kind),
           keep ? 1 : 0,
           id,
@@ -1193,6 +1229,7 @@ export async function onRequest(context: {
       await env.DB.prepare(`DELETE FROM source_photos WHERE event_id = ?`).bind(id).run();
       await env.DB.prepare(`DELETE FROM strips WHERE event_id = ?`).bind(id).run();
       await env.DB.prepare(`DELETE FROM print_queue WHERE event_id = ?`).bind(id).run();
+      await env.DB.prepare(`DELETE FROM plan_requests WHERE event_id = ? AND status = 'waiting'`).bind(id).run();
       await env.DB.prepare(`DELETE FROM events WHERE id = ? AND studio_id = ?`)
         .bind(id, session.studioId)
         .run();

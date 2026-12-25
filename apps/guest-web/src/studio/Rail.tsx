@@ -4,6 +4,7 @@ const ICONS = {
   events: <><rect x="3" y="5" width="18" height="16" /><path d="M3 10h18M8 2v5M16 2v5" /></>,
   prep: <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>,
   plans: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.5" /></>,
+  requests: <><path d="M3 13v7h18v-7l-3-9H6z" /><path d="M3 13h5l1.5 3h5L16 13h5" /></>,
 };
 
 export interface RailItem {

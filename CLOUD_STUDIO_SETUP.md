@@ -61,3 +61,20 @@ bucket `backdrop-photos` เปิดสาธารณะเพื่อให�
 3. เปิด `/studio` → **ตั้งค่า** → **รูปต้นฉบับ** → **ย้ายไฟล์เก่าเข้าที่เก็บส่วนตัว** รอจนขึ้นว่าย้ายเสร็จ
 
 ตรวจผล: `/api/health` ต้องขึ้น `"privateBucketBound": true`
+
+---
+
+## ขั้นตอนที่ 6: เปิดเข้าใช้ด้วยอีเมล (Resend)
+
+ถ้ายังไม่ทำขั้นตอนนี้ หน้าเข้าใช้จะบอกว่ายังเปิดไม่ได้ เมื่อใส่คีย์แล้ว **ใครก็สมัครได้ทันที**
+
+1. สมัครที่ [resend.com](https://resend.com) → **Domains** → เพิ่ม `phodee.com` → เพิ่มค่า DNS ตามที่ Resend แสดงลงใน Cloudflare → รอจนขึ้นว่า **Verified**
+2. **API Keys** → สร้างคีย์ สิทธิ์ **Sending access** เฉพาะโดเมน `phodee.com`
+3. Cloudflare → **Workers & Pages → `phodee` → Settings → Variables and Secrets** (Production) → เพิ่มแบบ **Secret** ชื่อ `RESEND_API_KEY` ห้ามใส่คีย์ในโค้ด GitHub หรือแชท
+4. เผยแพร่เว็บอีกครั้งเพื่อให้คีย์เริ่มทำงาน: GitHub → **Actions → Publish phodee.com → Run workflow**
+
+**ก่อนใส่ `RESEND_API_KEY`** ให้เพิ่ม Secret ชื่อ `ADMIN_EMAIL` = อีเมลของผู้ดูแล Phodee ไว้ด้วย เจ้าของร้านเปิดงานจริงเองไม่ได้ ทำได้แค่ส่งคำขอ ผู้ดูแลเข้าใช้ด้วยอีเมลนี้แล้วเปิดงานที่เมนู **คำขอ** หลังได้รับเงิน (มีอีเมลแจ้งทุกคำขอใหม่) ถ้าไม่ตั้งค่านี้ จะไม่มีใครเปิดงานจริงได้
+
+ตรวจผล: `/api/health` ต้องขึ้น `"emailLogin": true` แล้วลองขอรหัสจากหน้า `/studio` ด้วยอีเมลของตัวเอง
+
+อีเมลส่งจาก `login@phodee.com` (แก้ได้ที่ `apps/guest-web/server/email.ts`) ถ้าต้องการลองส่งจริงจากเครื่องตัวเอง ให้ใส่ `RESEND_API_KEY="..."` ใน `apps/guest-web/.dev.vars` ซึ่งไม่ถูกส่งขึ้น GitHub

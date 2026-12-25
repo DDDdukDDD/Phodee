@@ -1,10 +1,12 @@
 // Accounts: email codes for owners, an invite link plus PIN for helpers, and one studio per account.
 // Kept outside functions/ because every file there becomes a public route.
+import { EmailError } from "./email";
 
 interface Statement {
   bind(...args: any[]): Statement;
   first<T = any>(): Promise<T | null>;
   run(): Promise<{ meta?: { changes?: number } }>;
+  all<T = any>(): Promise<{ results?: T[] }>;
 }
 interface Db {
   prepare(sql: string): Statement;
@@ -59,7 +61,7 @@ const cleanEmail = (v: unknown) => {
 };
 
 /** Adds one try and tells how many have been made in this window. One statement, so parallel tries all count. */
-async function tryCount(db: Db, key: string, windowSec: number): Promise<number> {
+export async function tryCount(db: Db, key: string, windowSec: number): Promise<number> {
   const old = now() - windowSec;
   await db
     .prepare(
@@ -149,8 +151,11 @@ export async function accountRoutes(c: AccountContext): Promise<Response | null>
     try {
       await c.sendCode!(email, code);
     } catch (err) {
-      console.error("[Accounts] email", err);
+      const kind = err instanceof EmailError ? err.kind : "again";
+      console.error("[Accounts] email", kind, err instanceof EmailError ? err.message : (err as Error)?.name);
       await db.prepare(`DELETE FROM login_codes WHERE email = ?`).bind(email).run();
+      if (kind === "address") return json({ error: "ส่งไปที่อีเมลนี้ไม่ได้ ตรวจตัวสะกดอีกครั้ง", code: "BAD_EMAIL" }, 400);
+      if (kind === "later") return json({ error: "ตอนนี้ยังส่งรหัสไม่ได้ กรุณาลองใหม่ภายหลัง", code: "EMAIL_LATER" }, 503);
       return json({ error: "ส่งอีเมลไม่สำเร็จ ลองอีกครั้ง", code: "EMAIL_FAILED" }, 502);
     }
     return json({ ok: true, wait: RESEND_SEC });

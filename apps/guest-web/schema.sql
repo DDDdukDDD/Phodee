@@ -143,6 +143,20 @@ CREATE TABLE IF NOT EXISTS login_codes (
   expires_at INTEGER NOT NULL
 );
 
+-- Owners ask for a paid plan here; the event opens only when the person who runs Phodee approves it
+CREATE TABLE IF NOT EXISTS plan_requests (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  studio_id TEXT NOT NULL,
+  event_name TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  contact TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'waiting',
+  created_at TEXT NOT NULL,
+  done_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_requests_waiting ON plan_requests (event_id) WHERE status = 'waiting';
+
 CREATE TABLE IF NOT EXISTS auth_attempts (
   ip TEXT PRIMARY KEY,
   fail_count INTEGER NOT NULL DEFAULT 0,

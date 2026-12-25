@@ -70,7 +70,7 @@ function savedLook(event: StudioEvent): CardLook {
 }
 
 /** A trial event says plainly what it allows, and how to lift it. */
-function TrialBar({ used, onPlans }: { used: number; onPlans?: () => void }) {
+function TrialBar({ used, asked, onPlans }: { used: number; asked: boolean; onPlans?: () => void }) {
   const full = used >= TRIAL_PHOTOS;
   return (
     <div className={full ? "trial full" : "trial"} role="status">
@@ -79,7 +79,7 @@ function TrialBar({ used, onPlans }: { used: number; onPlans?: () => void }) {
       </span>
       {onPlans && (
         <button className="go fit small" onClick={onPlans}>
-          เปิดงานจริง ฿390
+          {asked ? "ส่งคำขอแล้ว รอเปิดงาน" : "เปิดงานจริง ฿390"}
         </button>
       )}
     </div>
@@ -508,6 +508,7 @@ export function PhotosPane(props: {
         {event.plan === "trial" && (
           <TrialBar
             used={Math.max(event.photoCount || 0, !zone && !look.q.trim() ? photos.total : 0)}
+            asked={Boolean(event.askedPlan)}
             onPlans={props.onPlans}
           />
         )}

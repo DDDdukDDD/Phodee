@@ -1,47 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { onRequest } from "../functions/api/[[path]].ts";
-import { createCloud, JPEG, photoForm, stripForm } from "./cloud-env.ts";
+import { createCloud, JPEG, localCloud, photoForm, stripForm, withResend } from "./cloud-env.ts";
 
-/** The same API as a developer's own computer sees it, where the code comes back in the answer. */
-function localCloud(opts: Parameters<typeof createCloud>[0] = {}) {
-  const cloud = createCloud(opts);
-  cloud.env.LOCAL_DEV = "1";
-  const call = async (method: string, path: string, body?: unknown, cookie = "", ip = "1.1.1.1", host = "localhost:5174") => {
-    const url = new URL(`http://${host}/api${path}`);
-    const form = body instanceof FormData;
-    const res = await onRequest({
-      request: new Request(url, {
-        method,
-        headers: { cookie, "cf-connecting-ip": ip, ...(body && !form ? { "content-type": "application/json" } : {}) },
-        body: body ? (form ? (body as FormData) : JSON.stringify(body)) : undefined,
-      }),
-      env: cloud.env,
-      params: { path: url.pathname.slice("/api/".length).split("/") },
-    });
-    const text = await res.text();
-    let data: any = text;
-    try {
-      data = JSON.parse(text);
-    } catch {}
-    return { status: res.status, data, cookie: (res.headers.get("set-cookie") || "").split(";")[0] };
-  };
-  const signIn = async (email: string) => {
-    const { localCode } = (await call("POST", "/auth/code", { email })).data;
-    const res = await call("POST", "/auth/verify", { email, code: localCode });
-    assert.equal(res.status, 200);
-    const as = (method: string, path: string, body?: unknown) => call(method, path, body, res.cookie);
-    return Object.assign(as, { studioId: res.data.studioId as string });
-  };
-  const signUp = async (email: string, studioName = "Mint Studio") => {
-    const as = await signIn(email);
-    const made = await as("POST", "/setup", { studioName, eventName: "Mint & Ton", dateText: "14 กุมภาพันธ์ 2027", kind: "party" });
-    assert.equal(made.status, 201);
-    return Object.assign(as, { event: made.data.event });
-  };
-  const age = (sec: number) => cloud.sqlite.prepare(`UPDATE login_codes SET sent_at = sent_at - ?, expires_at = expires_at - ?`).run(sec, sec);
-  return { ...cloud, call, signIn, signUp, age };
-}
 const wrong = (code: string) => (code === "000000" ? "111111" : "000000");
 
 test("a new email gets its own studio, names it once, and comes back to it", async () => {
@@ -212,4 +172,65 @@ test("a database made before accounts existed gets them by itself", async () => 
   c.sqlite.exec(`DROP TABLE users; DROP TABLE login_codes`);
   const mint = await c.signUp("mint@x.co");
   assert.equal((await mint("GET", "/team")).status, 200);
+});
+
+const live = (c: ReturnType<typeof localCloud>, path: string, body?: unknown) =>
+  c.call(body ? "POST" : "GET", path, body, "", "1.1.1.1", "www.phodee.com");
+
+test("with a mail key the live site emails the code, never shows it, and the code signs in", async () => {
+  const c = localCloud();
+  c.env.RESEND_API_KEY = "re_test";
+  await withResend([[200]], async (sent) => {
+    assert.equal((await live(c, "/health")).data.emailLogin, true);
+    const res = await live(c, "/auth/code", { email: "A@x.co" });
+    assert.deepEqual(res.data, { ok: true, wait: 60 });
+    assert.equal(sent.length, 1);
+    const [mail] = sent;
+    assert.deepEqual([mail.url, mail.from, mail.to], ["https://api.resend.com/emails", "Phodee <login@phodee.com>", ["a@x.co"]]);
+    assert.equal(mail.headers.Authorization, "Bearer re_test");
+    const code = mail.subject.match(/^\d{6}/)[0];
+    assert.ok(mail.text.includes(code) && mail.html.includes(code));
+    assert.equal((await live(c, "/auth/verify", { email: "a@x.co", code })).data.role, "owner");
+    // A key on the developer's computer sends for real there too, so the code is not on the page.
+    assert.equal((await c.call("POST", "/auth/code", { email: "b@x.co" })).data.localCode, undefined);
+    assert.equal(sent.length, 2);
+  });
+});
+
+test("a brief mail failure is retried once without sending twice", async () => {
+  for (const first of ["down", [500], [429, "rate_limit_exceeded"]] as const) {
+    const c = localCloud();
+    c.env.RESEND_API_KEY = "re_test";
+    await withResend([first as any, [200]], async (sent) => {
+      assert.equal((await live(c, "/auth/code", { email: "a@x.co" })).status, 200);
+      assert.equal(sent.length, 2);
+      assert.equal(sent[0].headers["Idempotency-Key"], sent[1].headers["Idempotency-Key"]);
+      assert.equal(sent[0].subject, sent[1].subject);
+    });
+  }
+});
+
+test("when mail cannot be sent the person is told why, may ask again, and no address or code is logged", async () => {
+  const cases: Array<[[number, string?] | "down", number, string, number]> = [
+    ["down", 502, "EMAIL_FAILED", 2],
+    [[503, "service_unavailable"], 502, "EMAIL_FAILED", 2],
+    [[422, "validation_error"], 400, "BAD_EMAIL", 1],
+    [[429, "daily_quota_exceeded"], 503, "EMAIL_LATER", 1],
+    [[401, "validation_error"], 503, "EMAIL_LATER", 1],
+    [[403, "validation_error"], 503, "EMAIL_LATER", 1],
+  ];
+  for (const [answer, status, code, tries] of cases) {
+    const c = localCloud();
+    c.env.RESEND_API_KEY = "re_test";
+    let digits = "";
+    const logged = await withResend([answer], async (sent) => {
+      const res = await live(c, "/auth/code", { email: "a@x.co" });
+      assert.deepEqual([res.status, res.data.code, sent.length], [status, code, tries], String(answer));
+      digits = sent[0].subject.slice(0, 6);
+      assert.equal(JSON.stringify(res.data).includes(digits), false);
+      assert.notEqual((await live(c, "/auth/code", { email: "a@x.co" })).status, 429, "no wait after a failure");
+    });
+    assert.ok(logged.length > 0);
+    for (const secret of ["a@x.co", digits, "re_test"]) assert.equal(logged.includes(secret), false, secret);
+  }
 });

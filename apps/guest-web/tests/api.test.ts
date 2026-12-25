@@ -387,20 +387,22 @@ test("more photos than fit in one go are all shared", async () => {
 
 // ---- Phodee: plans, event types, scans and the studio's own details
 
-test("a new event starts on trial and paying for it keeps the album for the plan's days", async () => {
+test("a new event starts on trial, and its owner cannot open it without paying", async () => {
   const { owner, a } = await twoCouples();
   assert.equal(a.plan, "trial");
   assert.equal(a.retentionDays, 3);
   const asked = (await owner("PATCH", `/events/${a.id}`, { retentionDays: 365 })).data.event;
   assert.equal(asked.retentionDays, 3, "a trial album cannot be kept longer");
 
-  const paid = (await owner("PATCH", `/events/${a.id}`, { plan: "signature" })).data.event;
-  assert.equal(paid.plan, "signature");
-  assert.equal(paid.retentionDays, 30);
-  const brand = (await owner("PATCH", `/events/${a.id}`, { plan: "brand" })).data.event;
-  assert.equal(brand.retentionDays, 90);
-  assert.equal((await owner("PATCH", `/events/${a.id}`, { plan: "trial" })).status, 400, "no way back to trial");
-  assert.equal((await owner("PATCH", `/events/${a.id}`, { plan: "gold" })).status, 400);
+  for (const plan of ["signature", "brand", "pack", "company", "gold", null]) {
+    const refused = await owner("PATCH", `/events/${a.id}`, { plan, name: "Changed" });
+    assert.equal(refused.status, 403);
+    assert.equal(refused.data.code, "PLAN_NEEDS_PAYMENT");
+  }
+  const made = (await owner("POST", "/events", { name: "Sneaky", plan: "brand" })).data.event;
+  assert.equal(made.plan, "trial");
+  const now = (await owner("GET", "/events")).data.events.find((e: any) => e.id === a.id);
+  assert.deepEqual([now.plan, now.retentionDays, now.name], ["trial", 3, "Couple A"]);
 });
 
 test("staff cannot change an event's plan", async () => {
@@ -424,7 +426,7 @@ test("a trial event takes 50 photos from the studio or the camera, a paid one ta
   fd.append("sourceId", "aabbccddeeff");
   assert.equal((await bridge("POST", "/bridge/photos", fd)).status, 402);
 
-  await owner("PATCH", `/events/${a.id}`, { plan: "signature" });
+  sqlite.prepare(`UPDATE events SET plan = 'signature' WHERE id = ?`).run(a.id);
   assert.equal((await owner("POST", `/events/${a.id}/photos`, photoForm())).status, 201);
   assert.equal((await owner("GET", `/events/${a.id}/photos`)).data.total, 51);
 });

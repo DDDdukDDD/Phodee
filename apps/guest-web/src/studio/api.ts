@@ -9,6 +9,8 @@ export interface Session {
   studioName: string;
   /** A new account whose studio has no name yet. */
   needsSetup: boolean;
+  /** The person who runs Phodee, who opens events after payment. */
+  admin?: boolean;
 }
 /** The studio whose PINs are kept in Cloudflare; the print laptop belongs to it. */
 export const MAIN_STUDIO = "studio-default";
@@ -42,6 +44,8 @@ export interface StudioEvent {
   cardUrl?: string | null;
   /** "trial" until the owner opens the event for real; then the package bought. */
   plan?: Plan;
+  /** The package asked for and not opened yet. */
+  askedPlan?: Plan | null;
   kind?: EventKind;
   /** Cards a guest has opened at least once. */
   scannedCount?: number;

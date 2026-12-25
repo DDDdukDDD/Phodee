@@ -499,10 +499,16 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 table.paid { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.paid th { text-align: left; font-weight: 500; color: var(--mute); border-bottom: 1px solid var(--line); padding: 8px 6px; }
 table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
-.pay .promptpay { display: grid; justify-items: center; gap: 4px; padding: 22px; border: 2px dashed var(--line); border-radius: 16px; text-align: center; }
-.pay .promptpay span { font-weight: 700; color: var(--acc); }
-.pay .promptpay b { display: grid; place-items: center; width: 150px; height: 150px; background: repeating-linear-gradient(45deg, var(--wall) 0 8px, var(--in) 8px 16px); border-radius: 10px; color: var(--mute); font-weight: 600; }
-.pay .promptpay small { color: var(--mute); }
+.pay .how { margin: 0; padding-left: 22px; line-height: 1.8; }
+.plans .asked { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 18px; padding: 10px 16px; border-radius: 12px; background: var(--soft, var(--wall)); }
+.plans .asked p { flex: 1 1 260px; margin: 0; }
+.asks { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.asks li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
+.asks li > div:first-child { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.asks p { margin: 4px 0 0; }
+.asks.done { gap: 0; }
+.asks.done li { padding: 12px 0; border-width: 1px 0 0; border-radius: 0; background: none; }
+.ask-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; }
 .opened { margin: -4px 0 14px; font-size: 15px; }
 .opened b { color: var(--acc); font-size: 18px; }
 .wallgrid button { position: relative; }

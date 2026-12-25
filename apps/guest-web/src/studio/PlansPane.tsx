@@ -41,7 +41,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
   },
 ];
 
-const baht = (n: number) => `฿${n.toLocaleString("th-TH")}`;
+export const baht = (n: number) => `฿${n.toLocaleString("th-TH")}`;
 export const planName = (p?: Plan) => (p === "trial" || !p ? "ทดลองฟรี" : PLANS.find((x) => x.id === p)?.name || p);
 
 export function PlansPane(props: {
@@ -53,19 +53,35 @@ export function PlansPane(props: {
   const { event, notify } = props;
   const [buying, setBuying] = useState<(typeof PLANS)[number] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [contact, setContact] = useState("");
   const [charge, setCharge] = useState("3500");
   const trial = event?.plan === "trial";
   const paid = props.events.filter((e) => e.plan && e.plan !== "trial");
   const sell = Number(charge.replace(/[^\d]/g, "")) || 0;
 
-  const open = async () => {
+  const asked = event?.askedPlan || null;
+
+  const ask = async () => {
     if (!event || !buying) return;
     setBusy(true);
     try {
-      await api(`/events/${event.id}`, "PATCH", { plan: buying.id });
+      await api(`/events/${event.id}/plan`, "POST", { plan: buying.id, contact });
       await props.onChanged();
-      notify(`เปิด ${event.name} เป็นงานจริงแล้ว รูปไม่จำกัด การ์ดใหม่ไม่มีคำว่าตัวอย่าง`);
+      notify("ส่งคำขอแล้ว เราจะติดต่อกลับเรื่องการจ่ายเงิน");
       setBuying(null);
+    } catch (err) {
+      notify((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = async () => {
+    if (!event) return;
+    setBusy(true);
+    try {
+      await api(`/events/${event.id}/plan`, "DELETE");
+      await props.onChanged();
+      notify("ยกเลิกคำขอแล้ว");
     } catch (err) {
       notify((err as Error).message);
     } finally {
@@ -90,7 +106,18 @@ export function PlansPane(props: {
               {event.expiresAt && ` · อัลบั้มถึง ${thaiDate(event.expiresAt)}`}
             </p>
           </div>
-          {trial && <p className="small mute">เลือกแพ็กเกจด้านล่างเพื่อเปิดงานนี้เป็นงานจริง</p>}
+          {asked && (
+            <div className="asked" role="status">
+              <p>
+                <b>ส่งคำขอ {planName(asked)} แล้ว</b> เราจะติดต่อกลับเรื่องการจ่ายเงิน และเปิดงานให้เมื่อได้รับเงิน
+                {trial && " ระหว่างนี้ยังใช้แบบทดลองต่อได้"}
+              </p>
+              <button className="txt" disabled={busy} onClick={() => void cancel()}>
+                ยกเลิกคำขอ
+              </button>
+            </div>
+          )}
+          {trial && !asked && <p className="small mute">เลือกแพ็กเกจด้านล่างเพื่อเปิดงานนี้เป็นงานจริง</p>}
         </section>
       )}
 
@@ -113,17 +140,17 @@ export function PlansPane(props: {
               </ul>
               <button
                 className={p.id === "signature" ? "go" : "go quiet"}
-                disabled={!event || mine}
+                disabled={!event || mine || asked === p.id}
                 onClick={() => setBuying(p)}
               >
-                {mine ? "งานนี้ใช้อยู่" : trial ? "เปิดงานนี้ด้วยแพ็กนี้" : "เปลี่ยนเป็นแพ็กนี้"}
+                {mine ? "งานนี้ใช้อยู่" : asked === p.id ? "ส่งคำขอแล้ว" : asked ? "เปลี่ยนคำขอเป็นแพ็กนี้" : trial ? "เปิดงานนี้ด้วยแพ็กนี้" : "เปลี่ยนเป็นแพ็กนี้"}
               </button>
             </li>
           );
         })}
       </ul>
       <p className="small mute">
-        ทดลองฟรีทุกงาน: รับได้ {TRIAL_PHOTOS} รูป การ์ดมีคำว่า “ตัวอย่าง” อัลบั้มเก็บ 3 วัน · จ่ายด้วยพร้อมเพย์หรือบัตร ออกใบกำกับภาษีให้
+        ทดลองฟรีทุกงาน: รับได้ {TRIAL_PHOTOS} รูป การ์ดมีคำว่า “ตัวอย่าง” อัลบั้มเก็บ 3 วัน · จ่ายด้วยพร้อมเพย์หรือโอนเงินหลังส่งคำขอ ออกใบกำกับภาษีให้
       </p>
 
       <section className="kit">
@@ -173,22 +200,31 @@ export function PlansPane(props: {
 
       {buying && event && (
         <Dialog title={`เปิด ${event.name} ด้วย ${buying.name}`} onClose={() => setBuying(null)}>
-          <div className="stack pay">
+          <form
+            className="stack pay"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask();
+            }}
+          >
             <p>
               ยอดชำระ <b>{buying.from && "เริ่ม "}{baht(buying.price)}</b> · อัลบั้มแขกเก็บ {buying.days} วันหลังวันงาน
             </p>
-            <div className="promptpay" aria-label="ตัวอย่าง QR พร้อมเพย์">
-              <span>พร้อมเพย์</span>
-              <b>QR ตัวอย่าง</b>
-              <small>ระบบรับเงินจริงยังไม่เปิดในรุ่นทดลองนี้</small>
-            </div>
-            <p className="small mute">
-              รุ่นทดลอง: เจ้าของร้านกดยืนยันเองแทนการตรวจยอดเงิน การ์ดที่ส่งไปแล้วยังมีคำว่า “ตัวอย่าง” การ์ดใหม่จะไม่มี
-            </p>
-            <button className="go" disabled={busy} onClick={() => void open()}>
-              {busy ? "กำลังเปิด" : "ได้รับเงินแล้ว เปิดงานจริง"}
+            <ol className="how">
+              <li>ส่งคำขอ ตอนนี้ยังไม่ต้องจ่าย</li>
+              <li>เราติดต่อกลับพร้อมวิธีจ่ายด้วยพร้อมเพย์หรือโอนเงิน</li>
+              <li>ได้รับเงินแล้ว เราเปิดงานจริงให้</li>
+            </ol>
+            <label className="field">
+              เบอร์โทรหรือ LINE ID ที่ให้เราติดต่อกลับ
+              <input id="plan-contact" required minLength={3} maxLength={100} value={contact} onChange={(e) => setContact(e.target.value)} />
+            </label>
+            {buying.id === "pack" && <p className="small mute">ถ้าจ่ายแพ็กเหมาไว้แล้วและยังใช้ไม่ครบ 5 งาน ส่งคำขอได้เลย ไม่ต้องจ่ายซ้ำ</p>}
+            {trial && <p className="small mute">การ์ดที่ส่งไปก่อนเปิดงานจริงจะยังมีคำว่า “ตัวอย่าง” การ์ดที่ทำหลังจากนั้นจะไม่มี</p>}
+            <button className="go" disabled={busy}>
+              {busy ? "กำลังส่ง" : "ส่งคำขอเปิดงาน"}
             </button>
-          </div>
+          </form>
         </Dialog>
       )}
     </div>
