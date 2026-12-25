@@ -38,7 +38,7 @@ if errorlevel 1 (
   echo Then double-click START_STUDIO.bat again.
   echo.
   echo No printer? You do not need this program. Open the website in Chrome:
-  echo https://189weddingstudio.pages.dev/start
+  echo https://www.phodee.com/start
   echo.
   pause
   exit /b 1

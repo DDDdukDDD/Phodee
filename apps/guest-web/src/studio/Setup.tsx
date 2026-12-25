@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PrepList, type PrepStep } from "./PrepPane";
 
-const SITE = "189weddingstudio.pages.dev/studio";
+const SITE = "www.phodee.com/studio";
 const STEPS = ["ภาพรวม", "อุปกรณ์", "ต่ออุปกรณ์", "โปรแกรม", "ลองใช้จริง"];
 
 type ModeId = "backdrop" | "event" | "mobile" | "print";
@@ -233,14 +233,14 @@ const Doors = ({ camera, all }: { camera?: boolean; all?: boolean }) => (
         <div>
           <dt>คอมที่ต่อกล้อง</dt>
           <dd>
-            เปิด <a href={`https://${SITE}`}>{SITE}</a> ด้วย Chrome หรือ Edge ใส่รหัสทีมงาน
+            เปิด <a href={`https://${SITE}`}>{SITE}</a> ด้วย Chrome หรือ Edge แล้วเข้าระบบ
           </dd>
         </div>
       )}
       <div>
         <dt>{camera ? "iPad หรือมือถือของผู้ช่วย (ถ้ามี)" : "มือถือหรือ iPad ของเรา"}</dt>
         <dd>
-          {camera ? "ลิงก์และรหัสเดียวกับคอม เลือกงานเดียวกัน รูปจากกล้องจะขึ้นให้ด้วย" : <>เปิด <a href={`https://${SITE}`}>{SITE}</a> ใส่รหัสทีมงาน</>}
+          {camera ? "เข้าระบบแบบเดียวกับคอม เลือกงานเดียวกัน รูปจากกล้องจะขึ้นให้ด้วย" : <>เปิด <a href={`https://${SITE}`}>{SITE}</a> แล้วเข้าระบบ</>}
         </dd>
       </div>
       <div>
@@ -249,7 +249,7 @@ const Doors = ({ camera, all }: { camera?: boolean; all?: boolean }) => (
       </div>
     </dl>
     <p className="ok">
-      <b>ลิงก์ของทีมงานต้องมี /studio ต่อท้าย</b> ถ้าเปิดแล้วเจอช่องให้กรอกรหัสใต้รูป นั่นคือหน้าของแขก และอย่าให้รหัสทีมงานกับแขก
+      <b>ลิงก์ของทีมงานต้องมี /studio ต่อท้าย</b> ถ้าเปิดแล้วเจอช่องให้กรอกรหัสใต้รูป นั่นคือหน้าของแขก และอย่าให้ลิงก์กับ PIN ผู้ช่วยกับแขก
       หรือวางเครื่องที่เปิดหน้าทีมงานทิ้งไว้โดยไม่มีคนดูแล
     </p>
   </>
@@ -258,7 +258,7 @@ const Doors = ({ camera, all }: { camera?: boolean; all?: boolean }) => (
 const SignIn = ({ inside }: { inside: boolean }) =>
   inside ? null : (
     <li>
-      เปิด <a href={`https://${SITE}`}>{SITE}</a> ใส่รหัสทีมงานที่เจ้าของระบบให้มา แล้วเลือกงานที่ชื่อบนสุดของจอ
+      เปิด <a href={`https://${SITE}`}>{SITE}</a> เข้าด้วยอีเมล หรือลิงก์กับ PIN ที่เจ้าของให้มา แล้วเลือกงานที่ชื่อบนสุดของจอ
     </li>
   );
 
@@ -298,7 +298,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
         <p>ไม่ต้องติดตั้งอะไร เปิดในเบราว์เซอร์ได้เลย</p>
         <ol className="steps">
           <li>
-            เปิด <a href={`https://${SITE}`}>{SITE}</a> ด้วย Safari หรือ Chrome แล้วใส่รหัส
+            เปิด <a href={`https://${SITE}`}>{SITE}</a> ด้วย Safari หรือ Chrome แล้วเข้าระบบ
           </li>
           <li>กดแชร์หรือเมนูของเบราว์เซอร์ แล้วเลือก “เพิ่มไปยังหน้าจอโฮม” ครั้งหน้าแตะไอคอนเปิดได้เลย</li>
         </ol>
@@ -470,7 +470,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
             </>
           ) : (
             <>
-              <b>iPad ถ้ามี</b> วางบนโต๊ะให้ผู้ช่วยใช้ เปิด {SITE} ใส่รหัสทีมงาน แล้วเลือกงานเดียวกับคอม
+              <b>iPad ถ้ามี</b> วางบนโต๊ะให้ผู้ช่วยใช้ เปิดลิงก์เชิญผู้ช่วย ใส่ PIN แล้วเลือกงานเดียวกับคอม
             </>
           )}
         </li>

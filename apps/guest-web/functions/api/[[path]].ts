@@ -5,6 +5,14 @@
 //   Phase 3: Commercial Admin (Multi-Studio Profiles, R2 Quota Estimator, Retention Policy & Cleanup)
 
 import { expiryFor } from "../../src/lib/event-date";
+import {
+  ACCOUNT_COLUMNS,
+  ACCOUNT_TABLES,
+  accountRoutes,
+  MAIN_STUDIO,
+  teamRoutes,
+  type AccountContext,
+} from "../../server/accounts";
 
 interface D1Result<T = any> {
   results?: T[];
@@ -49,6 +57,8 @@ interface Env {
   /** Files shipped with the site, bound by Cloudflare Pages itself. */
   ASSETS?: { fetch: (req: Request) => Promise<Response> };
   VITE_R2_PUBLIC_URL?: string;
+  /** "1" in .dev.vars on a developer's computer. Ignored anywhere but localhost. */
+  LOCAL_DEV?: string;
 }
 
 interface SessionInfo {
@@ -155,6 +165,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ["events", "event_kind", "TEXT NOT NULL DEFAULT 'wedding'"],
   ["strips", "scan_count", "INTEGER NOT NULL DEFAULT 0"],
   ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
+  ...ACCOUNT_COLUMNS,
 ];
 // Only "done" is remembered between requests. Workers refuse to let one request wait on a promise
 // another request started, so each request that finds the work unfinished does it itself; running the
@@ -162,6 +173,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
 const schemaDone = new WeakSet<object>();
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaDone.has(db)) return;
+  for (const sql of ACCOUNT_TABLES) await db.prepare(sql).run();
   for (const [table, column, type] of ADDED_COLUMNS) {
     try {
       await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
@@ -270,7 +282,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
   const pub = r2Base(env);
 
   const stripsRes = await env.DB.prepare(
-    `SELECT id, uuid, folder, created_at FROM strips WHERE event_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT ${MAX_ALBUM_ITEMS}`,
+    `SELECT id, uuid, folder, created_at FROM strips WHERE event_id = ? AND deleted_at IS NULL AND id NOT LIKE 'str-try-%' ORDER BY created_at DESC LIMIT ${MAX_ALBUM_ITEMS}`,
   )
     .bind(eventId)
     .all<{ id: string; uuid: string; folder: string; created_at: string }>();
@@ -374,6 +386,7 @@ async function writeMeta(env: Env, evt: ReturnType<typeof mapEvent>, uuid: strin
 
 // ---- Photos the guests see as taken. Each has one strips row, "str-<photo id>":
 // deleted_at NULL = in the album, "pending" = on its way, a time = hidden by the team, no row = never shared.
+// "str-try-..." is the sample card made while signing up: its QR works, but it is in no album, list or count.
 const sharedId = (photoId: string) => `str-${photoId}`;
 const isSharedPhoto = (stripId: string) => stripId.startsWith("str-ph-");
 const sharedKeys = (uuid: string) => [`strips/${uuid}.jpg`, `strips/${uuid}_t.jpg`, `meta/${uuid}.json`];
@@ -555,6 +568,51 @@ function parseBefore(raw: string | null): [string, string] | null {
   return i > 0 ? [raw!.slice(0, i), raw!.slice(i + 1)] : null;
 }
 
+/** A developer's own computer. A deployed site never has this host name, whatever its settings say. */
+const isLocal = (env: Env, url: URL) => env.LOCAL_DEV === "1" && ["localhost", "127.0.0.1"].includes(url.hostname);
+
+const studioName = async (env: Env, studioId: string) =>
+  (await env.DB!.prepare(`SELECT name FROM studios WHERE id = ?`).bind(studioId).first<{ name: string }>())?.name || "";
+
+/** Every new event starts on trial; its album lasts PLAN_DAYS.trial until the event is paid for. */
+async function createEvent(env: Env, studioId: string, body: Record<string, any>) {
+  const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
+  const name = text(body.name, 100);
+  if (!name) return null;
+  const id = `evt-${randomHex(4)}`;
+  const dateText = text(body.dateText, 40);
+  const folders = Array.isArray(body.folders)
+    ? body.folders.map(folderName).filter(Boolean).slice(0, MAX_FOLDERS)
+    : [];
+  await env.DB!.prepare(
+    `INSERT INTO events (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, retention_days, expires_at, created_at, plan, event_kind)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trial', ?)`,
+  )
+    .bind(
+      id,
+      studioId,
+      name,
+      dateText,
+      text(body.studioCredit || (await studioName(env, studioId)) || "189 Wedding Studio", 80),
+      /^#[0-9a-fA-F]{6}$/.test(String(body.themeAccent || "")) ? String(body.themeAccent) : "#9E7C44",
+      sanitizeId(String(body.templateId || "postcard-signature")),
+      writeFolders(folders, "", body.shareAll === true),
+      body.showCustomText === false ? 0 : 1,
+      text(body.title || name, 80),
+      text(body.subtitle || dateText, 80),
+      text(body.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน", 100),
+      body.watermarkEnabled === false ? 0 : 1,
+      body.pdpaEnabled === false ? 0 : 1,
+      PLAN_DAYS.trial,
+      expiryFor(dateText, PLAN_DAYS.trial),
+      nowIso(),
+      kindOf(body.kind),
+    )
+    .run();
+  await syncAlbumToR2(env, id);
+  return mapEvent(await env.DB!.prepare(`SELECT * FROM events WHERE id = ?`).bind(id).first(), env);
+}
+
 function getClientIp(req: Request): string {
   return (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "local")
     .split(",")[0]
@@ -590,6 +648,8 @@ export async function onRequest(context: {
         bridgeConfigured: Boolean(env.BRIDGE_KEY && env.BRIDGE_KEY.trim().length >= 12),
         r2PublicUrl: r2Base(env),
         privateBucketBound: Boolean(env.R2_PRIVATE),
+        // Until an email service is connected, codes can only be shown on a developer's own computer.
+        emailLogin: isLocal(env, url),
       });
     }
 
@@ -651,12 +711,35 @@ export async function onRequest(context: {
       });
     }
 
+    // Guest pictures come straight from R2's public address; a developer's computer has none, so serve them here.
+    if (method === "GET" && subPath.startsWith("/local-files/") && isLocal(env, url)) {
+      const obj = await env.R2.get(decodeURIComponent(subPath.slice("/local-files/".length)));
+      if (!obj?.body) return json({ error: "Not found" }, 404);
+      return new Response(obj.body, { headers: { "Content-Type": obj.httpMetadata?.contentType || "application/octet-stream" } });
+    }
+
     // -------- Auth --------
     if (method === "GET" && subPath === "/auth/me") {
       const sess = await getSession(request, env);
       if (!sess) return json({ authenticated: false }, 200);
-      return json({ authenticated: true, role: sess.role, studioId: sess.studioId });
+      const name = await studioName(env, sess.studioId);
+      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name });
     }
+
+    const sessionCookie = (token: string, maxAge: number) =>
+      `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${url.protocol === "https:" ? "; Secure" : ""}`;
+    const accounts: AccountContext = {
+      db: env.DB,
+      request,
+      method,
+      path: subPath,
+      ip: getClientIp(request),
+      local: isLocal(env, url),
+      json,
+      sessionCookie,
+    };
+    const signedIn = await accountRoutes(accounts);
+    if (signedIn) return signedIn;
 
     if (method === "POST" && subPath === "/auth/login") {
       const ownerPin = (env.OWNER_PIN || "").trim();
@@ -716,9 +799,9 @@ export async function onRequest(context: {
         .bind(hash, role, expiresAt, nowIso())
         .run();
 
-      const secureFlag = url.protocol === "https:" ? "; Secure" : "";
-      const cookie = `${COOKIE_NAME}=${rawToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_TTL_SEC}${secureFlag}`;
-      return json({ ok: true, role, studioId: "studio-default" }, 200, { "Set-Cookie": cookie });
+      return json({ ok: true, role, studioId: MAIN_STUDIO }, 200, {
+        "Set-Cookie": sessionCookie(rawToken, SESSION_TTL_SEC),
+      });
     }
 
     if (method === "POST" && subPath === "/auth/logout") {
@@ -727,10 +810,7 @@ export async function onRequest(context: {
         const hash = await sha256Hex(token);
         await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(hash).run();
       }
-      const secureFlag = url.protocol === "https:" ? "; Secure" : "";
-      return json({ ok: true }, 200, {
-        "Set-Cookie": `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`,
-      });
+      return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
     }
 
     // -------- Phase 2: Hybrid Bridge Endpoints (x-bridge-key OR owner session) --------
@@ -739,6 +819,13 @@ export async function onRequest(context: {
       const sess = bridgeOk ? null : await getSession(request, env);
       if (!bridgeOk && !sess) {
         return json({ error: "Unauthorized" }, 401);
+      }
+
+      // There is one print laptop and one key, and both belong to the main studio.
+      if (sess && sess.studioId !== MAIN_STUDIO) {
+        return method === "GET" && subPath === "/bridge/status"
+          ? json({ online: false, state: null })
+          : json({ error: "ยังต่อเครื่องพิมพ์กับบัญชีนี้ไม่ได้" }, 403);
       }
 
       if (method === "GET" && subPath === "/bridge/status") {
@@ -801,8 +888,10 @@ export async function onRequest(context: {
       if (method === "GET" && subPath === "/bridge/queue") {
         await flagStalePrints(env);
         const res = await env.DB.prepare(
-          `SELECT * FROM print_queue WHERE status = 'queued' ORDER BY created_at ASC LIMIT 10`,
-        ).all<any>();
+          `SELECT * FROM print_queue WHERE status = 'queued' AND studio_id = ? ORDER BY created_at ASC LIMIT 10`,
+        )
+          .bind(MAIN_STUDIO)
+          .all<any>();
         return json({ jobs: res.results || [] });
       }
 
@@ -858,8 +947,8 @@ export async function onRequest(context: {
         if (!eventId || !(full instanceof File)) {
           return json({ error: "eventId and file required" }, 400);
         }
-        const evt = await env.DB.prepare(`SELECT folders_json, plan FROM events WHERE id = ?`)
-          .bind(eventId)
+        const evt = await env.DB.prepare(`SELECT folders_json, plan FROM events WHERE id = ? AND studio_id = ?`)
+          .bind(eventId, MAIN_STUDIO)
           .first<{ folders_json: string; plan: string }>();
         if (!evt) return json({ error: "Event not found" }, 404);
         if (full.size > MAX_UPLOAD_BYTES) return json({ error: "File too large" }, 413);
@@ -914,7 +1003,7 @@ export async function onRequest(context: {
     // -------- All remaining routes require authenticated session --------
     const session = await getSession(request, env);
     if (!session) {
-      return json({ error: "กรุณาเข้าสู่ระบบด้วยรหัส PIN ก่อนใช้งาน" }, 401);
+      return json({ error: "กรุณาเข้าสู่ระบบก่อนใช้งาน" }, 401);
     }
 
     const ownsEvent = async (eventId: string) =>
@@ -925,12 +1014,43 @@ export async function onRequest(context: {
           .first(),
       );
 
+    // -------- First visit: the studio's name and its first event, together --------
+    if (method === "POST" && subPath === "/setup") {
+      if (session.role !== "owner") return json({ error: "เฉพาะเจ้าของที่ตั้งค่าสตูดิโอได้" }, 403);
+      const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+      const name = String(body.studioName || "").trim().slice(0, 80);
+      if (!name) return json({ error: "ใส่ชื่อสตูดิโอก่อน" }, 400);
+      if (!String(body.eventName || "").trim()) return json({ error: "ใส่ชื่องานก่อน" }, 400);
+      // Only the first press names the studio, so pressing twice cannot make two events.
+      const named = await env.DB.prepare(`UPDATE studios SET name = ?, credit_text = ? WHERE id = ? AND name = ''`)
+        .bind(name, name, session.studioId)
+        .run();
+      if (!named.meta?.changes) return json({ error: "ตั้งค่าสตูดิโอนี้แล้ว", code: "SETUP_DONE" }, 409);
+      const event = await createEvent(env, session.studioId, {
+        name: body.eventName,
+        dateText: body.dateText,
+        kind: body.kind,
+        templateId: "wedding-classic",
+        ...(kindOf(body.kind) !== "wedding" && { footerText: "ขอบคุณที่มาร่วมงาน" }),
+      });
+      return json({ event, studioName: name }, 201);
+    }
+
+    if (subPath === "/team" || subPath.startsWith("/team/")) {
+      if (session.role !== "owner") return json({ error: "เฉพาะเจ้าของที่เชิญผู้ช่วยได้" }, 403);
+      const team = await teamRoutes(accounts, session.studioId);
+      if (team) return team;
+    }
+
     // -------- Authenticated Private Media Proxy --------
     if (method === "GET" && subPath.startsWith("/media/")) {
       const key = decodeURIComponent(subPath.slice("/media/".length));
       if (!key.startsWith("private/") || key.includes("..")) {
         return json({ error: "Forbidden key" }, 403);
       }
+      // Being signed in is not enough: the photo must be from this studio's own event.
+      const eventId = key.match(/^private\/events\/([\w-]+)\//)?.[1];
+      if (!eventId || !(await ownsEvent(eventId))) return json({ error: "Not found" }, 404);
       const obj = await getPrivate(env, key);
       if (!obj || !obj.body) return json({ error: "Not found" }, 404);
       return new Response(obj.body, {
@@ -947,10 +1067,10 @@ export async function onRequest(context: {
       const res = await env.DB.prepare(
         `SELECT e.*,
            (SELECT COUNT(*) FROM source_photos p WHERE p.event_id = e.id) AS photo_count,
-           (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL) AS strip_count,
-           (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.scan_count > 0) AS scanned_count,
+           (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%') AS strip_count,
+           (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' AND s.scan_count > 0) AS scanned_count,
            (SELECT p.thumb_key FROM source_photos p WHERE p.event_id = e.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS last_thumb,
-           (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip
+           (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip
          FROM events e
          WHERE e.studio_id = ?
          ORDER BY e.archived_at IS NOT NULL ASC, e.created_at DESC`,
@@ -973,65 +1093,8 @@ export async function onRequest(context: {
         return json({ error: "เฉพาะ Owner เท่านั้นที่สร้างงานใหม่ได้" }, 403);
       }
       const body = (await request.json().catch(() => ({}))) as Record<string, any>;
-      const name = String(body.name || "")
-        .trim()
-        .slice(0, 100);
-      if (!name) return json({ error: "กรุณาระบุชื่องาน" }, 400);
-      const id = `evt-${randomHex(4)}`;
-      const dateText = String(body.dateText || "")
-        .trim()
-        .slice(0, 40);
-      const studioCredit = String(body.studioCredit || "189 Wedding Studio")
-        .trim()
-        .slice(0, 80);
-      const themeAccent = /^#[0-9a-fA-F]{6}$/.test(String(body.themeAccent || ""))
-        ? String(body.themeAccent)
-        : "#9E7C44";
-      const templateId = sanitizeId(String(body.templateId || "postcard-signature"));
-      const folders = Array.isArray(body.folders)
-        ? body.folders
-            .map(folderName)
-            .filter(Boolean)
-            .slice(0, MAX_FOLDERS)
-        : [];
-      // Every new event starts on trial; its album lasts PLAN_DAYS.trial until the event is paid for.
-      const retentionDays = PLAN_DAYS.trial;
-      const expiresAt = expiryFor(dateText, retentionDays);
-      await env.DB.prepare(
-        `INSERT INTO events (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, retention_days, expires_at, created_at, plan, event_kind)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trial', ?)`,
-      )
-        .bind(
-          id,
-          session.studioId,
-          name,
-          dateText,
-          studioCredit,
-          themeAccent,
-          templateId,
-          writeFolders(folders, "", body.shareAll === true),
-          body.showCustomText === false ? 0 : 1,
-          String(body.title || name)
-            .trim()
-            .slice(0, 80),
-          String(body.subtitle || dateText)
-            .trim()
-            .slice(0, 80),
-          String(body.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน")
-            .trim()
-            .slice(0, 100),
-          body.watermarkEnabled === false ? 0 : 1,
-          body.pdpaEnabled === false ? 0 : 1,
-          retentionDays,
-          expiresAt,
-          nowIso(),
-          kindOf(body.kind),
-        )
-        .run();
-
-      await syncAlbumToR2(env, id);
-      const created = await env.DB.prepare(`SELECT * FROM events WHERE id = ?`).bind(id).first();
-      return json({ event: mapEvent(created, env) }, 201);
+      const event = await createEvent(env, session.studioId, body);
+      return event ? json({ event }, 201) : json({ error: "กรุณาระบุชื่องาน" }, 400);
     }
 
     const eventPatchMatch = subPath.match(/^\/events\/([^/]+)$/);
@@ -1527,7 +1590,7 @@ export async function onRequest(context: {
       const pub = r2Base(env);
       const before = parseBefore(url.searchParams.get("before"));
       const count = await env.DB.prepare(
-        `SELECT COUNT(*) AS n, SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS opened FROM strips WHERE event_id = ? AND deleted_at IS NULL`,
+        `SELECT COUNT(*) AS n, SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS opened FROM strips s WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%'`,
       )
         .bind(eventId)
         .first<{ n: number; opened: number | null }>();
@@ -1535,7 +1598,7 @@ export async function onRequest(context: {
         `SELECT s.*,
            (SELECT status FROM print_queue q WHERE q.strip_uuid = s.uuid ORDER BY q.created_at DESC LIMIT 1) AS print_status
          FROM strips s
-         WHERE s.event_id = ? AND s.deleted_at IS NULL${
+         WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%'${
            before ? " AND (s.created_at < ? OR (s.created_at = ? AND s.id < ?))" : ""
          }
          ORDER BY s.created_at DESC, s.id DESC LIMIT ${PAGE_SIZE}`,
@@ -1593,7 +1656,8 @@ export async function onRequest(context: {
       const asked = folderName(form.get("folder"));
       const folder = evt.folders.includes(asked) ? asked : "";
       const filter = sanitizeId(String(form.get("filter") || "original"));
-      const printNow = form.get("printNow") === "true" || form.get("printNow") === "1";
+      const sample = form.get("sample") === "1";
+      const printNow = !sample && (form.get("printNow") === "true" || form.get("printNow") === "1");
       const copies = Math.max(1, Math.min(10, Number(form.get("copies") || 1)));
       const widthPx = Math.max(600, Math.min(3600, Number(form.get("widthPx") || 1200)));
       const heightPx = Math.max(600, Math.min(3600, Number(form.get("heightPx") || 1800)));
@@ -1602,7 +1666,7 @@ export async function onRequest(context: {
       const metaKey = `meta/${uuid}.json`;
 
       // Reserve the code before writing any file, so a repeated code can never replace someone's photo.
-      const id = `str-${randomHex(6)}`;
+      const id = `str-${sample ? "try-" : ""}${randomHex(6)}`;
       const taken = await env.R2.head(stripKey);
       const reserved = taken
         ? null
@@ -1735,6 +1799,11 @@ export async function onRequest(context: {
         return json({ error: "เฉพาะ Owner เท่านั้นที่เข้าถึงส่วนจัดการระบบได้" }, 403);
       }
 
+      // These act on every studio's files or records, so they stay with the main studio.
+      if (session.studioId !== MAIN_STUDIO && ["/admin/move-private", "/admin/studios"].includes(subPath)) {
+        return json({ error: "Not found" }, 404);
+      }
+
       if (method === "GET" && subPath === "/admin/stats") {
         const counts = await env.DB.prepare(
           `SELECT
@@ -1825,7 +1894,9 @@ export async function onRequest(context: {
       }
 
       if (method === "POST" && subPath === "/admin/seed-demo") {
-        const DEMO_EVT_ID = "evt-demo-nonmint";
+        // Each studio gets its own copy. On trial, so the demo is not a way around paying.
+        const main = session.studioId === MAIN_STUDIO;
+        const DEMO_EVT_ID = main ? "evt-demo-nonmint" : `evt-demo-${session.studioId}`;
         const DEMO_PHOTOS: Array<[string, string]> = [
           ["ceremony_01_rod_nam_sang.jpg", "พิธีเช้า"],
           ["ceremony_02_ring_exchange.jpg", "พิธีเช้า"],
@@ -1870,15 +1941,15 @@ export async function onRequest(context: {
 
         await env.DB.prepare(
           `INSERT OR IGNORE INTO events
-             (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, cover_key, retention_days, expires_at, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, 0, NULL, ?)`,
+             (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, cover_key, retention_days, expires_at, created_at, plan)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, 0, NULL, ?, ?)`,
         )
           .bind(
             DEMO_EVT_ID,
             session.studioId,
             "NON & MINT — Wedding Day (ตัวอย่าง)",
             "20.12.2026",
-            "189 Wedding Studio",
+            (await studioName(env, session.studioId)) || "189 Wedding Studio",
             "#9E7C44",
             "postcard-signature",
             JSON.stringify(["พิธีเช้า", "Backdrop", "ฉลองเย็น", "After-Party"]),
@@ -1887,12 +1958,13 @@ export async function onRequest(context: {
             "ขอบคุณที่มาร่วมยินดีในวันสำคัญของเรา",
             coverKey,
             nowIso(),
+            main ? "signature" : "trial",
           )
           .run();
 
         for (let i = 0; i < DEMO_PHOTOS.length; i++) {
           const [fname, zone] = DEMO_PHOTOS[i];
-          const pid = `ph-demo-${String(i + 1).padStart(2, "0")}`;
+          const pid = `ph-demo-${main ? "" : `${session.studioId}-`}${String(i + 1).padStart(2, "0")}`;
           const ts = new Date(Date.now() - (DEMO_PHOTOS.length - i) * 1000).toISOString();
           await env.DB.prepare(
             `INSERT OR IGNORE INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, width, height, origin, created_at)

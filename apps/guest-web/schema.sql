@@ -9,7 +9,10 @@ CREATE TABLE IF NOT EXISTS studios (
   default_retention_days INTEGER NOT NULL DEFAULT 30,
   theme_accent TEXT NOT NULL DEFAULT '#9E7C44',
   created_at TEXT NOT NULL,
-  booking_url TEXT NOT NULL DEFAULT ''
+  booking_url TEXT NOT NULL DEFAULT '',
+  -- Helpers join with this link code and PIN. Older databases get these columns from the API itself.
+  invite_code TEXT NOT NULL DEFAULT '',
+  staff_pin TEXT NOT NULL DEFAULT ''
 );
 
 INSERT OR IGNORE INTO studios (id, name, credit_text, domain_slug, default_retention_days, theme_accent, created_at)
@@ -119,7 +122,25 @@ CREATE TABLE IF NOT EXISTS sessions (
   role TEXT NOT NULL,
   studio_id TEXT NOT NULL DEFAULT 'studio-default',
   expires_at INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  user_id TEXT
+);
+
+-- Accounts: one email, one studio
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  studio_id TEXT NOT NULL,
   created_at TEXT NOT NULL
+);
+
+-- The latest 6-digit code sent to each email, stored as a hash
+CREATE TABLE IF NOT EXISTS login_codes (
+  email TEXT PRIMARY KEY,
+  code_hash TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0,
+  sent_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS auth_attempts (

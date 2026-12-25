@@ -5,8 +5,9 @@ import { accentStyle, bookingLink, loadPhotoLook, thaiDate, type EventLook } fro
 
 const RETRIES = 12;
 
-export function GuestPhoto({ r2PublicUrl, uuid }: { r2PublicUrl: string; uuid: string }) {
-  const [look, setLook] = useState<EventLook | "closed" | null>(null);
+/** `sample`: the example card from the home page, described here instead of by the API. */
+export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string; uuid: string; sample?: EventLook }) {
+  const [look, setLook] = useState<EventLook | "closed" | null>(sample || null);
   const [tries, setTries] = useState(0);
   const [img, setImg] = useState<"loading" | "waiting" | "ready" | "missing">("loading");
   const [file, setFile] = useState<File | "failed" | null>(null);
@@ -28,9 +29,9 @@ export function GuestPhoto({ r2PublicUrl, uuid }: { r2PublicUrl: string; uuid: s
   const src = tries ? `${base}?r=${tries}` : base;
 
   useEffect(() => {
-    void loadPhotoLook(r2PublicUrl, uuid).then(setLook);
+    if (!sample) void loadPhotoLook(r2PublicUrl, uuid).then(setLook);
     return () => window.clearTimeout(timer.current);
-  }, [r2PublicUrl, uuid]);
+  }, [r2PublicUrl, uuid, sample]);
 
   useEffect(() => {
     if (look && look !== "closed" && look.title) document.title = look.title;
@@ -130,7 +131,7 @@ export function GuestPhoto({ r2PublicUrl, uuid }: { r2PublicUrl: string; uuid: s
           {look?.eventId && <a className="txt" href={`/album/${look.eventId}`}>{browsing ? "กลับอัลบั้ม" : "ดูรูปทั้งงาน"}</a>}
         </div>
         <p className="small mute" role="status">
-          {note || (look?.expiresAt ? `เก็บรูปไว้ให้ถึง ${thaiDate(look.expiresAt)}` : `รหัสรูป ${uuid}`)}
+          {note || (sample ? "การ์ดตัวอย่างจาก Phodee" : look?.expiresAt ? `เก็บรูปไว้ให้ถึง ${thaiDate(look.expiresAt)}` : `รหัสรูป ${uuid}`)}
         </p>
         {look?.pdpaEnabled && <p className="small mute">ภาพนี้เก็บไว้ให้แขกในงานเท่านั้น ตาม PDPA</p>}
         {bookingLink(look) && (
@@ -139,6 +140,11 @@ export function GuestPhoto({ r2PublicUrl, uuid }: { r2PublicUrl: string; uuid: s
           </a>
         )}
         {look?.plan === "trial" && <p className="small mute">รูปจากการทดลองใช้ ร้านยังไม่ได้เปิดงานนี้เป็นงานจริง</p>}
+        {sample && (
+          <a className="go quiet booking" href="/studio">
+            ทำการ์ดแบบนี้ให้งานของคุณ
+          </a>
+        )}
         {look?.plan !== "company" && <p className="small mute made">ทำด้วย Phodee</p>}
       </section>
     </main>

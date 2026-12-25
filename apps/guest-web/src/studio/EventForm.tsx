@@ -16,11 +16,13 @@ const KEEP = [
 
 export function EventForm({
   event,
+  studioName,
   onClose,
   onSaved,
   onDelete,
 }: {
   event: StudioEvent | null;
+  studioName: string;
   onClose: () => void;
   onSaved: (id: string, isNew: boolean) => Promise<void>;
   onDelete?: () => void;
@@ -29,7 +31,7 @@ export function EventForm({
     name: event?.name || "",
     dateText: event?.dateText || "",
     footerText: event?.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน",
-    studioCredit: event?.studioCredit || "189 Wedding Studio",
+    studioCredit: event?.studioCredit || studioName,
     templateId: event?.templateId || "postcard-signature",
     themeAccent: (event?.themeAccent || ACCENTS[0]).toLowerCase(),
     watermarkEnabled: event?.watermarkEnabled ?? true,

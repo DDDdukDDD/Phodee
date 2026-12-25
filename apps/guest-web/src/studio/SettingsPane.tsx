@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { Invite } from "./Invite";
 
 const size = (n: number) =>
   n < 1e8 ? `${(n / 1048576).toFixed(0)} MB` : `${(n / 1073741824).toFixed(1)} GB`;
@@ -11,6 +12,9 @@ export interface Health {
 
 export function SettingsPane(props: {
   health: Health | null;
+  /** The studio that runs the site itself, with the print laptop and the file tools. */
+  main: boolean;
+  onRenamed: (name: string) => void;
   eventId?: string;
   onDemo: () => Promise<void>;
   notify: (m: string) => void;
@@ -18,6 +22,7 @@ export function SettingsPane(props: {
   const { health } = props;
   const [stats, setStats] = useState<{ usedBytes: number; quotaBytes: number; quotaPct: number } | null>(null);
   const [busy, setBusy] = useState("");
+  const [inviting, setInviting] = useState(false);
 
   const [studio, setStudio] = useState<{ name: string; bookingUrl: string } | null>(null);
   const [saved, setSaved] = useState("");
@@ -36,6 +41,7 @@ export function SettingsPane(props: {
     const d = await api("/admin/studio", "PATCH", studio);
     setStudio(d);
     setSaved(JSON.stringify(d));
+    props.onRenamed(d.name);
     props.notify("บันทึกข้อมูลร้านแล้ว");
   };
 
@@ -103,10 +109,18 @@ export function SettingsPane(props: {
             </form>
           </section>
         )}
+        <section>
+          <h3>ทีมงาน</h3>
+          <p>ผู้ช่วยเข้าด้วยลิงก์และ PIN ทำการ์ดได้ แต่แก้หรือลบงานไม่ได้</p>
+          <button className="txt" onClick={() => setInviting(true)}>
+            เชิญผู้ช่วย หรือเปลี่ยน PIN
+          </button>
+          {inviting && <Invite onClose={() => setInviting(false)} />}
+        </section>
         {health && (
           <section>
             <h3>รูปต้นฉบับ</h3>
-            {health.privateBucketBound === false ? (
+            {health.privateBucketBound === false && props.main ? (
               <p>
                 <span className="bad">ยังไม่เป็นส่วนตัว</span> ใครได้ลิงก์ไฟล์ไปจะเปิดได้ทันที
                 สร้างที่เก็บส่วนตัวตามขั้นที่ 5 ใน CLOUD_STUDIO_SETUP.md แล้วกลับมาย้ายไฟล์ที่นี่
@@ -114,9 +128,11 @@ export function SettingsPane(props: {
             ) : (
               <>
                 <p>อยู่ในที่เก็บส่วนตัว เปิดได้เฉพาะทีมงาน</p>
-                <button className="txt" disabled={Boolean(busy)} onClick={() => void run("move", movePrivate)}>
-                  {busy === "move" ? "กำลังย้าย อย่าปิดหน้านี้" : "ย้ายไฟล์เก่าเข้าที่เก็บส่วนตัว"}
-                </button>
+                {props.main && (
+                  <button className="txt" disabled={Boolean(busy)} onClick={() => void run("move", movePrivate)}>
+                    {busy === "move" ? "กำลังย้าย อย่าปิดหน้านี้" : "ย้ายไฟล์เก่าเข้าที่เก็บส่วนตัว"}
+                  </button>
+                )}
               </>
             )}
           </section>
@@ -142,6 +158,8 @@ export function SettingsPane(props: {
         </section>
         <section className="wide">
           <h3>เครื่องพิมพ์และกล้องที่หน้างาน</h3>
+          {props.main ? (
+          <>
           <p>
             {health?.bridgeConfigured ? "ใส่" : "ตั้ง BRIDGE_KEY บน Cloudflare ก่อน แล้วใส่"} 3
             บรรทัดนี้ในไฟล์ .env บนโน้ตบุ๊กที่ต่อเครื่องพิมพ์ จากนั้นเปิด START_STUDIO.bat
@@ -149,6 +167,10 @@ export function SettingsPane(props: {
           <pre>{`CLOUD_BRIDGE_URL=${window.location.origin}
 CLOUD_BRIDGE_KEY=<ค่าเดียวกับ BRIDGE_KEY บน Cloudflare>
 CLOUD_BRIDGE_EVENT_ID=${props.eventId || "<รหัสงาน>"}`}</pre>
+          </>
+          ) : (
+            <p>ต่อกล้องได้จากหน้า Studio ส่วนเครื่องพิมพ์ยังไม่เปิดให้ใช้กับบัญชีใหม่</p>
+          )}
         </section>
       </div>
     </div>

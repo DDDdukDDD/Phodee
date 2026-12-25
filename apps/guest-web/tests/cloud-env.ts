@@ -34,7 +34,7 @@ export class MemoryBucket {
 function beforePhodee(sql: string) {
   return sql
     .split("\n")
-    .filter((l) => !/^\s*(booking_url|plan|event_kind|scan_count) |^\s*-- Phodee/.test(l))
+    .filter((l) => !/^\s*(booking_url|plan|event_kind|scan_count|invite_code|staff_pin|user_id) |^\s*--/.test(l))
     .join("\n")
     .replace(/,(\s*\n\);)/g, "$1");
 }

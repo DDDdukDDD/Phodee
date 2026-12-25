@@ -2,6 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Role = "owner" | "staff";
 
+export interface Session {
+  authenticated: boolean;
+  role: Role;
+  studioId: string;
+  studioName: string;
+  /** A new account whose studio has no name yet. */
+  needsSetup: boolean;
+}
+/** The studio whose PINs are kept in Cloudflare; the print laptop belongs to it. */
+export const MAIN_STUDIO = "studio-default";
+
 export interface StudioEvent {
   id: string;
   name: string;

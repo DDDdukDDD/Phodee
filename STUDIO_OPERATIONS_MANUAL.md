@@ -16,8 +16,8 @@
 ## ลิงก์
 | ใช้ทำอะไร | ลิงก์ |
 |---|---|
-| จอทีมงานบนเว็บ | `https://189weddingstudio.pages.dev/studio` |
-| อัลบั้มของแต่ละงานบนเว็บ | `https://189weddingstudio.pages.dev/album/<รหัสงาน>` |
+| จอทีมงานบนเว็บ | `https://www.phodee.com/studio` |
+| อัลบั้มของแต่ละงานบนเว็บ | `https://www.phodee.com/album/<รหัสงาน>` |
 | โต๊ะหลักบนโน้ตบุ๊ก | `http://localhost:5173` |
 | มือถือผู้ช่วย | `http://<IP โน้ตบุ๊ก>:5173/cowork` |
 | จอแขกบน iPad | `http://<IP โน้ตบุ๊ก>:5173/gallery?kiosk=1` |

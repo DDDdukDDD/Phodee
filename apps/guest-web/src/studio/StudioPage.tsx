@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   api,
+  MAIN_STUDIO,
   SIGNED_OUT,
   useLiveList,
   type Photo,
   type Printer,
   type PrintJob,
   type Role,
+  type Session,
   type Strip,
   type StudioEvent,
 } from "./api";
 import { EventsPane } from "./EventsPane";
 import { EventSign } from "./EventSign";
-import { Login } from "./Login";
 import { PhotosPane, type Look } from "./PhotosPane";
 import { PlansPane } from "./PlansPane";
 import { prepSteps } from "./prep";
@@ -21,52 +22,81 @@ import { QrView, type Sent } from "./QrView";
 import { Rail, type RailItem } from "./Rail";
 import { SentPane } from "./SentPane";
 import { SettingsPane, type Health } from "./SettingsPane";
+import { INVITE, Join, readSaved, SignIn } from "./SignIn";
 import { ToneFilters } from "./ToneFilters";
 import { CameraDialog, useCameraFolder } from "./CameraFolder";
 import { Setup } from "./Setup";
 import { TopBar } from "./TopBar";
+import { FirstCard, Welcome } from "./Welcome";
 
 export function StudioPage() {
-  const [role, setRole] = useState<Role | null | undefined>(undefined);
-  // When the sign-in runs out mid-event, the PIN is asked over the Studio rather than in its place,
+  const [me, setMe] = useState<Session | null | undefined>(undefined);
+  // Set once, straight after signing up: the first card is made before the Studio opens.
+  const [first, setFirst] = useState<StudioEvent | null>(null);
+  const [startAt, setStartAt] = useState<Tab>("photos");
+  // When the sign-in runs out mid-event, it is asked for again over the Studio rather than in its place,
   // so the camera keeps its folder and the card keeps its frame. Signing out on purpose clears it.
   const [expired, setExpired] = useState(false);
   useEffect(() => {
     document.title = "Phodee Studio";
     api("/auth/me")
-      .then((d) => setRole(d.authenticated ? d.role : null))
-      .catch(() => setRole(null));
+      .then((d) => setMe(d.authenticated ? d : null))
+      .catch(() => setMe(null));
     const out = () => setExpired(true);
     window.addEventListener(SIGNED_OUT, out);
     return () => window.removeEventListener(SIGNED_OUT, out);
   }, []);
 
-  if (role === undefined) return null;
-  if (!role) return <Login onDone={setRole} />;
+  if (me === undefined) return null;
+  if (!me) return <SignIn onDone={setMe} />;
+  if (me.needsSetup && me.role === "owner") {
+    return (
+      <Welcome
+        onDone={(event, studioName) => {
+          setFirst(event);
+          setMe({ ...me, studioName, needsSetup: false });
+        }}
+      />
+    );
+  }
+  if (first) {
+    return (
+      <FirstCard
+        event={first}
+        onStudio={(to) => {
+          setStartAt(to);
+          setFirst(null);
+        }}
+      />
+    );
+  }
+  const back = (next: Session) => {
+    // Someone else's sign-in must not open onto the photos of the studio waiting behind.
+    if (next.studioId !== me.studioId || next.role !== me.role) return window.location.reload();
+    setExpired(false);
+  };
+  const invite = me.role === "staff" ? readSaved(INVITE) : "";
   return (
     <>
       <div style={{ display: expired ? "none" : "contents" }}>
         <Workspace
-          role={role}
+          role={me.role}
+          main={me.studioId === MAIN_STUDIO}
+          studioName={me.studioName}
+          onRenamed={(studioName) => setMe({ ...me, studioName })}
+          startAt={startAt}
           onSignOut={() =>
             void api("/auth/logout", "POST")
               .catch(() => {})
               .finally(() => {
                 setExpired(false);
-                setRole(null);
+                setStartAt("photos");
+                setMe(null);
               })
           }
         />
       </div>
-      {expired && (
-        <Login
-          again
-          onDone={(r) => {
-            setRole(r);
-            setExpired(false);
-          }}
-        />
-      )}
+      {expired && (invite ? <Join again invite={invite} onDone={back} /> : <SignIn again onDone={back} />)}
     </>
   );
 }
@@ -75,10 +105,14 @@ type Tab = "photos" | "sent" | "events" | "prep" | "plans" | "settings";
 
 function Workspace(props: {
   role: Role;
+  main: boolean;
+  studioName: string;
+  onRenamed: (name: string) => void;
+  startAt: Tab;
   onSignOut: () => void;
 }) {
   const { role } = props;
-  const [tab, setTab] = useState<Tab>("photos");
+  const [tab, setTab] = useState<Tab>(props.startAt);
   const [events, setEvents] = useState<StudioEvent[] | null>(null);
   const [eventId, setEventId] = useState(() => localStorage.getItem("189_event") || "");
   const [zone, setZone] = useState("");
@@ -354,6 +388,7 @@ function Workspace(props: {
       {view === "events" && (
         <EventsPane
           events={events}
+          studioName={props.studioName}
           current={event?.id}
           onOpen={(id) => {
             choose(id);
@@ -412,6 +447,8 @@ function Workspace(props: {
       {view === "settings" && (
         <SettingsPane
           health={health}
+          main={props.main}
+          onRenamed={props.onRenamed}
           eventId={event?.id}
           onDemo={loadDemo}
           notify={notify}

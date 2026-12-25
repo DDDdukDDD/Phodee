@@ -1,0 +1,24 @@
+// The home page only ("/"): what LINE and Facebook show when its link is shared.
+// Every page shares one index.html, and a guest's photo link must not carry Phodee's own advert, so it is not in there.
+const TAGS = `
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Phodee" />
+    <meta property="og:url" content="https://www.phodee.com/" />
+    <meta property="og:title" content="กล้องของคุณ คือโฟโต้บูธ" />
+    <meta property="og:description" content="ถ่ายตามปกติ รูปขึ้นเอง แขกสแกน QR รับการ์ดได้ทันที ทำการ์ดใบแรกฟรี" />
+    <meta property="og:image" content="https://www.phodee.com/landing/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+  `;
+
+export async function onRequest(context: { next: () => Promise<Response> }): Promise<Response> {
+  const page = await context.next();
+  if (page.status !== 200 || !page.headers.get("content-type")?.includes("text/html")) return page;
+  const html = (await page.text())
+    .replace(/<title>.*?<\/title>/, "<title>Phodee · กล้องของคุณ คือโฟโต้บูธ</title>")
+    .replace("</head>", `${TAGS}</head>`);
+  const headers = new Headers(page.headers);
+  headers.delete("content-length");
+  return new Response(html, { status: 200, headers });
+}

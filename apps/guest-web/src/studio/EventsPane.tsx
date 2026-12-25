@@ -16,6 +16,7 @@ function Face({ event: e }: { event: StudioEvent }) {
 
 export function EventsPane(props: {
   events: StudioEvent[];
+  studioName: string;
   current?: string;
   onOpen: (id: string) => void;
   onDemo: () => Promise<void>;
@@ -113,6 +114,7 @@ export function EventsPane(props: {
       {editing && (
         <EventForm
           event={editing === "new" ? null : editing}
+          studioName={props.studioName}
           onClose={() => setEditing(null)}
           onDelete={
             editing === "new"

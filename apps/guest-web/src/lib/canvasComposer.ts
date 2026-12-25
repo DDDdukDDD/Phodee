@@ -390,7 +390,7 @@ async function drawCard(params: CardInput): Promise<{ print: HTMLCanvasElement; 
     drawBrandingText(ctx, strip.textArea, branding);
 
     const qrCanvas = document.createElement("canvas");
-    await QRCode.toCanvas(qrCanvas, guestUrl || "https://189weddingstudio.pages.dev", {
+    await QRCode.toCanvas(qrCanvas, guestUrl || "https://www.phodee.com", {
       width: strip.qrSlot.width,
       margin: 1,
       color: { dark: "#1F2937", light: "#FFFFFF" },
@@ -464,7 +464,7 @@ async function drawBrand(ctx: CanvasRenderingContext2D, params: CardInput, imgMa
     ctx.fillStyle = "#FFFFFF";
     ctx.fillRect(q.x - 6, q.y - 6, q.width + 12, q.height + 12);
     const qrCanvas = document.createElement("canvas");
-    await QRCode.toCanvas(qrCanvas, guestUrl || "https://189weddingstudio.pages.dev", {
+    await QRCode.toCanvas(qrCanvas, guestUrl || "https://www.phodee.com", {
       width: q.width,
       margin: 0,
       color: { dark: "#1F2937", light: "#FFFFFF" },

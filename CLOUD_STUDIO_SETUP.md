@@ -1,6 +1,6 @@
 # คู่มือเปิดใช้งาน Cloud Web Studio (`/studio`) — ครบทั้ง 3 Phases ($0 Free Tier)
 
-หลังโค้ดทั้งหมดถูก push ขึ้น GitHub แล้ว **ทำตาม 4 ขั้นตอนด้านล่างครั้งเดียว (ประมาณ 5 นาที)** หน้า **`https://189weddingstudio.pages.dev/studio`** จะพร้อมใช้งานจริงโดยทีมงาน **ไม่ต้องลง Node.js, ไม่ต้องดาวน์โหลด `.bat`, และไม่ต้องส่งไฟล์ `.env` ให้ใครเลย**
+หลังโค้ดทั้งหมดถูก push ขึ้น GitHub แล้ว **ทำตาม 4 ขั้นตอนด้านล่างครั้งเดียว (ประมาณ 5 นาที)** หน้า **`https://www.phodee.com/studio`** จะพร้อมใช้งานจริงโดยทีมงาน **ไม่ต้องลง Node.js, ไม่ต้องดาวน์โหลด `.bat`, และไม่ต้องส่งไฟล์ `.env` ให้ใครเลย**
 
 ---
 
@@ -31,14 +31,14 @@
 ## ขั้นตอนที่ 4: เปิดใช้งานจริงครบทั้ง 3 รูปแบบ!
 
 ### Phase 1 — Cloud Web Studio (QR-Only ไม่ต้องติดตั้ง)
-- เปิด **`https://189weddingstudio.pages.dev/studio`** บนมือถือ / iPad / คอม
+- เปิด **`https://www.phodee.com/studio`** บนมือถือ / iPad / คอม
 - ใส่ **`OWNER_PIN`** สร้างงานแรก (เลือกสี และจำนวนวันที่เก็บรูป)
 - ส่ง **`STAFF_PIN`** + ลิงก์ `/studio` ให้พี่สาว/พี่ชาย อัปโหลดรูป (ระบบย่ออัตโนมัติเป็น **`2400px q88`** ~400 KB/ใบ) → เลือกรูป → **`สร้าง QR`** → แขกสแกน `/p/:uuid` และ `/album/:eventId` ได้ทันที!
 
 ### Phase 2 — Hybrid Cloud Print & FTP Bridge (เมื่อมีเครื่องพิมพ์ Dye-Sub / กล้อง FTP)
 - บนโน้ตบุ๊กที่เสียบเครื่องพิมพ์หน้างาน เพิ่ม 3 บรรทัดในไฟล์ `.env`:
   ```env
-  CLOUD_BRIDGE_URL=https://189weddingstudio.pages.dev
+  CLOUD_BRIDGE_URL=https://www.phodee.com
   CLOUD_BRIDGE_KEY=<ใส่ให้ตรงกับ BRIDGE_KEY บน Cloudflare>
   CLOUD_BRIDGE_EVENT_ID=<คัดลอก ID งาน เช่น evt-xxxx>
   ```
