@@ -1,14 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import "./landing.css";
 
-const DEMO = "/demo-photos/";
 const START = "/studio";
 
-const SLOTS = [
-  { label: "คู่บ่าวสาว", src: `${DEMO}backdrop_01_couple_classic.jpg` },
-  { label: "เพื่อนเจ้าสาว", src: `${DEMO}backdrop_04_bridesmaids.jpg` },
-  { label: "ครอบครัว", src: `${DEMO}backdrop_03_family_four.jpg` },
-];
 const COLOURS = ["#0F1B33", "#5B1220", "#1C2E24", "#141414", "#C8102E", "#E9DFC7"];
 const KINDS = ["งานแต่ง", "งานเลี้ยงบริษัท", "เปิดตัวแบรนด์", "งานโรงเรียน / รับปริญญา", "ร้านอาหาร / คาเฟ่", "ปาร์ตี้ส่วนตัว"];
 
@@ -27,10 +21,10 @@ const FEATURES = [
 ];
 
 const GALLERY = [
-  ["คู่บ่าวสาว", "backdrop_01_couple_classic.jpg"],
-  ["เพื่อนเจ้าบ่าว", "backdrop_05_groomsmen.jpg"],
-  ["แขกในงาน", "backdrop_06_besties_trio.jpg"],
-  ["งานเลี้ยงฉลอง", "reception_01_sparkler_entrance.jpg"],
+  ["งานแต่ง", "/demo-photos/reception_01_sparkler_entrance.jpg"],
+  ["รับปริญญา", "/landing/grad-3.jpg"],
+  ["งานบริษัท", "/landing/corp-2.jpg"],
+  ["อีเวนต์ / คอนเสิร์ต", "/landing/event-2.jpg"],
 ];
 
 const FAQ = [
@@ -69,32 +63,43 @@ const inkOn = (hex: string) => {
   return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#1A1A1A" : "#FFFFFF";
 };
 
-/** The card a guest receives, made from the visitor's own photos. Nothing leaves the browser. */
-function TryCard() {
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [title, setTitle] = useState("งานแต่ง มิ้นท์ & ต้น");
-  const [date, setDate] = useState("14 กุมภาพันธ์ 2027");
-  const [colour, setColour] = useState(COLOURS[0]);
-  const [over, setOver] = useState(-1);
-  const input = useRef<HTMLInputElement>(null);
-  const made = useRef<string[]>([]);
-  useEffect(() => () => made.current.forEach((u) => URL.revokeObjectURL(u)), []);
+type FrameId = "strip" | "single" | "grid";
+const FRAMES: { id: FrameId; name: string }[] = [
+  { id: "strip", name: "แถบ 3 รูป" },
+  { id: "single", name: "รูปเดี่ยว 4×6" },
+  { id: "grid", name: "4 รูป 4×6" },
+];
 
-  const add = (files: FileList | File[], at?: number) => {
-    const urls = Array.from(files)
-      .filter((f) => f.type.startsWith("image/"))
-      .slice(0, 3)
-      .map((f) => URL.createObjectURL(f));
-    if (!urls.length) return;
-    made.current.push(...urls);
-    setPhotos((old) => {
-      if (at === undefined) return [...old.filter(Boolean), ...urls].slice(-3);
-      const next = [...old];
-      next[at] = urls[0];
-      return next;
-    });
+/** Ready-made examples, one per kind of event. Photos are illustrations, not customers' events. */
+const SAMPLES = [
+  { id: "wedding", name: "งานแต่ง", title: "งานแต่ง มิ้นท์ & ต้น", date: "14 กุมภาพันธ์ 2027", colour: "#0F1B33" },
+  { id: "grad", name: "รับปริญญา", title: "ยินดีด้วย บัณฑิตรุ่น 2027", date: "12 มีนาคม 2027", colour: "#5B1220" },
+  { id: "corp", name: "งานบริษัท", title: "New Year Party 2027", date: "27 ธันวาคม 2026", colour: "#141414" },
+  { id: "brand", name: "เปิดตัวแบรนด์", title: "Pop-up Store Opening", date: "5 เมษายน 2027", colour: "#E9DFC7" },
+  { id: "party", name: "วันเกิด / ปาร์ตี้", title: "Happy Birthday ข้าวหอม", date: "8 มิถุนายน 2027", colour: "#1C2E24" },
+  { id: "event", name: "อีเวนต์ / คอนเสิร์ต", title: "Summer Night Fest", date: "20 เมษายน 2027", colour: "#C8102E" },
+];
+const photosOf = (kind: string) => [1, 2, 3, 4].map((n) => `/landing/${kind}-${n}.jpg`);
+
+/** The card a guest receives, from sample photos of each kind of event, in each frame. */
+function TryCard() {
+  const [kind, setKind] = useState(SAMPLES[0]);
+  const [frame, setFrame] = useState<FrameId>("strip");
+  const [title, setTitle] = useState(SAMPLES[0].title);
+  const [colour, setColour] = useState(SAMPLES[0].colour);
+  // Fetch every example's photos once the page is idle, so switching kinds shows no blank frames.
+  useEffect(() => {
+    const t = window.setTimeout(() => SAMPLES.forEach((s) => photosOf(s.id).forEach((src) => (new Image().src = src))), 1500);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  const pick = (s: (typeof SAMPLES)[number]) => {
+    setKind(s);
+    setTitle(s.title);
+    setColour(s.colour);
   };
-  const count = photos.filter(Boolean).length;
+  const photos = photosOf(kind.id);
+  const shown = frame === "strip" ? photos.slice(0, 3) : frame === "single" ? photos.slice(0, 1) : photos;
   const ink = inkOn(colour);
 
   return (
@@ -105,31 +110,26 @@ function TryCard() {
         </span>
         <span className="mute">ไม่ต้องสมัคร</span>
       </div>
+      <div className="try-kinds" role="group" aria-label="ประเภทงาน">
+        {SAMPLES.map((s) => (
+          <button key={s.id} aria-pressed={s.id === kind.id} onClick={() => pick(s)}>
+            {s.name}
+          </button>
+        ))}
+      </div>
       <div className="try-body">
-        <div className="strip" style={{ background: colour, color: ink }}>
-          {SLOTS.map((s, i) => (
-            <div
-              key={s.label}
-              className={over === i ? "slot over" : "slot"}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOver(i);
-              }}
-              onDragLeave={() => setOver(-1)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(-1);
-                add(e.dataTransfer.files, i);
-              }}
-            >
-              <img src={photos[i] || s.src} alt={photos[i] ? `รูปที่ ${i + 1} ของคุณ` : `ตัวอย่าง ${s.label}`} />
+        <div className="stage">
+          <div className={`lp-card ${frame}`} style={{ background: colour, color: ink }}>
+            <div className="lp-shots">
+              {shown.map((src, i) => (
+                <img key={src} src={src} alt={i === 0 ? `ภาพประกอบ${kind.name}` : ""} />
+              ))}
             </div>
-          ))}
-          <div className="strip-foot">
-            <b>{title || "ชื่องาน"}</b>
-            <small>{date}</small>
-            <div className="strip-qr">
-              <small>สแกนเพื่อรับรูป</small>
+            <div className="card-foot">
+              <div>
+                <b>{title || "ชื่องาน"}</b>
+                <small>{kind.date}</small>
+              </div>
               <span className="qr" aria-hidden="true">
                 <QrMark />
               </span>
@@ -137,58 +137,43 @@ function TryCard() {
           </div>
         </div>
         <div className="try-form">
-          <p className="step">
-            <b>01</b> รูป {count}/3
-          </p>
-          <button className="btn" onClick={() => input.current?.click()}>
-            เลือกรูปจากเครื่อง
-          </button>
-          <input
-            ref={input}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              if (e.target.files) add(e.target.files);
-              e.target.value = "";
-            }}
-          />
+          <div className="step">
+            <span>
+              <b>01</b> กรอบ
+            </span>
+            <div className="lp-frames" role="group" aria-label="กรอบ">
+              {FRAMES.map((f) => (
+                <button key={f.id} aria-pressed={f.id === frame} onClick={() => setFrame(f.id)}>
+                  <i className={`lp-mini ${f.id}`} aria-hidden="true">
+                    {Array.from({ length: f.id === "strip" ? 3 : f.id === "single" ? 1 : 4 }, (_, i) => (
+                      <em key={i} />
+                    ))}
+                  </i>
+                  {f.name}
+                </button>
+              ))}
+            </div>
+          </div>
           <label className="step">
             <span>
               <b>02</b> ชื่องาน
             </span>
             <input value={title} maxLength={40} onChange={(e) => setTitle(e.target.value)} />
           </label>
-          <label className="step">
-            <span>วันที่</span>
-            <input value={date} maxLength={30} onChange={(e) => setDate(e.target.value)} />
-          </label>
           <div className="step">
             <span>
               <b>03</b> สีของงาน
             </span>
-            <div className="swatch">
+            <div className="lp-swatch">
               {COLOURS.map((c) => (
                 <button key={c} aria-label={`สี ${c}`} aria-pressed={c === colour} style={{ background: c }} onClick={() => setColour(c)} />
               ))}
             </div>
           </div>
-          <button
-            className="link"
-            onClick={() => {
-              setPhotos([]);
-              setTitle("งานแต่ง มิ้นท์ & ต้น");
-              setDate("14 กุมภาพันธ์ 2027");
-              setColour(COLOURS[0]);
-            }}
-          >
-            เริ่มใหม่
-          </button>
         </div>
       </div>
       <div className="try-foot">
-        <span className="mute">นี่คือการ์ดที่แขกได้รับ · รูปอยู่ในเครื่องคุณ ไม่ถูกส่งไปไหน</span>
+        <span className="mute">นี่คือการ์ดที่แขกได้รับ · รูปในตัวอย่างเป็นภาพประกอบ</span>
         <a className="link" href={START}>
           ใช้กับงานจริงฟรี →
         </a>
@@ -206,9 +191,8 @@ export function Landing() {
   return (
     <div className="lp">
       <header className="lp-nav wrap">
-        <a className="logo" href="/">
+        <a className="lp-logo" href="/">
           Phodee<i>.</i>
-          <small>Studio OS</small>
         </a>
         <nav aria-label="เมนู">
           <a href="#flow">วิธีทำงาน</a>
@@ -230,11 +214,11 @@ export function Landing() {
           <h1>
             เปลี่ยนโมเมนต์ดีๆ
             <br />
-            ให้เป็น<mark>โฟโต้บูธ</mark>
+            ให้เป็น<mark>ภาพความทรงจำ</mark>
             <br />
             เริ่มต้นฟรี
           </h1>
-          <p className="lead">สำหรับช่างภาพงานแต่งและอีเวนต์ ใช้งานจริงงานละ ฿390</p>
+          <p className="lp-lead">ใช้งานง่าย มีโฟโต้บูธส่วนตัว สร้างภาพได้ตามที่ต้องการ</p>
           <p className="mute">
             ถ่ายด้วยกล้องที่คุณใช้อยู่ รูปขึ้นระบบเอง ทำการ์ดพร้อม QR ในไม่กี่วินาที แขกสแกนแล้วได้รูปทันที
             ไม่ต้องเช่าตู้ ไม่ต้องลงแอป
@@ -254,8 +238,8 @@ export function Landing() {
               <span>ไม่สแกนใบหน้า ไม่เก็บข้อมูลชีวภาพ</span>
             </li>
             <li>
-              <b>จ่ายเป็นงาน</b>
-              <span>฿390 ต่องาน ไม่มีรายเดือน</span>
+              <b>ใช้กล้องที่มีอยู่</b>
+              <span>ต่อกล้องเดิมของคุณ รูปขึ้นระบบเอง</span>
             </li>
             <li>
               <b>ไม่ต้องลงแอป</b>
@@ -280,7 +264,7 @@ export function Landing() {
       <section className="band wrap" id="flow">
         <p className="eyebrow">The flow</p>
         <h2>จากชัตเตอร์ถึงมือแขก โดยที่คุณไม่ต้องวางกล้อง</h2>
-        <ol className="flow">
+        <ol className="lp-flow">
           {FLOW.map(([t, d], i) => (
             <li key={t}>
               <i>{String(i + 1).padStart(2, "0")}</i>
@@ -309,11 +293,11 @@ export function Landing() {
 
       <section className="band wrap">
         <p className="eyebrow">Sample gallery</p>
-        <h2>รูปตัวอย่างจากหน้า backdrop</h2>
+        <h2>รูปตัวอย่างจากทุกประเภทงาน</h2>
         <ul className="gallery">
           {GALLERY.map(([label, file]) => (
             <li key={file}>
-              <img src={`${DEMO}${file}`} alt={`ภาพประกอบ ${label}`} loading="lazy" decoding="async" />
+              <img src={file} alt={`ภาพประกอบ ${label}`} loading="lazy" decoding="async" />
               <span>{label}</span>
             </li>
           ))}
@@ -329,7 +313,7 @@ export function Landing() {
           <ul className="prices">
             <li>
               <small>Trial</small>
-              <p className="price">ฟรี</p>
+              <p className="lp-price">ฟรี</p>
               <p>ลองได้ทุกอย่างไม่จำกัดเวลา การ์ดมีลายน้ำ “ตัวอย่าง” สูงสุด 50 รูปต่องาน อัลบั้มเก็บ 3 วัน</p>
               <a className="btn ghost" href={START}>
                 สมัครฟรี
@@ -337,7 +321,7 @@ export function Landing() {
             </li>
             <li className="pop">
               <small>Signature · แนะนำ</small>
-              <p className="price">
+              <p className="lp-price">
                 ฿390 <span>/ งาน</span>
               </p>
               <p>QR ใช้จริงไม่จำกัดแขกและรูป ทุกฟีเจอร์ อัลบั้มออนไลน์ 30 วัน ชื่อสตูดิโอของคุณบนทุกการ์ด</p>
@@ -347,7 +331,7 @@ export function Landing() {
             </li>
             <li>
               <small>Brand</small>
-              <p className="price">
+              <p className="lp-price">
                 ฿590 <span>/ งาน</span>
               </p>
               <p>ทุกอย่างใน Signature เพิ่มปุ่มจองคิวของร้านบนหน้าแขก อัลบั้ม 90 วัน</p>
@@ -401,7 +385,7 @@ export function Landing() {
 
       <footer className="lp-foot wrap">
         <div>
-          <a className="logo" href="/">
+          <a className="lp-logo" href="/">
             Phodee<i>.</i>
           </a>
           <p className="mute">โฟโต้บูธจากกล้องของช่างภาพ แขกสแกน QR รับรูปทันที</p>
