@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCard } from "../lib/canvasComposer";
 import { parseEventDate } from "../lib/event-date";
 import { getCloudTemplate } from "../lib/templates";
+import { forgetTried, readTried } from "../lib/tried";
 import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Invite, QrCode } from "./Invite";
 import { samplesFor } from "./SampleCard";
@@ -9,7 +10,7 @@ import { Door } from "./SignIn";
 
 /** The one screen between signing in and making a card. */
 export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: string) => void }) {
-  const [f, setF] = useState({ studioName: "", eventName: "", dateText: "", kind: "wedding" as EventKind });
+  const [f, setF] = useState(() => ({ studioName: "", eventName: "", dateText: "", kind: "wedding" as EventKind, ...readTried() }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const text = (key: "studioName" | "eventName" | "dateText", max: number) => ({
@@ -26,6 +27,7 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
     setError("");
     try {
       const d = await api("/setup", "POST", f);
+      forgetTried();
       onDone(d.event, d.studioName);
     } catch (err) {
       setError((err as Error).message);
@@ -67,7 +69,7 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
           </div>
         </div>
         <p className="tip">
-          เริ่มแบบทดลองฟรี 50 รูปต่องาน การ์ดมีคำว่า “ตัวอย่าง” และอัลบั้มเก็บ 3 วัน เปิดงานจริงเมื่อพร้อม งานละ ฿390
+          เริ่มแบบทดลองฟรี 50 รูปต่องาน การ์ดมีคำว่า “ตัวอย่าง” และอัลบั้มเก็บ 3 วัน เปิดงานจริงเมื่อพร้อม
         </p>
         {error && (
           <p className="alert" role="alert">

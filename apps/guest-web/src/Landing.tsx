@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { TryCard, type Kind } from "./TryCard";
 import "./landing.css";
 
 const START = "/studio";
@@ -12,13 +13,12 @@ const wedding = (n: number) => `/landing/wedding-${n}.jpg`;
 const thumb = (name: string) => `/demo-photos/thumbs/${name}.jpg`;
 
 /** One example for each kind of event. Photos are illustrations, not customers' events. */
-const KINDS = [
+const KINDS: Kind[] = [
   { id: "wedding", name: "งานแต่ง", title: "มิ้นท์ & ต้น", date: "14 ก.พ. 2027", colour: "#0F1B33", scene: 1, alt: "เจ้าบ่าวเจ้าสาวยืนคู่กันหน้าซุ้มดอกไม้" },
   { id: "grad", name: "รับปริญญา", title: "บัณฑิต 2027", date: "12 มี.ค. 2027", colour: "#5B1220", scene: 1, alt: "บัณฑิตถือช่อดอกทานตะวัน" },
   { id: "corp", name: "งานบริษัท", title: "ปีใหม่ 2027", date: "8 ม.ค. 2027", colour: "#141414", scene: 2, alt: "เพื่อนร่วมงานในงานเลี้ยงบริษัท" },
   { id: "party", name: "ปาร์ตี้", title: "HBD ข้าวหอม", date: "5 มิ.ย. 2027", colour: "#1C2E24", scene: 1, alt: "ครอบครัวในงานวันเกิด" },
 ];
-type Kind = (typeof KINDS)[number];
 const photosOf = (id: string) => [1, 2, 3].map((n) => `/landing/${id}-${n}.jpg`);
 
 const MODULES = "1011010110101100101101011001011010110100110101011010010110110100101101010110";
@@ -41,9 +41,9 @@ const QrMark = () => (
 );
 
 /** The card a guest receives. */
-const Card = ({ kind }: { kind: Kind }) => (
+const Card = ({ kind, photos = photosOf(kind.id) }: { kind: Pick<Kind, "id" | "title" | "date" | "colour">; photos?: string[] }) => (
   <div className="lp-card" style={{ background: kind.colour }}>
-    {photosOf(kind.id).map((src) => (
+    {photos.map((src) => (
       <img key={src} src={src} alt="" />
     ))}
     <div>
@@ -69,8 +69,8 @@ const Phone = ({ kind }: { kind: Kind }) => (
   </div>
 );
 
-const Go = ({ href, children }: { href: string; children: string }) => (
-  <a className="lp-go" href={href}>
+const Go = ({ href, onClick, children }: { href: string; onClick?: () => void; children: string }) => (
+  <a className="lp-go" href={href} onClick={onClick}>
     {children}
     <i aria-hidden="true">→</i>
   </a>
@@ -99,53 +99,12 @@ const PICKS: [string, number][] = [
 
 const baht = (n: number) => `฿${n.toLocaleString("en-US")}`;
 
-function Earnings() {
-  const [price, setPrice] = useState(3500);
-  const [jobs, setJobs] = useState(2);
-  return (
-    <section id="earn" className="lp-wrap lp-two">
-      <div>
-        <h2>งานเดิม มีรายได้เพิ่ม</h2>
-        <p className="lp-sub">
-          ขายโฟโต้บูธเป็นบริการเสริมในงานที่คุณรับถ่ายอยู่แล้ว <span>ลองใส่ราคาของคุณดู</span>
-        </p>
-        <label className="lp-slide">
-          ราคาที่คิดลูกค้าต่องาน
-          <b>{baht(price)}</b>
-          <input id="earn-price" type="range" min={500} max={10000} step={100} value={price} aria-valuetext={baht(price)} onChange={(e) => setPrice(Number(e.target.value))} />
-        </label>
-        <label className="lp-slide">
-          จำนวนงานต่อเดือน
-          <b>{jobs} งาน</b>
-          <input id="earn-jobs" type="range" min={1} max={20} value={jobs} aria-valuetext={`${jobs} งาน`} onChange={(e) => setJobs(Number(e.target.value))} />
-        </label>
-      </div>
-      <div className="lp-keep">
-        <b>คุณเหลือ</b>
-        <p className="lp-sum" role="status">
-          {baht((price - FEE) * jobs)} <small>ต่อเดือน</small>
-        </p>
-        <div className="lp-bar" aria-hidden="true">
-          <i style={{ width: `${((price - FEE) / price) * 100}%` }} />
-        </div>
-        <p className="lp-ends">
-          <span>
-            ลูกค้าจ่าย <b>{baht(price * jobs)}</b>
-          </span>
-          <span>
-            ค่า Phodee <b>{baht(FEE * jobs)}</b>
-          </span>
-        </p>
-        <p className="lp-also">
-          <b>ได้โปรโมตร้านไปด้วย</b> ชื่อสตูดิโอของคุณอยู่บนการ์ด<span>ที่แขกเก็บและส่งต่อ</span>
-        </p>
-        <small className="lp-fine">
-          ราคาตั้งต้นเป็นตัวอย่าง คิดค่า Phodee งานละ {baht(FEE)} ยังไม่รวมค่าพิมพ์ ผู้ช่วย และต้นทุนอื่นของคุณ
-        </small>
-      </div>
-    </section>
-  );
-}
+const PEOPLE = [
+  { photo: "/landing/party-2.jpg", who: "จัดงานเอง", gain: "มือถือเครื่องเดียวก็เริ่มได้", how: "งานวันเกิด งานแต่ง หรืองานโรงเรียน ถ่ายแล้วให้แขกสแกนรับรูปได้เลย" },
+  { photo: "/landing/brand-3.jpg", who: "ร้านและแบรนด์", gain: "โลโก้คุณอยู่บนการ์ด", how: "ลูกค้าเก็บรูปไว้และส่งต่อให้เพื่อน ชื่อร้านก็ไปด้วย" },
+  { photo: "/landing/corp-2.jpg", who: "บริษัทและทีมจัดงาน", gain: "การ์ดทั้งงานอยู่ในลิงก์เดียว", how: "ส่งลิงก์อัลบั้มครั้งเดียว ไม่ต้องไล่ส่งรูปทีละคน" },
+  { photo: "/landing/wedding-2.jpg", who: "ช่างภาพ", gain: "แขกได้การ์ดก่อนกลับบ้าน", how: "ใช้กล้องเดิม ถ่ายตามปกติ รูปขึ้นระบบเอง" },
+];
 
 const PLANS = [
   { name: "ทดลอง", price: "ฟรี", per: "ไม่จำกัดเวลา", points: ["ใช้ได้ทุกเครื่องมือ", "50 รูปต่องาน", "การ์ดมีคำว่า “ตัวอย่าง”", "อัลบั้มเก็บ 3 วัน"], go: "ทำการ์ดใบแรกฟรี" },
@@ -176,6 +135,7 @@ export function Landing() {
           Phodee<i>.</i>
         </a>
         <nav aria-label="เมนู">
+          <a className="wide" href="#make">ลองทำการ์ด</a>
           <a className="wide" href="#how">วิธีทำงาน</a>
           <a className="wide" href="#try">ลองเป็นแขก</a>
           <a href="#price">ราคา</a>
@@ -195,8 +155,11 @@ export function Landing() {
             <p className="lp-sub">
               <span>ถ่ายตามปกติ รูปขึ้นเอง</span> <span>แขกสแกน QR รับการ์ดได้ทันที</span> <span>ไม่ต้องเช่าตู้</span> <span>ไม่ต้องลงแอป</span>
             </p>
-            <Go href={START}>ทำการ์ดใบแรกฟรี</Go>
-            <p className="lp-note">ไม่ต้องใช้บัตรเครดิต · งานจริงเริ่ม {baht(FEE)} ต่องาน</p>
+            {/* Stays on this page: a card to play with comes before any sign-in. */}
+            <div className="lp-start">
+              <Go href="#make">ลองทำการ์ดเลย</Go>
+              <p className="lp-note">ไม่ต้องสมัครก่อน</p>
+            </div>
           </div>
           <div>
             <div className="lp-scene">
@@ -213,6 +176,18 @@ export function Landing() {
             </div>
           </div>
         </section>
+
+        <TryCard
+          kinds={KINDS}
+          kind={kind}
+          onKind={setKind}
+          card={({ photos, ...c }) => <Card kind={{ id: kind.id, ...c }} photos={photos} />}
+          go={(onClick) => (
+            <Go href={START} onClick={onClick}>
+              ทำต่อกับงานของฉัน
+            </Go>
+          )}
+        />
 
         <section id="how" className="lp-white">
           <div className="lp-wrap">
@@ -287,7 +262,26 @@ export function Landing() {
           </div>
         </section>
 
-        <Earnings />
+        <section id="everyone" className="lp-wrap">
+          <h2>
+            <span>งานแบบไหน</span> <span>ใครก็ใช้ได้</span>
+          </h2>
+          <p className="lp-sub">
+            มีกล้องหรือมือถือก็เริ่มได้ <span>ไม่ต้องเป็นช่างภาพ</span>
+          </p>
+          <ul className="lp-people">
+            {PEOPLE.map((p) => (
+              <li key={p.who}>
+                <img src={p.photo} alt="" loading="lazy" />
+                <div>
+                  <small>{p.who}</small>
+                  <h3>{p.gain}</h3>
+                  <p>{p.how}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
 
         <section id="price" className="lp-white">
           <div className="lp-wrap">

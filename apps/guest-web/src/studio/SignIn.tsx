@@ -234,7 +234,7 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
       ) : (
         <div>
           <h1>
-            เข้าใช้ Phodee <mark>ฟรี</mark>
+            ลองใช้ Phodee <mark>ฟรี</mark>
           </h1>
           <p className="mute">มีบัญชีแล้วหรือเพิ่งเริ่ม ใช้หน้านี้หน้าเดียว</p>
         </div>
