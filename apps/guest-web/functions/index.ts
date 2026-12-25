@@ -4,8 +4,8 @@ const TAGS = `
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Phodee" />
     <meta property="og:url" content="https://www.phodee.com/" />
-    <meta property="og:title" content="กล้องของคุณ คือโฟโต้บูธ" />
-    <meta property="og:description" content="ถ่ายตามปกติ รูปขึ้นเอง แขกสแกน QR รับการ์ดได้ทันที ทำการ์ดใบแรกฟรี" />
+    <meta property="og:title" content="เก็บทุกโมเมนต์ดีๆ เป็นภาพแห่งความทรงจำ" />
+    <meta property="og:description" content="ถ่ายรูปในงาน ทำเป็นการ์ดสวยๆ แขกสแกน QR รับได้ทันที ลองทำการ์ดได้ฟรี" />
     <meta property="og:image" content="https://www.phodee.com/landing/share.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -16,7 +16,7 @@ export async function onRequest(context: { next: () => Promise<Response> }): Pro
   const page = await context.next();
   if (page.status !== 200 || !page.headers.get("content-type")?.includes("text/html")) return page;
   const html = (await page.text())
-    .replace(/<title>.*?<\/title>/, "<title>Phodee · กล้องของคุณ คือโฟโต้บูธ</title>")
+    .replace(/<title>.*?<\/title>/, "<title>Phodee · เก็บทุกโมเมนต์ดีๆ เป็นภาพแห่งความทรงจำ</title>")
     .replace("</head>", `${TAGS}</head>`);
   const headers = new Headers(page.headers);
   headers.delete("content-length");

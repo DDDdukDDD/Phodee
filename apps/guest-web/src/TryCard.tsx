@@ -68,63 +68,65 @@ export function TryCard(props: {
   };
 
   return (
-    <section id="make" className="lp-wrap lp-two lp-make">
-      <div>
-        <h2>ลองทำการ์ดของคุณ</h2>
-        <p className="lp-sub">
-          <span>ยังไม่ต้องสมัคร</span> <span>แตะแล้วดูการ์ดเปลี่ยนได้เลย</span>
-        </p>
-        <label className="lp-name">
-          ชื่อบนการ์ด
-          <input id="try-name" maxLength={24} autoComplete="off" placeholder={kind.title} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <div className="lp-kinds" role="group" aria-label="ประเภทงาน">
-          {props.kinds.map((k) => (
-            <button key={k.id} type="button" aria-pressed={k === kind} onClick={() => props.onKind(k)}>
-              {k.name}
-            </button>
-          ))}
-        </div>
-        <div className="lp-pics" role="group" aria-label="รูปบนการ์ด">
-          {all.map((src, i) => {
-            const at = shown.indexOf(src);
-            return (
-              <button key={src} type="button" aria-pressed={at >= 0} aria-label={`รูปที่ ${i + 1}${at >= 0 ? ` อยู่ช่องที่ ${at + 1}` : ""}`} onClick={() => tap(src)}>
-                <img src={src} alt="" />
-                {at >= 0 && <b>{at + 1}</b>}
-              </button>
-            );
-          })}
-          <label className="lp-own">
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => {
-                const files = [...(e.target.files || [])];
-                e.target.value = "";
-                void add(files);
-              }}
-            />
-            <i aria-hidden="true">+</i>
-            เพิ่มรูป
+    <section id="make" className="lp-make lp-rise">
+      <div className="lp-wrap lp-two">
+        <div>
+          <h2>ลองทำการ์ดของคุณ</h2>
+          <p className="lp-sub">
+            <span>ยังไม่ต้องสมัคร</span> <span>แตะแล้วดูการ์ดเปลี่ยนได้เลย</span>
+          </p>
+          <label className="lp-name">
+            ชื่อบนการ์ด
+            <input id="try-name" maxLength={24} autoComplete="off" placeholder={kind.title} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
+          <div className="lp-kinds" role="group" aria-label="ประเภทงาน">
+            {props.kinds.map((k) => (
+              <button key={k.id} type="button" aria-pressed={k === kind} onClick={() => props.onKind(k)}>
+                {k.name}
+              </button>
+            ))}
+          </div>
+          <div className="lp-pics" role="group" aria-label="รูปบนการ์ด">
+            {all.map((src, i) => {
+              const at = shown.indexOf(src);
+              return (
+                <button key={src} type="button" aria-pressed={at >= 0} aria-label={`รูปที่ ${i + 1}${at >= 0 ? ` อยู่ช่องที่ ${at + 1}` : ""}`} onClick={() => tap(src)}>
+                  <img src={src} alt="" />
+                  {at >= 0 && <b>{at + 1}</b>}
+                </button>
+              );
+            })}
+            <label className="lp-own">
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={(e) => {
+                  const files = [...(e.target.files || [])];
+                  e.target.value = "";
+                  void add(files);
+                }}
+              />
+              <i aria-hidden="true">+</i>
+              เพิ่มรูป
+            </label>
+          </div>
+          <p className="lp-note" role="status">
+            {problem || "รูปของคุณอยู่ในเครื่องนี้ ไม่ถูกส่งขึ้นเว็บ"}
+          </p>
+          <div className="lp-dots" role="group" aria-label="สีของการ์ด">
+            {COLOURS.map(([hex, label]) => (
+              <button key={hex} type="button" aria-label={label} title={label} aria-pressed={(colour || kind.colour) === hex} onClick={() => setColour(hex)}>
+                <i style={{ background: hex }} />
+              </button>
+            ))}
+          </div>
         </div>
-        <p className="lp-note" role="status">
-          {problem || "รูปของคุณอยู่ในเครื่องนี้ ไม่ถูกส่งขึ้นเว็บ"}
-        </p>
-        <div className="lp-dots" role="group" aria-label="สีของการ์ด">
-          {COLOURS.map(([hex, label]) => (
-            <button key={hex} type="button" aria-label={label} title={label} aria-pressed={(colour || kind.colour) === hex} onClick={() => setColour(hex)}>
-              <i style={{ background: hex }} />
-            </button>
-          ))}
+        <div className="lp-made">
+          {props.card({ photos: shown, title: name.trim() || kind.title, date: kind.date, colour: colour || kind.colour })}
+          {props.go(() => saveTried({ name: name.trim(), kind: kind.id }))}
+          <p className="lp-note">ขั้นต่อไปใช้แค่อีเมล · ลองฟรี 50 รูป</p>
         </div>
-      </div>
-      <div className="lp-made">
-        {props.card({ photos: shown, title: name.trim() || kind.title, date: kind.date, colour: colour || kind.colour })}
-        {props.go(() => saveTried({ name: name.trim(), kind: kind.id }))}
-        <p className="lp-note">ขั้นต่อไปใช้แค่อีเมล · ลองฟรี 50 รูป</p>
       </div>
     </section>
   );

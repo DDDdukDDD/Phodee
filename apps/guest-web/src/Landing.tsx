@@ -121,8 +121,10 @@ const FAQ = [
 
 export function Landing() {
   const [kind, setKind] = useState(KINDS[0]);
+  // The card to play with opens on another kind of event, and follows once a visitor picks one.
+  const [tryKind, setTryKind] = useState(KINDS[3]);
   useEffect(() => {
-    document.title = "Phodee · กล้องของคุณ คือโฟโต้บูธ";
+    document.title = "Phodee · เก็บทุกโมเมนต์ดีๆ เป็นภาพแห่งความทรงจำ";
     // Fetch the other examples once the page is idle, so switching kinds shows no blank frames.
     const t = window.setTimeout(() => KINDS.forEach((k) => photosOf(k.id).forEach((src) => (new Image().src = src))), 1500);
     return () => window.clearTimeout(t);
@@ -148,12 +150,14 @@ export function Landing() {
         <section className="lp-wrap lp-hero">
           <div>
             <h1>
-              กล้องของคุณ
+              เก็บทุกโมเมนต์ดีๆ
               <br />
-              คือ<mark>โฟโต้บูธ</mark>
+              เป็นภาพแห่ง
+              <br />
+              <mark>ความทรงจำ</mark>
             </h1>
             <p className="lp-sub">
-              <span>ถ่ายตามปกติ รูปขึ้นเอง</span> <span>แขกสแกน QR รับการ์ดได้ทันที</span> <span>ไม่ต้องเช่าตู้</span> <span>ไม่ต้องลงแอป</span>
+              <span>ถ่ายรูปในงาน ทำเป็นการ์ดสวยๆ</span> <span>แขกสแกน QR รับได้ทันที ไม่ต้องลงแอป</span>
             </p>
             {/* Stays on this page: a card to play with comes before any sign-in. */}
             <div className="lp-start">
@@ -169,7 +173,7 @@ export function Landing() {
             </div>
             <div className="lp-kinds" role="group" aria-label="ดูตัวอย่างตามประเภทงาน">
               {KINDS.map((k) => (
-                <button key={k.id} type="button" aria-pressed={k === kind} onClick={() => setKind(k)}>
+                <button key={k.id} type="button" aria-pressed={k === kind} onClick={() => (setKind(k), setTryKind(k))}>
                   {k.name}
                 </button>
               ))}
@@ -179,9 +183,9 @@ export function Landing() {
 
         <TryCard
           kinds={KINDS}
-          kind={kind}
-          onKind={setKind}
-          card={({ photos, ...c }) => <Card kind={{ id: kind.id, ...c }} photos={photos} />}
+          kind={tryKind}
+          onKind={setTryKind}
+          card={({ photos, ...c }) => <Card kind={{ id: tryKind.id, ...c }} photos={photos} />}
           go={(onClick) => (
             <Go href={START} onClick={onClick}>
               ทำต่อกับงานของฉัน
@@ -262,28 +266,30 @@ export function Landing() {
           </div>
         </section>
 
-        <section id="everyone" className="lp-wrap">
-          <h2>
-            <span>งานแบบไหน</span> <span>ใครก็ใช้ได้</span>
-          </h2>
-          <p className="lp-sub">
-            มีกล้องหรือมือถือก็เริ่มได้ <span>ไม่ต้องเป็นช่างภาพ</span>
-          </p>
-          <ul className="lp-people">
-            {PEOPLE.map((p) => (
-              <li key={p.who}>
-                <img src={p.photo} alt="" loading="lazy" />
-                <div>
-                  <small>{p.who}</small>
-                  <h3>{p.gain}</h3>
-                  <p>{p.how}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+        <section id="everyone" className="lp-rise">
+          <div className="lp-wrap">
+            <h2>
+              <span>งานแบบไหน</span> <span>ใครก็ใช้ได้</span>
+            </h2>
+            <p className="lp-sub">
+              มีกล้องหรือมือถือก็เริ่มได้ <span>ไม่ต้องเป็นช่างภาพ</span>
+            </p>
+            <ul className="lp-people">
+              {PEOPLE.map((p) => (
+                <li key={p.who}>
+                  <img src={p.photo} alt="" loading="lazy" />
+                  <div>
+                    <small>{p.who}</small>
+                    <h3>{p.gain}</h3>
+                    <p>{p.how}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
-        <section id="price" className="lp-white">
+        <section id="price" className="lp-white lp-fade">
           <div className="lp-wrap">
             <h2>จ่ายเป็นงาน ไม่มีรายเดือน</h2>
             <p className="lp-sub">ลองจนพอใจก่อน แล้วค่อยเปิดงานจริง</p>
@@ -335,7 +341,7 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="lp-end">
+        <section className="lp-end lp-rise">
           <div className="lp-wrap">
             <div>
               <h2>
