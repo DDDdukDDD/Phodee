@@ -1,0 +1,47 @@
+# Publishes www.phodee.com every time main changes.
+# If a test, the typecheck or the build fails, nothing is published and the live site stays as it is.
+# Needs two repository secrets (GitHub > Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN   permission: Account > Cloudflare Pages > Edit
+#   CLOUDFLARE_ACCOUNT_ID
+name: Publish phodee.com
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so an older version never lands on top of a newer one.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - name: Build the website
+        run: npm --workspace=apps/guest-web run build
+        env:
+          # Guest pictures. Without this the guest pages cannot find any photo.
+          VITE_R2_PUBLIC_URL: https://img.phodee.com
+      - name: Publish to Cloudflare
+        working-directory: apps/guest-web
+        run: npx wrangler pages deploy --branch=main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Check the live site answers
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://www.phodee.com/api/health
