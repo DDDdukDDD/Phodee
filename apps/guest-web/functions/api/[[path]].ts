@@ -156,23 +156,20 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ["strips", "scan_count", "INTEGER NOT NULL DEFAULT 0"],
   ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
 ];
-const schemaReady = new WeakMap<object, Promise<void>>();
-function ensureSchema(db: D1Database): Promise<void> {
-  let ready = schemaReady.get(db);
-  if (!ready) {
-    ready = (async () => {
-      for (const [table, column, type] of ADDED_COLUMNS) {
-        try {
-          await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
-        } catch (err) {
-          if (!/duplicate column/i.test(String((err as Error)?.message || err))) throw err;
-        }
-      }
-    })();
-    ready.catch(() => schemaReady.delete(db));
-    schemaReady.set(db, ready);
+// Only "done" is remembered between requests. Workers refuse to let one request wait on a promise
+// another request started, so each request that finds the work unfinished does it itself; running the
+// same ALTERs twice is harmless, as an existing column is skipped.
+const schemaDone = new WeakSet<object>();
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaDone.has(db)) return;
+  for (const [table, column, type] of ADDED_COLUMNS) {
+    try {
+      await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+    } catch (err) {
+      if (!/duplicate column/i.test(String((err as Error)?.message || err))) throw err;
+    }
   }
-  return ready;
+  schemaDone.add(db);
 }
 
 // folders_json is a plain list, or { list, into, all } once new photos have been pointed at one part of the
