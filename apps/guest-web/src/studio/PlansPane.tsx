@@ -28,7 +28,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     price: 1490,
     per: "ตกงานละ ฿298",
     days: 30,
-    points: ["ใช้ได้ 5 งานภายใน 6 เดือน", "เหมือน Signature ทุกงาน", "เหมาะกับร้านที่รับงานทุกเดือน"],
+    points: ["ใช้ได้ 5 งานภายใน 12 เดือน", "เหมือน Signature ทุกงาน", "เหมาะกับร้านที่รับงานทุกเดือน"],
   },
   {
     id: "company",
@@ -37,7 +37,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     from: true,
     per: "ต่องาน",
     days: 90,
-    points: ["กรอบสีและโลโก้บริษัท", "ใบกำกับภาษีในนามบริษัท", "อัลบั้มเก็บ 90 วัน"],
+    points: ["กรอบสีและโลโก้บริษัท", "ซ่อนชื่อ Phodee บนหน้าแขก", "ใบกำกับภาษีในนามบริษัท · อัลบั้ม 90 วัน"],
   },
 ];
 

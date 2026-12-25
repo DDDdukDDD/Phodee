@@ -7,6 +7,7 @@ import { applyTheme, readTheme } from "./lib/theme";
 // Guests download only the guest pages; the team tools load on their own routes.
 const StudioPage = lazy(() => import("./studio/StudioPage").then((m) => ({ default: m.StudioPage })));
 const StartPage = lazy(() => import("./StartPage").then((m) => ({ default: m.StartPage })));
+const Landing = lazy(() => import("./Landing").then((m) => ({ default: m.Landing })));
 const ManualPage = lazy(() => import("./ManualPage").then((m) => ({ default: m.ManualPage })));
 
 const R2_PUBLIC_URL = (import.meta.env.VITE_R2_PUBLIC_URL || "").replace(/\/+$/, "");
@@ -24,5 +25,7 @@ export default function App() {
   if (albumId) return <CloudAlbum r2PublicUrl={R2_PUBLIC_URL} eventId={albumId} />;
   const photoId = path.match(/^\/p\/([^/]+)/)?.[1];
   if (photoId) return <GuestPhoto r2PublicUrl={R2_PUBLIC_URL} uuid={photoId} />;
+  // The front door tells studios about Phodee; guests arrive by their card's QR, or type its code at /get.
+  if (path === "/" || path === "/index.html") return <Suspense fallback={null}><Landing /></Suspense>;
   return <Home fromAlbum={/^\/album\/?$/.test(path)} />;
 }

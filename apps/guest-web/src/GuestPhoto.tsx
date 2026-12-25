@@ -139,7 +139,7 @@ export function GuestPhoto({ r2PublicUrl, uuid }: { r2PublicUrl: string; uuid: s
           </a>
         )}
         {look?.plan === "trial" && <p className="small mute">รูปจากการทดลองใช้ ร้านยังไม่ได้เปิดงานนี้เป็นงานจริง</p>}
-        <p className="small mute made">ทำด้วย Phodee</p>
+        {look?.plan !== "company" && <p className="small mute made">ทำด้วย Phodee</p>}
       </section>
     </main>
   );

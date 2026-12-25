@@ -25,7 +25,7 @@ export function Home({ fromAlbum = false, title, note }: { fromAlbum?: boolean; 
         </label>
         <button className="go" disabled={!clean}>เปิดรูป</button>
       </form>
-      <p className="small mute">189 Wedding Studio · <a href="/studio">ทีมงาน</a></p>
+      <p className="small mute"><a href="/">Phodee</a> · <a href="/studio">ทีมงาน</a></p>
     </Split>
   );
 }
