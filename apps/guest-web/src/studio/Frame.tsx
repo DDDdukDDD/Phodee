@@ -63,7 +63,7 @@ function Account(props: { role: Role; studioName: string; asks: number; admin: b
           คำขอเปิดงาน {props.asks > 0 && <em>{props.asks}</em>}
         </Item>
       )}
-      {owner && <Item onClick={() => props.onGo("settings")}>ร้านและทีมงาน {props.alert && <em>{props.alert}</em>}</Item>}
+      {owner && <Item onClick={() => props.onGo("settings")}>ชื่อและทีมงาน {props.alert && <em>{props.alert}</em>}</Item>}
       {owner && <Item onClick={() => props.onGo("plans")}>แพ็กเกจและการจ่ายเงิน</Item>}
       <Item onClick={() => window.open("/manual", "_blank", "noopener")}>คู่มือ</Item>
       <details>

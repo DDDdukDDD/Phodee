@@ -20,8 +20,8 @@ const SAMPLE_LOOK = { title: "งานแต่ง มิ้นท์ & ต้�
 
 // Team screens use the colours chosen on this device; guest pages follow the event's own colour.
 if (/^\/(studio|admin|join|phone|manual|guide|start)(\/|$)/.test(window.location.pathname)) applyTheme(readTheme());
-// Phodee's own pages are always Phodee blue. A real card or album keeps the look its event was given.
-else if (!/^\/(p|album)\/(?!sample$)[^/]+/.test(window.location.pathname)) document.documentElement.dataset.color = "phodee";
+// Everything else has the Phodee look; a card or album adds the colour of its event (lib/guest.ts).
+else document.documentElement.dataset.color = "phodee";
 
 export default function App() {
   const path = window.location.pathname;

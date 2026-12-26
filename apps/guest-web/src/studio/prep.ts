@@ -19,7 +19,7 @@ export function prepSteps(
       [
         {
           id: "event",
-          title: "ชื่อคู่และวันที่",
+          title: "ชื่องานและวันที่",
           done: dated,
           detail: dated
             ? `${event.name} · ${event.dateText}`
@@ -30,16 +30,16 @@ export function prepSteps(
         },
         {
           id: "keep",
-          title: "บอกบ่าวสาวว่าเก็บรูปถึงวันไหน",
+          title: "ดูว่าเก็บรูปถึงวันไหน",
           detail: event.expiresAt
-            ? `ระบบลบเองวันที่ ${thaiDate(event.expiresAt)} กู้คืนไม่ได้`
+            ? `ระบบลบเองวันที่ ${thaiDate(event.expiresAt)} กู้คืนไม่ได้ ทำงานให้คนอื่น บอกเขาไว้ด้วย`
             : "งานนี้ไม่มีกำหนดลบ",
         },
         {
           id: "private",
           title: "รูปต้นฉบับเป็นส่วนตัว",
           done: now.isPrivate,
-          detail: now.isPrivate ? "เปิดได้เฉพาะทีมงาน" : "ใครได้ลิงก์ไฟล์ไปจะเปิดได้ทันที วิธีแก้อยู่ใน “ร้านและทีมงาน”",
+          detail: now.isPrivate ? "เปิดได้เฉพาะทีมงาน" : "ใครได้ลิงก์ไฟล์ไปจะเปิดได้ทันที วิธีแก้อยู่ใน “ชื่อและทีมงาน”",
           action: now.isPrivate ? undefined : { label: "ดูวิธีแก้", onClick: () => go("settings") },
         },
         {
@@ -52,7 +52,7 @@ export function prepSteps(
       ],
     ],
     [
-      "ซ้อมหนึ่งรอบ ตั้งแต่ถ่ายจนถึงมือแขก",
+      "ซ้อมหนึ่งรอบ ตั้งแต่ถ่ายจนถึงมือคนรับ",
       [
         {
           id: "shoot",
@@ -82,7 +82,7 @@ export function prepSteps(
       [
         {
           id: "handover",
-          title: "ส่งลิงก์อัลบั้มให้บ่าวสาว",
+          title: "ส่งลิงก์อัลบั้มให้เจ้าของงาน",
           detail: now.albumLink,
           action: { label: "คัดลอกลิงก์", onClick: onCopyAlbum },
         },

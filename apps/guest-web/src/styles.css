@@ -112,7 +112,20 @@ button:disabled { cursor: default; opacity: 0.45; }
 .wallgrid.big { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 20px; }
 .wallgrid > * { min-height: 120px; padding: 0; }
 .wallgrid img { width: 100%; height: auto; max-height: 82dvh; object-fit: contain; box-shadow: 0 8px 22px #0002; }
+.album { min-height: 100dvh; }
 .album footer { padding: 36px 16px; text-align: center; }
+.cover.plain { text-align: center; }
+.cover.plain .logo { margin-inline: auto; }
+/* A few cards stand together in the middle instead of leaving the rest of the row empty. */
+@media (min-width: 641px) { .wallgrid.few { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; } .wallgrid.few > * { flex: 0 1 280px; } .wallgrid.few img { width: auto; margin-inline: auto; } }
+.wallgrid.few > :only-child { grid-column: 1 / -1; width: min(100%, 300px); justify-self: center; }
+.make-own { justify-self: center; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; padding: 0 18px; border-radius: 999px; background: #fff; color: #0B1B2B; font-size: 15px; font-weight: 600; text-decoration: none; }
+.make-own span { padding-left: 10px; border-left: 1px solid #D9E2EC; }
+.make-own i { font-style: normal; color: #F2B705; }
+.about { border: 0; }
+.about summary { min-height: 44px; justify-content: center; font-weight: 400; text-decoration: underline 1px var(--line); text-underline-offset: 6px; list-style: none; }
+.about summary::-webkit-details-marker { display: none; }
+.about p { overflow-wrap: anywhere; }
 
 /* Team screen */
 .team { height: 100dvh; display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -368,7 +381,7 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
   .wallgrid { grid-template-columns: repeat(2, 1fr); }
   .wallgrid .wide { grid-column: 1 / -1; }
   .photo figure { padding: 12px; }
-  dialog .two { grid-template-columns: 1fr; }
+  dialog .two, .studio-card .two { grid-template-columns: 1fr; }
   dialog { padding: 20px 16px; }
 }
 /* A phone on its side, or a very small one, is too short for both halves, so the page scrolls instead. */
@@ -379,8 +392,6 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 
 /* Manual */
 .manual { max-width: 900px; margin: 0 auto; padding: 48px 20px 60px; display: grid; gap: 64px; }
-.manual > nav { position: sticky; top: 0; z-index: 3; background: var(--bg); border-block: 1px solid var(--line); margin-block: -30px; }
-.manual > nav a { flex: none; text-decoration: none; color: var(--mute); min-height: 48px; display: flex; align-items: center; }
 .manual > section { display: grid; gap: 18px; scroll-margin-top: 64px; }
 .manual > section > h2 { font-size: 32px; }
 .manual h3 { margin-top: 10px; }
@@ -400,10 +411,11 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .manual .check { align-items: flex-start; padding: 8px 0; }
 .manual .check input { flex: none; margin-top: 2px; }
 .manual .check:has(:checked) { color: var(--mute); }
-.manual .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 24px; }
-.manual .who ul { list-style: none; padding: 0; }
-.manual .who > div { border-top: 2px solid var(--acc); }
-.manual .who a { display: inline-block; padding: 9px 0; }
+.manual .topic > summary { padding: 12px 0; }
+.manual .topic > summary span > * { display: block; font-weight: 400; }
+.manual .topic > summary b { font-size: 18px; font-weight: 600; }
+.manual .topic > div { gap: 18px; padding-bottom: 32px; }
+.manual .topic > div > * { margin-block: 0; }
 .manual .bar2 { height: 6px; background: var(--wall); }
 .manual .bar2 div { height: 100%; background: var(--acc); }
 .manual .links { justify-content: flex-start; }
@@ -412,7 +424,6 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .cam p { margin: 0; }
 .tools .ico[aria-pressed=true] { color: var(--acc); }
 .tools .ico.bad { color: var(--bad); font-weight: 500; }
-.manual .first { margin: 18px 0 0; }
 .start { max-width: 860px; }
 .first { display: grid; gap: 4px; padding: 18px; margin-bottom: 28px; background: var(--wall); border-left: 3px solid var(--acc); text-decoration: none; }
 .setup { display: grid; gap: 18px; scroll-margin-top: 16px; }
@@ -478,26 +489,23 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 [data-theme="dark"] .trial.full { background: #3A1A17; color: #F7C9C3; }
 .go.quiet { background: transparent; color: var(--acc); border: 1px solid var(--line); }
 .go.quiet:hover:not(:disabled) { border-color: var(--acc); }
-.plans { display: grid; gap: 22px; align-content: start; }
+/* Rows as tall as what is in them: Studio's panes may shrink, which laid the packages over the words below. */
+.plans { display: grid; grid-auto-rows: max-content; gap: 22px; align-content: start; }
 .plans > section { display: grid; gap: 10px; }
 .plans h1 { margin: 0; }
 .plans h2 { margin: 0; }
 .plans .now { grid-template-columns: 1fr auto; align-items: end; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
 .plans .now p { margin: 4px 0 0; }
 .plans .trial-now { border-color: var(--acc); }
-.tag { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--soft, var(--wall)); color: var(--acc); font-size: 13px; font-weight: 700; }
+.tag { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--soft, var(--wall)); color: var(--acc); font-size: 14px; font-weight: 700; }
 .plan-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; }
 .plan-cards > li { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 10px; padding: 20px 18px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
 .plan-cards > li.pop { border: 2px solid var(--acc); padding: 19px 17px 17px; }
-.plan-cards > li > i { position: absolute; top: -12px; left: 16px; padding: 2px 10px; border-radius: 999px; background: var(--mark, var(--acc)); color: #0B1B2B; font-size: 12px; font-weight: 700; line-height: 1.6; font-style: normal; }
+.plan-cards > li > i { position: absolute; top: -12px; left: 16px; padding: 2px 10px; border-radius: 999px; background: var(--mark, var(--acc)); color: #0B1B2B; font-size: 14px; font-weight: 700; line-height: 1.6; font-style: normal; }
 .plan-cards .price { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
 .plan-cards .price small { font-size: 14px; font-weight: 500; color: var(--mute); letter-spacing: 0; }
 .plan-cards ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; color: var(--mute); }
 .plan-cards .go { min-height: 44px; font-size: 15px; }
-.plans .calc { display: grid; grid-template-columns: minmax(0, 240px) 1fr; gap: 6px 18px; align-items: end; }
-.plans .calc p { margin: 0 0 10px; }
-.plans .kit { padding: 18px 20px; border-radius: 16px; background: var(--soft, var(--wall)); }
-.plans .kit p { margin: 0; }
 table.paid { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.paid th { text-align: left; font-weight: 500; color: var(--mute); border-bottom: 1px solid var(--line); padding: 8px 6px; }
 table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
@@ -519,8 +527,7 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
 .kinds-row button { min-height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--in); font-size: 14px; }
 .kinds-row [aria-pressed="true"] { border-color: var(--acc); background: var(--soft, var(--wall)); color: var(--acc); font-weight: 700; }
 @media (max-width: 640px) {
-  .plans .now, .plans .calc { grid-template-columns: 1fr; }
-  .plans .calc p { margin: 0; }
+  .plans .now { grid-template-columns: 1fr; }
 }
 
 /* ---------- Phodee: clear blue, one bold sans, rounded controls (data-color="phodee") ---------- */

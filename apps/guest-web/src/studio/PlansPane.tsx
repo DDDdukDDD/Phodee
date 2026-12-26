@@ -13,7 +13,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     price: 390,
     per: "ต่องาน",
     days: 30,
-    points: ["รูปไม่จำกัด", "การ์ดไม่มีคำว่า “ตัวอย่าง”", "อัลบั้มแขกเก็บ 30 วัน"],
+    points: ["รูปไม่จำกัด", "การ์ดไม่มีคำว่า “ตัวอย่าง”", "อัลบั้มเก็บ 30 วัน"],
   },
   {
     id: "brand",
@@ -21,7 +21,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     price: 590,
     per: "ต่องาน",
     days: 90,
-    points: ["ทุกอย่างใน Signature", "ชื่อร้านและปุ่มจองคิวบนหน้าแขก", "อัลบั้มแขกเก็บ 90 วัน"],
+    points: ["ทุกอย่างใน Signature", "ปุ่มให้ติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
   },
   {
     id: "pack",
@@ -29,7 +29,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     price: 1490,
     per: "ตกงานละ ฿298",
     days: 30,
-    points: ["ใช้ได้ 5 งานภายใน 12 เดือน", "เหมือน Signature ทุกงาน", "เหมาะกับร้านที่รับงานทุกเดือน"],
+    points: ["ใช้ได้ 5 งานภายใน 12 เดือน", "เหมือน Signature ทุกงาน", "เหมาะกับคนที่จัดงานบ่อย"],
   },
   {
     id: "company",
@@ -38,7 +38,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     from: true,
     per: "ต่องาน",
     days: 90,
-    points: ["กรอบสีและโลโก้บริษัท", "ซ่อนชื่อ Phodee บนหน้าแขก", "ใบกำกับภาษีในนามบริษัท · อัลบั้ม 90 วัน"],
+    points: ["กรอบสีและโลโก้บริษัท", "ซ่อนชื่อ Phodee บนหน้ารับรูป", "ใบกำกับภาษีในนามบริษัท · อัลบั้ม 90 วัน"],
   },
 ];
 
@@ -56,10 +56,8 @@ export function PlansPane(props: {
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState("");
   const [date, setDate] = useState("");
-  const [charge, setCharge] = useState("3500");
   const trial = event?.plan === "trial";
   const paid = props.events.filter((e) => e.plan && e.plan !== "trial");
-  const sell = Number(charge.replace(/[^\d]/g, "")) || 0;
 
   const asked = event?.askedPlan || null;
 
@@ -156,23 +154,6 @@ export function PlansPane(props: {
         ทดลองฟรีทุกงาน: รับได้ {TRIAL_PHOTOS} รูป การ์ดมีคำว่า “ตัวอย่าง” อัลบั้มเก็บ 3 วัน · จ่ายด้วยพร้อมเพย์หรือโอนเงินหลังส่งคำขอ ออกใบกำกับภาษีให้
       </p>
 
-      <section className="kit">
-        <h2>ชุดช่วยขาย</h2>
-        <p className="mute">ขาย Phodee เป็นบริการเสริมในแพ็กงานแต่ง ใส่ราคาที่ร้านคิดลูกค้า แล้วดูว่าเหลือเท่าไร</p>
-        <div className="calc">
-          <label className="field">
-            ราคาที่คิดลูกค้าต่องาน
-            <input id="kit-charge" inputMode="numeric" value={charge} onChange={(e) => setCharge(e.target.value)} />
-          </label>
-          <p>
-            จ่าย Phodee {baht(390)} · <b>ร้านเหลือ {baht(Math.max(0, sell - 390))}</b> ต่องาน
-            <br />
-            <span className="small mute">ถ้าซื้อเหมา 5 งาน ร้านเหลือ {baht(Math.max(0, sell - 298))} ต่องาน</span>
-          </p>
-        </div>
-        <p className="small mute">คำแนะนำในการขาย: เปิดงานตัวอย่างให้ลูกค้าดูหน้าร้าน แล้วให้ลองสแกน QR ด้วยมือถือตัวเอง</p>
-      </section>
-
       <section>
         <h2>งานที่เปิดแล้ว</h2>
         {paid.length === 0 ? (
@@ -211,7 +192,7 @@ export function PlansPane(props: {
             }}
           >
             <p>
-              ยอดชำระ <b>{buying.from && "เริ่ม "}{baht(buying.price)}</b> · อัลบั้มแขกเก็บ {buying.days} วันหลังวันงาน
+              ยอดชำระ <b>{buying.from && "เริ่ม "}{baht(buying.price)}</b> · อัลบั้มเก็บ {buying.days} วันหลังวันงาน
             </p>
             <ol className="how">
               <li>ส่งคำขอ ตอนนี้ยังไม่ต้องจ่าย</li>

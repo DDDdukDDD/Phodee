@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home } from "./Home";
 import { Back } from "./Back";
+import { MakeOwn } from "./MakeOwn";
 import { accentStyle, isPast, thaiDate, type EventLook } from "./lib/guest";
 import { markWide } from "./lib/wide";
 import { pack, zip, type Packed } from "./lib/zip";
@@ -122,7 +123,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
                   {p.name || "รูปอื่นในงาน"} <span>{p.items.length.toLocaleString("th-TH")} ภาพ</span>
                 </h2>
               )}
-              <div className="wallgrid">
+              <div className={p.items.length < 5 ? "wallgrid few" : "wallgrid"}>
                 {p.items.map((x) => (
                   <a key={x.uuid} href={`/p/${x.uuid}?from=album`}>
                     <img src={smallUrl(x)} onLoad={x.thumb ? undefined : markWide} loading="lazy" decoding="async" alt={`ภาพ ${x.uuid.slice(0, 8)}${x.folder ? ` ช่วง${x.folder}` : ""}`} />
@@ -146,15 +147,17 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
                 </button>
               )}
             </div>
-            <p className="small" role="status">
-              {saving || (onComputer ? "" : "อยากเก็บทุกภาพ เปิดลิงก์นี้บนคอมพิวเตอร์")}
-            </p>
+            {saving && (
+              <p className="small" role="status">
+                {saving}
+              </p>
+            )}
           </>
         )}
         <p className="small">
-          {[album.studioCredit, album.expiresAt ? `เก็บรูปถึง ${thaiDate(album.expiresAt)}` : "", album.plan === "company" ? "" : "ทำด้วย Phodee"].filter(Boolean).join(" · ")}
+          {[album.studioCredit, album.expiresAt ? `เก็บรูปถึง ${thaiDate(album.expiresAt)}` : "", onComputer || !album.items.length ? "" : "เก็บทุกภาพได้จากคอม"].filter(Boolean).join(" · ")}
         </p>
-        {album.plan === "trial" && <p className="small">อัลบั้มทดลองใช้ ยังไม่ได้เปิดเป็นงานจริง</p>}
+        {album.plan !== "company" && <MakeOwn />}
       </footer>
     </div>
   );

@@ -5,7 +5,7 @@ import { Setup } from "./studio/Setup";
 /** The setup guide without signing in, to send to someone who has never used the system. */
 export function StartPage({ files = "/manual" }: { files?: string }) {
   useEffect(() => {
-    document.title = "เริ่มใช้ครั้งแรก 189 Wedding Studio";
+    document.title = "เริ่มใช้ครั้งแรก · Phodee";
   }, []);
   return (
     <main className="page manual start">

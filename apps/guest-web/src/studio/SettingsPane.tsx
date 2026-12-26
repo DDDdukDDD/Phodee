@@ -42,7 +42,7 @@ export function SettingsPane(props: {
     setStudio(d);
     setSaved(JSON.stringify(d));
     props.onRenamed(d.name);
-    props.notify("บันทึกข้อมูลร้านแล้ว");
+    props.notify("บันทึกแล้ว");
   };
 
   const run = async (label: string, job: () => Promise<void>) => {
@@ -70,12 +70,12 @@ export function SettingsPane(props: {
 
   return (
     <div className="pane">
-      <h1>ร้านและทีมงาน</h1>
+      <h1>ชื่อและทีมงาน</h1>
       <div className="system">
         {studio && (
           <section className="wide studio-card">
-            <h3>ร้านของคุณ</h3>
-            <p className="small mute">แสดงบนหน้าที่แขกเปิดรูป พร้อมปุ่มให้แขกจองคิวถ่ายงานถัดไป</p>
+            <h3>ชื่อที่คนรับรูปเห็น</h3>
+            <p className="small mute">ใช้ชื่อตัวเอง ชื่อทีม หรือชื่อร้านก็ได้ ส่วนปุ่มติดต่อขึ้นใต้รูปในแพ็ก Brand และงานบริษัท</p>
             <form
               className="two"
               onSubmit={(e) => {
@@ -84,7 +84,7 @@ export function SettingsPane(props: {
               }}
             >
               <label className="field">
-                ชื่อร้าน
+                ชื่อ
                 <input
                   id="studio-name"
                   maxLength={80}
@@ -94,7 +94,7 @@ export function SettingsPane(props: {
                 />
               </label>
               <label className="field">
-                ลิงก์จองคิว (LINE OA, Instagram หรือเว็บ)
+                ลิงก์ติดต่อ (LINE, Instagram หรือเว็บ)
                 <input
                   id="studio-booking"
                   maxLength={200}
@@ -140,8 +140,9 @@ export function SettingsPane(props: {
         {stats && (
           <section>
             <h3>พื้นที่เก็บรูป</h3>
-            <p className={stats.quotaPct >= 80 ? "bad" : undefined}>
-              ใช้ {size(stats.usedBytes)} จากโควตาฟรี {size(stats.quotaBytes)}
+            <p className={props.main && stats.quotaPct >= 80 ? "bad" : undefined}>
+              ใช้ไป {size(stats.usedBytes)}
+              {props.main && ` จากโควตาฟรี ${size(stats.quotaBytes)}`}
             </p>
           </section>
         )}

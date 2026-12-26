@@ -25,19 +25,45 @@ export const isPast = (iso?: string | null) => Boolean(iso) && new Date(iso!).ge
 export const thaiDate = (iso: string) =>
   new Date(iso).toLocaleDateString("th-TH-u-ca-gregory", { day: "numeric", month: "long", year: "numeric" });
 
-const CREAM = [255, 250, 240];
-const mix = (hex: string, other: number[], share: number) =>
+const BLUE = "#0c4369";
+/** The gold every event used to start with. Nobody picked it, so it counts as no choice and shows Phodee blue. */
+const OLD_START = "#9e7c44";
+/** The colour chosen for the event, or Phodee blue. */
+export const eventColour = (hex?: string | null) => {
+  const c = (hex || "").toLowerCase();
+  return /^#[0-9a-f]{6}$/.test(c) && c !== OLD_START ? c : BLUE;
+};
+
+const WHITE = [255, 255, 255];
+export const mix = (hex: string, other: number[], share: number) =>
   "#" +
   [1, 3, 5]
     .map((i, c) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + other[c] * share))
     .map((n) => n.toString(16).padStart(2, "0"))
     .join("");
 
+/** 0 is black and 1 is white, as eyes see it. */
+const light = (hex: string) =>
+  [0.2126, 0.7152, 0.0722].reduce((sum, w, i) => {
+    const c = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+    return sum + w * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  }, 0);
+
 /** Guest pages take their paper, button and highlight from the colour chosen for the event. */
-export const accentStyle = (hex?: string) =>
-  (hex && /^#[0-9a-fA-F]{6}$/.test(hex)
-    ? { "--acc": hex, "--btn": mix(hex, [0, 0, 0], 0.16), "--btn-ink": "#fff", "--bg": mix(hex, CREAM, 0.94), "--wall": mix(hex, CREAM, 0.84) }
-    : {}) as React.CSSProperties;
+export const accentStyle = (chosen?: string) => {
+  const hex = eventColour(chosen);
+  // White words need 4.5:1 on the button. A pale colour keeps its button and gets dark words instead.
+  const pale = light(hex) > 0.18;
+  return {
+    // Links and lines must stay readable on the pale paper too.
+    "--acc": pale ? mix(hex, [0, 0, 0], 0.55) : hex,
+    "--btn": hex,
+    "--btn-ink": pale ? "#0b1b2b" : "#fff",
+    "--bg": mix(hex, WHITE, 0.95),
+    "--wall": mix(hex, WHITE, 0.87),
+    "--line": mix(hex, WHITE, 0.65),
+  } as React.CSSProperties;
+};
 
 /** Which couple a photo belongs to. "closed" means its keeping period is over. */
 export async function loadPhotoLook(r2: string, uuid: string): Promise<EventLook | "closed" | null> {

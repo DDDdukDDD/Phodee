@@ -3,49 +3,12 @@ import { Back } from "./Back";
 
 const SITE = "https://www.phodee.com";
 
-const SECTIONS: Array<[string, string]> = [
-  ["flow", "ภาพรวม"],
-  ["modes", "เลือกรูปแบบ"],
-  ["setup", "ติดตั้ง"],
-  ["gear", "อุปกรณ์"],
-  ["roles", "วิธีใช้"],
-  ["guest", "แขกและบ่าวสาว"],
-  ["rehearse", "ซ้อม"],
-  ["check", "เช็กลิสต์"],
-  ["fix", "แก้ปัญหา"],
-];
-
-const WHO: Array<[string, string, Array<[string, string]>]> = [
-  [
-    "เจ้าของและช่างภาพ",
-    "ตั้งอุปกรณ์และระบบให้พร้อมก่อนรับงาน",
-    [
-      ["#modes", "เลือกรูปแบบที่เหมาะกับงาน"],
-      ["#setup", "ติดตั้งครั้งแรก"],
-      ["#gear", "ต่อกล้องและเครื่องพิมพ์"],
-      ["#rehearse", "ซ้อมหนึ่งรอบก่อนงานจริง"],
-    ],
-  ],
-  [
-    "คนคุมหน้างาน",
-    "ทำการ์ด ดูเครื่องพิมพ์ และดูว่ารูปส่งครบ",
-    [
-      ["#roles", "ทำการ์ดและสร้าง QR"],
-      ["#onesign", "QR เดียวทั้งงาน"],
-      ["#parts", "แยกรูปตามช่วงงาน"],
-      ["#sync", "ดูว่ารูปส่งครบหรือยัง"],
-      ["#fix", "แก้ปัญหา"],
-    ],
-  ],
-  [
-    "แขกและบ่าวสาว",
-    "รับรูปของตัวเองในงาน และดูทั้งงานหลังจบ",
-    [
-      ["#guest", "แขกรับรูปอย่างไร"],
-      ["#after", "ดูและเก็บรูปทั้งงาน"],
-      ["#message", "ข้อความส่งให้บ่าวสาว"],
-    ],
-  ],
+/** What someone with one phone needs. Everything after it is for a camera, a table or a printer. */
+const PHONE: Array<[string, string]> = [
+  ["ถ่ายหรือเลือกรูป", "เข้า Studio ด้วยอีเมล กด “ถ่ายรูป” หรือ “เลือกรูปจากเครื่อง”"],
+  ["แตะรูปที่ชอบ", "รูปเข้าไปอยู่ในการ์ดเอง อยากเปลี่ยนแบบ สี หรือใส่ชื่อ กด “แต่งการ์ด”"],
+  ["กด “สร้างการ์ด”", "การ์ดเก็บไว้ใน “การ์ดของฉัน” กลับมาเปิดได้เสมอจนถึงวันที่ลบรูป"],
+  ["เก็บหรือส่งต่อ", "บันทึกลงเครื่อง ส่งเป็นรูปเข้า LINE หรือแอปอื่น หรือให้คนข้างๆ สแกน QR"],
 ];
 
 const FLOW: Array<[string, string]> = [
@@ -53,15 +16,15 @@ const FLOW: Array<[string, string]> = [
   ["เลือกรูป", "รูปใหม่อยู่บนสุด แตะแล้วการ์ดขึ้นทันที"],
   ["แต่งการ์ด", "แบบการ์ด สีพื้น ข้อความ และจัดรูป ไม่แต่งก็ได้"],
   ["สร้างการ์ด", "กดครั้งเดียว ได้ QR ทันที ถ้ามีเครื่องพิมพ์จะสั่งพิมพ์ให้ด้วย"],
-  ["แขกสแกน", "เปิดรูปบนมือถือ บันทึก หรือส่งต่อใน LINE"],
-  ["ส่งมอบ", "ส่งลิงก์อัลบั้มของงานให้บ่าวสาว"],
+  ["รับรูป", "แขกสแกน QR หรือคุณส่งรูปเข้าแชต แล้วบันทึกหรือส่งต่อได้"],
+  ["ส่งมอบ", "ส่งลิงก์อัลบั้มที่รวมทุกรูปให้เจ้าของงาน"],
 ];
 
 const TIMELINE: Array<[string, string]> = [
-  ["ก่อนงาน 1 ถึง 2 วัน", "สร้างงาน ใส่ชื่อคู่ วันที่ และกรอบ ลองทำการ์ดหนึ่งใบ ถ้าจะพิมพ์ ให้พิมพ์แผ่นทดสอบด้วย"],
+  ["ก่อนงาน 1 ถึง 2 วัน", "สร้างงาน ใส่ชื่องาน วันที่ และแบบการ์ด ลองทำการ์ดหนึ่งใบ ถ้าจะพิมพ์ ให้พิมพ์แผ่นทดสอบด้วย"],
   ["ก่อนแขกมา 60 นาที", "ตั้งอุปกรณ์ เปิดระบบ ตรวจเครื่องพิมพ์ กล้อง และจอแขก แล้วลองสแกน QR ด้วยเน็ตมือถือ"],
   ["ระหว่างงาน", "โต๊ะหลักทำการ์ดและพิมพ์ ผู้ช่วยเลือกรูปจากมือถือ แขกเปิดรูปเองที่จอแขก"],
-  ["หลังจบงาน 15 นาที", "รอให้รูปส่งขึ้นอินเทอร์เน็ตครบ สำรองข้อมูล แล้วส่งลิงก์อัลบั้มให้บ่าวสาว"],
+  ["หลังจบงาน 15 นาที", "รอให้รูปส่งขึ้นอินเทอร์เน็ตครบ สำรองข้อมูล แล้วส่งลิงก์อัลบั้มให้เจ้าของงาน"],
 ];
 
 const MODES: Array<{ name: string; best: string; need: string; limit: string }> = [
@@ -97,7 +60,7 @@ const CHECKS: Array<[string, Array<[string, string]>]> = [
     [
       ["charge", "ชาร์จโน้ตบุ๊ก iPad กล้อง และแบตสำรองให้เต็ม"],
       ["paper", "เตรียมกระดาษและหมึกเผื่ออีก 30% ของจำนวนแขก"],
-      ["event", "สร้างงานแล้ว ใส่ชื่อคู่และวันที่ครบ"],
+      ["event", "สร้างงานแล้ว ใส่ชื่องานและวันที่ครบ"],
       ["keep", "ดูวันที่ระบบจะลบรูปของงานนี้ ลบแล้วกู้คืนไม่ได้"],
       ["open", "ลองเปิดระบบบนเครื่องที่จะใช้จริง"],
       ["spare", "พกเราเตอร์ สาย USB สำรอง ปลั๊กพ่วง และ SSD"],
@@ -124,7 +87,7 @@ const CHECKS: Array<[string, Array<[string, string]>]> = [
       ["sync", "รอจนสถานะขึ้นว่าส่งขึ้นอินเทอร์เน็ตครบแล้ว"],
       ["album", "เปิดอัลบั้มของงานบนมือถือด้วยเน็ตมือถือ"],
       ["backup", "กดสำรองข้อมูล แล้วเก็บไฟล์อัลบั้มลง SSD"],
-      ["send", "ส่งลิงก์อัลบั้มให้บ่าวสาวทาง LINE"],
+      ["send", "ส่งลิงก์อัลบั้มให้เจ้าของงานทาง LINE"],
     ],
   ],
 ];
@@ -157,7 +120,7 @@ const REHEARSE: Array<[string, string]> = [
   ["ปิดโปรแกรมกลางงาน แล้วเปิดใหม่", "รูป การ์ด และงานที่ค้างยังอยู่ครบ"],
 ];
 
-const MESSAGE = `ขอบคุณที่ให้ 189 Wedding Studio ได้เก็บวันสำคัญของคุณ
+const MESSAGE = `ขอบคุณที่ให้เราได้เก็บวันสำคัญของคุณ
 ดูและบันทึกรูปทั้งงานได้ที่
 [วางลิงก์อัลบั้มของงานนี้]
 เก็บไว้ให้ถึงวันที่ [วันที่ปิดอัลบั้ม]`;
@@ -165,6 +128,19 @@ const MESSAGE = `ขอบคุณที่ให้ 189 Wedding Studio ได�
 const More = ({ title, open, children }: { title: string; open?: boolean; children: ReactNode }) => (
   <details open={open}>
     <summary>{title}</summary>
+    <div>{children}</div>
+  </details>
+);
+
+/** One subject, folded until it is wanted: the whole manual at once was fifteen phone screens long. */
+const Topic = ({ id, title, hint, children }: { id: string; title: string; hint: string; children: ReactNode }) => (
+  <details id={id} className="topic">
+    <summary>
+      <span>
+        <b>{title}</b>
+        <span className="small mute">{hint}</span>
+      </span>
+    </summary>
     <div>{children}</div>
   </details>
 );
@@ -233,11 +209,23 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
   const [copied, setCopied] = useState(false);
   const [find, setFind] = useState("");
   useEffect(() => {
-    document.title = "คู่มือทีมงาน 189 Wedding Studio";
+    document.title = "คู่มือ Phodee";
     // Folded parts must be on paper too.
     const unfold = () => document.querySelectorAll("details").forEach((d) => (d.open = true));
+    // A link to something inside a folded subject opens it first.
+    const reach = () => {
+      const to = document.getElementById(window.location.hash.slice(1));
+      if (!to) return;
+      for (let d = to.closest("details"); d; d = d.parentElement?.closest("details") || null) d.open = true;
+      to.scrollIntoView();
+    };
+    reach();
+    window.addEventListener("hashchange", reach);
     window.addEventListener("beforeprint", unfold);
-    return () => window.removeEventListener("beforeprint", unfold);
+    return () => {
+      window.removeEventListener("hashchange", reach);
+      window.removeEventListener("beforeprint", unfold);
+    };
   }, []);
   const fixes = FIXES.filter((f) => f.join(" ").toLowerCase().includes(find.trim().toLowerCase()));
 
@@ -246,48 +234,39 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
     <main className="page manual">
       <Back />
       <header>
-        <h1>คู่มือทีมงาน</h1>
-        <p className="mute">ตั้งแต่วางแผนงาน ติดตั้ง ต่ออุปกรณ์ ใช้งานหน้างาน จนส่งมอบให้บ่าวสาว</p>
+        <h1>คู่มือ</h1>
+        <p className="mute">ใช้มือถือเครื่องเดียว อ่านแค่ 4 ข้อนี้ก็พอ</p>
         <div className="links no-print">
           <a className="txt" href={studio}>
-            เข้าจอทีมงาน
+            เปิด Studio
           </a>
           <button className="txt" onClick={() => window.print()}>
             พิมพ์หรือบันทึกเป็น PDF
           </button>
         </div>
-        <a className="first" href="/start">
-          <b>เพิ่งใช้ครั้งแรก เริ่มที่นี่</b>
-          <span>เลือกแบบงาน แล้วทำตามทีละขั้น ตั้งแต่อุปกรณ์ ต่อกล้อง จนแขกสแกนรับรูปได้</span>
-        </a>
       </header>
 
-      <nav className="opts no-print" aria-label="หัวข้อ">
-        {SECTIONS.map(([id, label]) => (
-          <a key={id} href={`#${id}`}>
-            {label}
-          </a>
-        ))}
-      </nav>
-
-      <section className="who" aria-label="คุณทำหน้าที่อะไร">
-        {WHO.map(([name, what, links]) => (
-          <div key={name}>
-            <h3>{name}</h3>
-            <p className="mute">{what}</p>
-            <ol>
-              {links.map(([href, label]) => (
-                <li key={label}>
-                  <a href={href}>{label}</a>
-                </li>
-              ))}
-            </ol>
-          </div>
-        ))}
+      <section id="phone">
+        <h2>ใช้มือถือเครื่องเดียว</h2>
+        <ol className="flow">
+          {PHONE.map(([title, body]) => (
+            <li key={title}>
+              <b>{title}</b>
+              <p className="mute">{body}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      <section id="flow">
-        <h2>ภาพรวมการทำงาน</h2>
+      <section className="more">
+        <h2>ใช้กล้อง หรือถ่ายให้งานที่มีแขก</h2>
+        <a className="first" href="/start">
+          <b>เตรียมงานครั้งแรก เริ่มที่นี่</b>
+          <span>เลือกแบบงาน แล้วทำตามทีละขั้น ตั้งแต่อุปกรณ์ ต่อกล้อง จนแขกสแกนรับรูปได้</span>
+        </a>
+        <p className="mute">หรือแตะเฉพาะเรื่องที่อยากรู้</p>
+      <div>
+      <Topic id="flow" title="ภาพรวมการทำงาน" hint="ใครทำอะไร ตั้งแต่ก่อนงานจนส่งมอบ">
         <ol className="flow">
           {FLOW.map(([title, body]) => (
             <li key={title}>
@@ -307,10 +286,9 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
             </li>
           ))}
         </ul>
-      </section>
+      </Topic>
 
-      <section id="modes">
-        <h2>เลือกรูปแบบที่เหมาะกับงาน</h2>
+      <Topic id="modes" title="เลือกรูปแบบที่เหมาะกับงาน" hint="เว็บอย่างเดียว QR เดียวทั้งงาน หรือมีเครื่องพิมพ์">
         <div className="modes">
           {MODES.map((m) => (
             <div key={m.name}>
@@ -322,17 +300,16 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
           ))}
         </div>
         <p>ไม่แน่ใจให้เริ่มจากแบบ ก. ถ้าจะพิมพ์ ให้ใช้แบบ ข.</p>
-      </section>
+      </Topic>
 
-      <section id="setup">
-        <h2>ติดตั้ง</h2>
+      <Topic id="setup" title="ติดตั้ง" hint="เว็บใช้ได้เลย โน้ตบุ๊กที่ต่อเครื่องพิมพ์ต้องติดตั้ง">
         <div>
           <More title="แบบ ก. เว็บอย่างเดียว" open>
             <ol>
               <li>
                 เปิด <code>{SITE}/studio</code> แล้วเข้าด้วยอีเมล
               </li>
-              <li>เจ้าของเข้า “งาน” แล้วสร้างงาน ใส่ชื่อคู่ วันที่ และเลือกว่าจะเก็บรูปกี่วันหลังวันงาน</li>
+              <li>เจ้าของเข้า “งาน” แล้วสร้างงาน ใส่ชื่องาน วันที่ และเลือกว่าจะเก็บรูปกี่วันหลังวันงาน</li>
               <li>กด “เชิญผู้ช่วย” ในหน้า “งาน” ส่งลิงก์ให้ แล้วบอก PIN แยกกัน ผู้ช่วยเพิ่มรูปและทำการ์ดได้ แต่แก้หรือลบงานไม่ได้</li>
               <li>ลองทำการ์ดหนึ่งใบ แล้วสแกนด้วยมือถืออีกเครื่อง</li>
             </ol>
@@ -379,7 +356,7 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
                 เจ้าของตั้ง <code>BRIDGE_KEY</code> ใน Cloudflare เป็นตัวอักษรสุ่มอย่างน้อย 16 ตัว
               </li>
               <li>
-                ในเว็บ แตะวงกลมมุมขวาบน เลือก “ร้านและทีมงาน” แล้วคัดลอก 3 บรรทัดใต้ “เครื่องพิมพ์และกล้องที่หน้างาน” ไปใส่ในไฟล์{" "}
+                ในเว็บ แตะวงกลมมุมขวาบน เลือก “ชื่อและทีมงาน” แล้วคัดลอก 3 บรรทัดใต้ “เครื่องพิมพ์และกล้องที่หน้างาน” ไปใส่ในไฟล์{" "}
                 <code>.env</code> บนโน้ตบุ๊ก
               </li>
               <li>ปิดแล้วเปิด START_STUDIO.bat ใหม่ หน้า “การ์ดของฉัน” บนเว็บจะขึ้นชื่อเครื่องพิมพ์</li>
@@ -388,10 +365,9 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
             <p>เปลี่ยนงานเมื่อไร ต้องเปลี่ยนรหัสงานในบรรทัดที่สามด้วย</p>
           </More>
         </div>
-      </section>
+      </Topic>
 
-      <section id="gear">
-        <h2>ต่ออุปกรณ์</h2>
+      <Topic id="gear" title="ต่ออุปกรณ์" hint="กล้อง มือถือ เครื่องพิมพ์ และ iPad">
         <div>
           <More title="กล้องเข้าเว็บโดยตรง (แบบ ก.)" open>
             <ol>
@@ -447,10 +423,9 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
             </ol>
           </More>
         </div>
-      </section>
+      </Topic>
 
-      <section id="roles">
-        <h2>วิธีใช้ตามหน้าที่</h2>
+      <Topic id="roles" title="วิธีใช้ตามหน้าที่" hint="ทำการ์ด โหมดอัตโนมัติ แยกช่วงงาน และผู้ช่วย">
         <h3>ทำการ์ดบนเว็บ</h3>
         <ol>
           <li>เข้า “ทำการ์ด” รูปที่ถ่ายติดกันจะอยู่กลุ่มเดียวกัน แตะรูปตามลำดับ หรือกด “เลือกกลุ่มนี้”</li>
@@ -485,7 +460,7 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
           <li>รูปไหนไม่อยากให้แขกเห็น แตะรูปนั้นใน “ทำการ์ด” กดปุ่ม … ข้างการ์ด แล้วเลือก “ซ่อนรูปนี้จากแขก” ผู้ช่วยก็กดได้</li>
         </ol>
         <p className="mute">
-          แขกได้รูปเปล่าสีจากกล้อง ใบไหนอยากใส่กรอบ ทำการ์ดเพิ่มได้ตามปกติ และบอกบ่าวสาวก่อนว่าแขกจะเห็นรูปของทุกคน ดูทีละขั้นได้ที่{" "}
+          แขกได้รูปเปล่าสีจากกล้อง ใบไหนอยากใส่กรอบ ทำการ์ดเพิ่มได้ตามปกติ และบอกเจ้าของงานก่อนว่าแขกจะเห็นรูปของทุกคน ดูทีละขั้นได้ที่{" "}
           <a href="/start?mode=event">เริ่มใช้ครั้งแรก</a>
         </p>
         <h3 id="sync">ดูว่ารูปส่งครบหรือยัง</h3>
@@ -527,10 +502,9 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
           <Pic file="cowork">จอผู้ช่วยบนมือถือ</Pic>
           <Pic file="kiosk">จอแขกบน iPad</Pic>
         </div>
-      </section>
+      </Topic>
 
-      <section id="guest">
-        <h2>แขกและบ่าวสาว</h2>
+      <Topic id="guest" title="แขกและเจ้าของงาน" hint="วิธีรับรูป เก็บทั้งอัลบั้ม และข้อความส่งให้เจ้าของงาน">
         <h3>แขกรับรูปอย่างไร</h3>
         <ol>
           <li>
@@ -550,7 +524,7 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
           <Pic file="guest">หน้ารับรูปของแขก</Pic>
           <Pic file="album">อัลบั้มของงาน</Pic>
         </div>
-        <h3 id="message">ข้อความส่งให้บ่าวสาว</h3>
+        <h3 id="message">ข้อความส่งให้เจ้าของงาน</h3>
         <p style={{ whiteSpace: "pre-line", background: "var(--wall)", padding: 18 }}>{MESSAGE}</p>
         <div className="links no-print">
           <button
@@ -560,10 +534,9 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
             {copied ? "คัดลอกแล้ว อย่าลืมใส่ลิงก์" : "คัดลอกข้อความ"}
           </button>
         </div>
-      </section>
+      </Topic>
 
-      <section id="rehearse">
-        <h2>ซ้อมหนึ่งรอบก่อนงานจริง</h2>
+      <Topic id="rehearse" title="ซ้อมหนึ่งรอบก่อนงานจริง" hint="ลองให้ครบก่อนวันจริง">
         <p>
           ใช้กล้อง เครื่องพิมพ์ iPad และมือถือชุดที่จะใช้จริง เปิดรายการเตรียมงานในหน้า “งาน” ไว้ข้างๆ (บนโน้ตบุ๊กคือเมนู “เตรียมงาน”)
           ระบบจะติ๊กข้อที่ตรวจเองได้ให้ ครั้งแรกเผื่อเวลาราวหนึ่งชั่วโมง
@@ -580,15 +553,13 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
             </li>
           ))}
         </ul>
-      </section>
+      </Topic>
 
-      <section id="check">
-        <h2>เช็กลิสต์ {TOTAL} ข้อ</h2>
+      <Topic id="check" title={`เช็กลิสต์ ${TOTAL} ข้อ`} hint="ติ๊กได้ เครื่องนี้จำไว้ให้">
         <Checklist />
-      </section>
+      </Topic>
 
-      <section id="fix">
-        <h2>แก้ปัญหา</h2>
+      <Topic id="fix" title="แก้ปัญหา" hint="ค้นหาจากอาการที่เจอ">
         <label className="field no-print">
           ค้นหาอาการ
           <input id="find" value={find} onChange={(e) => setFind(e.target.value)} placeholder="เช่น พิมพ์ กล้อง QR รหัส" />
@@ -601,6 +572,8 @@ export function ManualPage({ files = "/manual", studio = "/studio" }: { files?: 
           ))}
           {fixes.length === 0 && <p className="mute">ไม่พบอาการนี้ ลองใช้คำสั้นลง</p>}
         </div>
+      </Topic>
+      </div>
       </section>
     </main>
     </Files.Provider>

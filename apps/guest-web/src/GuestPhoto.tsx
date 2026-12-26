@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Home } from "./Home";
 import { Back } from "./Back";
+import { MakeOwn } from "./MakeOwn";
 import { albumUrl, type Album } from "./CloudAlbum";
 import { savePicture, sendPicture } from "./lib/picture";
 import { LEGAL_READY } from "./lib/operator";
@@ -108,33 +109,41 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
         <button className="go" onClick={() => void hand(savePicture)} disabled={img !== "ready" || file === null}>
           {img === "ready" && file === null ? "กำลังเตรียมรูป" : "บันทึกรูป"}
         </button>
+        <button className="go quiet" disabled={img !== "ready" || file === null} onClick={() => void hand(sendPicture)}>
+          {window.matchMedia("(pointer: coarse)").matches ? "ส่งรูปเข้า LINE / แอปอื่น" : "คัดลอกรูปไปวางใน LINE"}
+        </button>
         <div className="links">
-          <button className="txt" disabled={img !== "ready" || file === null} onClick={() => void hand(sendPicture)}>
-            {window.matchMedia("(pointer: coarse)").matches ? "ส่งรูปเข้า LINE / แอปอื่น" : "คัดลอกรูปไปวางใน LINE"}
-          </button>
           {look?.eventId && !browsing && <a className="txt" href={`/album/${look.eventId}?photo=${encodeURIComponent(uuid)}`}>ดูรูปทั้งงาน</a>}
         </div>
         <p className="small mute" role="status">
-          {note || (sample ? "การ์ดตัวอย่างจาก Phodee" : look?.expiresAt ? `เก็บรูปไว้ให้ถึง ${thaiDate(look.expiresAt)}` : `รหัสรูป ${uuid}`)}
+          {note || (sample ? "การ์ดตัวอย่างจาก Phodee" : look?.expiresAt ? `เก็บรูปไว้ให้ถึง ${thaiDate(look.expiresAt)}` : "")}
         </p>
-        {look?.pdpaEnabled && <p className="small mute">ภาพนี้เก็บไว้ให้แขกในงานเท่านั้น ตาม PDPA</p>}
-        {LEGAL_READY && (
-          <p className="small mute">
-            <a href="/privacy">ความเป็นส่วนตัวและการขอลบรูป</a>
-          </p>
-        )}
         {bookingLink(look) && (
           <a className="go quiet booking" href={bookingLink(look)} target="_blank" rel="noreferrer">
-            จองคิวถ่ายงานของคุณกับ {look?.studioCredit || "ร้านนี้"}
+            ติดต่อหรือจองคิวกับ {look?.studioCredit || "เจ้าของงานนี้"}
           </a>
         )}
-        {look?.plan === "trial" && <p className="small mute">รูปจากการทดลองใช้ ยังไม่ได้เปิดเป็นงานจริง</p>}
         {sample && (
           <a className="go quiet booking" href="/studio">
             ทำการ์ดแบบนี้ให้งานของคุณ
           </a>
         )}
-        {look?.plan !== "company" && <p className="small mute made">ทำด้วย Phodee</p>}
+        {!sample && look?.plan !== "company" && <MakeOwn />}
+        {!sample && (
+          <details className="about">
+            <summary className="small mute">รหัสรูปและการขอลบรูป</summary>
+            <p className="small mute">
+              รหัสรูป {uuid}
+              <br />
+              {look?.pdpaEnabled && "คนที่มีลิงก์หรือ QR ของรูปนี้เปิดดูได้ "}อยากให้ลบรูป ติดต่อคนที่ส่งรูปนี้ให้คุณ
+            </p>
+            {LEGAL_READY && (
+              <p className="small mute">
+                <a href="/privacy">ความเป็นส่วนตัวและการขอลบรูป</a>
+              </p>
+            )}
+          </details>
+        )}
       </section>
     </main>
   );

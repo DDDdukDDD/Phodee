@@ -265,7 +265,7 @@ function mapEvent(row: any, env: Env) {
     dateText: row.date_text || "",
     // Only the first studio has an old name to fall back on; others may choose to show none.
     studioCredit: row.studio_credit || ((row.studio_id || MAIN_STUDIO) === MAIN_STUDIO ? "189 Wedding Studio" : ""),
-    themeAccent: /^#[0-9a-fA-F]{6}$/.test(row.theme_accent || "") ? row.theme_accent : "#9E7C44",
+    themeAccent: /^#[0-9a-fA-F]{6}$/.test(row.theme_accent || "") ? row.theme_accent : "#0C4369",
     templateId: row.template_id || "postcard-signature",
     folders: readFolders(row.folders_json).list,
     activeFolder: readFolders(row.folders_json).into,
@@ -636,7 +636,7 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
       name,
       dateText,
       text(body.studioCredit || (await studioName(env, studioId)) || (studioId === MAIN_STUDIO ? "189 Wedding Studio" : ""), 80),
-      /^#[0-9a-fA-F]{6}$/.test(String(body.themeAccent || "")) ? String(body.themeAccent) : "#9E7C44",
+      /^#[0-9a-fA-F]{6}$/.test(String(body.themeAccent || "")) ? String(body.themeAccent) : "#0C4369",
       sanitizeId(String(body.templateId || "postcard-signature")),
       writeFolders(folders, "", body.shareAll === true),
       body.showCustomText === false ? 0 : 1,
@@ -2092,7 +2092,7 @@ export async function onRequest(context: {
             "NON & MINT — Wedding Day (ตัวอย่าง)",
             "20.12.2026",
             (await studioName(env, session.studioId)) || "189 Wedding Studio",
-            "#9E7C44",
+            "#0C4369",
             "postcard-signature",
             JSON.stringify(["พิธีเช้า", "Backdrop", "ฉลองเย็น", "After-Party"]),
             "NON & MINT",
@@ -2185,7 +2185,7 @@ export async function onRequest(context: {
             Math.max(1, Math.min(3650, Number(body.defaultRetentionDays ?? 30))),
             /^#[0-9a-fA-F]{6}$/.test(String(body.themeAccent || ""))
               ? String(body.themeAccent)
-              : "#9E7C44",
+              : "#0C4369",
             nowIso(),
           )
           .run();

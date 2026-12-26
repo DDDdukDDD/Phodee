@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { expiryFor, parseEventDate } from "../lib/event-date";
-import { thaiDate } from "../lib/guest";
+import { eventColour, thaiDate } from "../lib/guest";
 import { UNNAMED } from "../lib/unnamed";
 import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
 import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 
-const ACCENTS = ["#86642c", "#141414", "#6e5a4f", "#3b5249", "#4a5568", "#7a4b56"];
+const ACCENTS = ["#0c4369", "#86642c", "#141414", "#6e5a4f", "#3b5249", "#4a5568", "#7a4b56"];
 const KEEP = [
   [7, "7 วัน"],
   [30, "30 วัน"],
@@ -34,7 +34,7 @@ export function EventForm({
     footerText: event?.footerText ?? "ขอบคุณที่มาร่วมงาน",
     studioCredit: event?.studioCredit || studioName,
     templateId: getCloudTemplate(event?.templateId || "arch-strip").id,
-    themeAccent: (event?.themeAccent || ACCENTS[0]).toLowerCase(),
+    themeAccent: eventColour(event?.themeAccent),
     watermarkEnabled: event?.watermarkEnabled ?? true,
     shareAll: event?.shareAll ?? false,
     keep: "",
