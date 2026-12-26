@@ -15,6 +15,7 @@ import { LoadMore } from "./LoadMore";
 import { Item, Menu } from "./Menu";
 import { PhotoRows } from "./PhotoRows";
 import { Progress } from "./Progress";
+import { QuickStyle, useRoomBeside } from "./QuickStyle";
 import type { Sent } from "./QrScreen";
 import { Sections, type SectionChange } from "./Sections";
 import { printerText } from "./SentPane";
@@ -97,7 +98,7 @@ export function WorkPane(props: {
   /** Fewer photos than places, and the team said to repeat them. */
   const [repeat, setRepeat] = useState(false);
   const [copies, setCopies] = useState(0);
-  const [styling, setStyling] = useState<false | "frame" | "text">(false);
+  const [styling, setStyling] = useState<false | "frame" | "tone" | "text" | "place">(false);
   const [preview, setPreview] = useState("");
   const [previewError, setPreviewError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -117,13 +118,16 @@ export function WorkPane(props: {
   const canPrint = printer.online;
   const printing = canPrint && copies > 0;
 
+  /** The photos last chosen by hand: trying a design with fewer places must not lose the others. */
+  const most = useRef<Photo[]>([]);
   const restyle = (part: Partial<CardStyle>) => {
     setStyle((old) => ({ ...old, ...part }));
     if (part.templateId) {
-      setPicked((p) => p.slice(-getCloudTemplate(part.templateId!).photosRequired));
+      setPicked(most.current.slice(-getCloudTemplate(part.templateId).photosRequired));
       setRepeat(false);
     }
   };
+  const beside = useRoomBeside();
   const history = useUndo(style, restyle, guest);
 
   // Edits made to the event reach the card. Only a real change there replaces what was chosen here.
@@ -184,8 +188,10 @@ export function WorkPane(props: {
   const refile = (fix: (p: Photo) => Photo) => {
     photos.change(fix);
     setPicked((old) => old.map(fix));
+    most.current = most.current.map(fix);
   };
   const choose = (list: Photo[]) => {
+    most.current = list;
     setPicked(list);
     setRepeat(false);
   };
@@ -271,6 +277,9 @@ export function WorkPane(props: {
   };
 
   const auto = useAuto({ eventId: event.id, photos: photos.items, need, ready: props.active && !styling && !moving && !removing && !dividing, refresh: photos.refresh, onSet: choose, onMake: send });
+  // While cards make themselves the design stays put, so a stray press cannot change it between guests.
+  const quick = beside && (!auto.on || auto.held);
+  const examples = useMemo(() => samplesFor(event.kind).map((s) => ({ src: s.thumb })), [event.kind]);
   const autoState = !auto.on || auto.held ? "off" : auto.full ? "ready" : "waiting";
   useEffect(() => props.onAuto(autoState), [autoState]);
 
@@ -356,7 +365,7 @@ export function WorkPane(props: {
           onChange={restyle}
           picked={picked}
           sample={photos.items[0]}
-          examples={samplesFor(event.kind).map((s) => ({ src: s.thumb }))}
+          examples={examples}
           accent={event.themeAccent}
           logo={event.logoCardUrl || ""}
           onCompare={setComparing}
@@ -568,6 +577,11 @@ export function WorkPane(props: {
           <div className="s-card-head">
             <span role="status">{hint}</span>
             <div>
+              {quick && history.canUndo && (
+                <button type="button" className="s-pill s-only" aria-label="ย้อนกลับ" title="ย้อนกลับ (Ctrl+Z)" onClick={history.undo}>
+                  <Icon name="back" />
+                </button>
+              )}
               {picked.length > 0 && (!auto.on || auto.held) && (
                 <button type="button" className="s-pill" onClick={() => choose([])}>
                   เลือกใหม่
@@ -601,14 +615,27 @@ export function WorkPane(props: {
         </div>
         {!styling && (
           <div className="s-card-foot">
-            <div className="s-frame">
-              <b>{template.name}</b>
-              <button type="button" className="s-pill" onClick={() => setStyling("frame")}>
-                <Icon name="brush" />
-                แต่งการ์ด
-              </button>
-            </div>
-            {!template.plain && !style.words.title && !style.words.subtitle && !style.words.footer && (
+            {quick ? (
+              <QuickStyle
+                style={style}
+                onChange={restyle}
+                picked={picked}
+                sample={photos.items[0]}
+                examples={examples}
+                accent={event.themeAccent}
+                logo={event.logoCardUrl || ""}
+                onOpen={setStyling}
+              />
+            ) : (
+              <div className="s-frame">
+                <b>{template.name}</b>
+                <button type="button" className="s-pill" onClick={() => setStyling("frame")}>
+                  <Icon name="brush" />
+                  แต่งการ์ด
+                </button>
+              </div>
+            )}
+            {!quick && !template.plain && !style.words.title && !style.words.subtitle && !style.words.footer && (
               <button type="button" className="s-plain" onClick={() => setStyling("text")}>
                 ใส่ชื่อหรือข้อความบนการ์ด
               </button>

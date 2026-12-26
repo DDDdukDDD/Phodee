@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   MAIN_STUDIO,
@@ -45,6 +45,8 @@ export function StudioPage() {
   // When the sign-in runs out mid-event, it is asked for again over the Studio rather than in its place,
   // so the camera keeps its folder and the card keeps its frame. Signing out on purpose clears it.
   const [expired, setExpired] = useState(false);
+  // Goes up at every sign-in and sign-out: what was asked during an earlier one says nothing about this one.
+  const visit = useRef(0);
   const [remembered, setRemembered] = useState("");
   // Not reaching the server is not the same as being signed out, so it must not ask for an email.
   const [lost, setLost] = useState(false);
@@ -70,6 +72,7 @@ export function StudioPage() {
     void api("/auth/logout", "POST", { remember })
       .catch(() => {})
       .finally(() => {
+        visit.current++;
         setLeaving(false);
         setExpired(false);
         setStartAt(null);
@@ -80,7 +83,21 @@ export function StudioPage() {
   useEffect(() => {
     document.title = "Phodee Studio";
     void check();
-    const out = () => setExpired(true);
+    // An answer to an older request may arrive after signing out and back in, so ask before believing it.
+    let asking = false;
+    const out = async () => {
+      if (asking) return;
+      asking = true;
+      const during = visit.current;
+      try {
+        const d = await api("/auth/me");
+        if (visit.current === during) setExpired(!d.authenticated);
+      } catch {
+        // No connection: the next refused request asks again.
+      } finally {
+        asking = false;
+      }
+    };
     window.addEventListener(SIGNED_OUT, out);
     return () => window.removeEventListener(SIGNED_OUT, out);
   }, []);
@@ -100,7 +117,12 @@ export function StudioPage() {
       </Door>
     ) : null;
   }
-  if (!me) return <SignIn key={remembered} remembered={remembered} onDone={setMe} />;
+  const enter = (next: Session) => {
+    visit.current++;
+    setExpired(false);
+    setMe(next);
+  };
+  if (!me) return <SignIn key={remembered} remembered={remembered} onDone={enter} />;
   if (me.needsSetup && me.role === "owner") {
     return (
       <Begin

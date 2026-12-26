@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { DEFAULT_CROP } from "../../../../packages/shared/src/crop";
-import { inkOn, PAPERS } from "../lib/papers";
-import { coloursOf, getCloudTemplate } from "../lib/templates";
+import { getCloudTemplate } from "../lib/templates";
 import type { Photo } from "./api";
 import type { CardStyle, Words } from "./cardStyle";
 import { CardChoices } from "./CardChoices";
 import { Icon } from "./Icon";
+import { PaperDots } from "./QuickStyle";
 import { Slider } from "./Slider";
 import { TonePicker } from "./Tools";
 
@@ -32,7 +32,7 @@ const TABS = [
 /** The card's own screen: frame, colour, words, and which part of each photo shows. */
 export function StyleTools(props: {
   /** Which part opens first. */
-  start: "frame" | "text";
+  start: "frame" | "tone" | "text" | "place";
   style: CardStyle;
   onChange: (part: Partial<CardStyle>) => void;
   /** Photos on the card, in order; and one to show colours on when none is chosen. */
@@ -54,8 +54,6 @@ export function StyleTools(props: {
   const [cropping, setCropping] = useState("");
   const template = getCloudTemplate(style.templateId);
   const plain = Boolean(template.plain);
-  const own = coloursOf(template, "", props.accent).paper;
-  const custom = Boolean(style.paper) && !PAPERS.some(([hex]) => hex === style.paper);
   const target = picked.find((p) => p.id === cropping) || picked[0];
   const at = (target && crops[target.id]) || DEFAULT_CROP;
 
@@ -86,20 +84,9 @@ export function StyleTools(props: {
       </div>
       <div className="s-style-body">
         {tab === "frame" && !plain && (
-          <div className="s-paper" role="group" aria-label="สีพื้นการ์ด">
+          <div className="s-paper">
             <b>สีพื้นการ์ด</b>
-            <div className="dots">
-              <button type="button" className="own" aria-pressed={!style.paper} style={{ background: own, color: inkOn(own) }} onClick={() => onChange({ paper: "" })}>
-                สีเดิม
-              </button>
-              {PAPERS.map(([hex, name]) => (
-                <button key={hex} type="button" aria-label={name} title={name} aria-pressed={style.paper === hex} style={{ background: hex }} onClick={() => onChange({ paper: hex })} />
-              ))}
-              <label className="pick" aria-pressed={custom} title="เลือกสีเอง เช่น สีของงานหรือสีบริษัท">
-                <input id="card-paper" type="color" aria-label="เลือกสีพื้นเอง" value={style.paper || own} onChange={(e) => onChange({ paper: e.target.value })} />
-                <span style={{ background: custom ? style.paper : undefined }}>{custom ? "" : "สีอื่น"}</span>
-              </label>
-            </div>
+            <PaperDots style={style} accent={props.accent} onChange={onChange} />
           </div>
         )}
         {tab === "frame" && (
