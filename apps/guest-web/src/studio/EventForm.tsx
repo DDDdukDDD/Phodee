@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { expiryFor, parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
+import { UNNAMED } from "../lib/unnamed";
 import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
 import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
@@ -28,19 +29,21 @@ export function EventForm({
   onDelete?: () => void;
 }) {
   const [f, setF] = useState({
-    name: event?.name || "",
+    name: event && event.name !== UNNAMED ? event.name : "",
     dateText: event?.dateText || "",
-    footerText: event?.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน",
+    footerText: event?.footerText ?? "ขอบคุณที่มาร่วมงาน",
     studioCredit: event?.studioCredit || studioName,
     templateId: getCloudTemplate(event?.templateId || "arch-strip").id,
     themeAccent: (event?.themeAccent || ACCENTS[0]).toLowerCase(),
     watermarkEnabled: event?.watermarkEnabled ?? true,
     shareAll: event?.shareAll ?? false,
     keep: "",
-    kind: (event?.kind || "wedding") as EventKind,
+    kind: (event?.kind || "other") as EventKind,
   });
   // New events start as a trial, whose album is kept 3 days whatever is chosen here.
   const trial = !event || event.plan === "trial";
+  // The event made at sign-up may stay without a name, as when only its date is filled in.
+  const unnamed = event?.name === UNNAMED;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // A new logo waits here until the event is saved; drop takes the old one away.
@@ -93,7 +96,8 @@ export function EventForm({
     const { keep, ...rest } = f;
     const body: Record<string, unknown> = { ...rest };
     // Card text follows the event unless it was customised separately.
-    if (!event || event.title === event.name) body.title = f.name;
+    if (!event || !event.title || event.title === event.name) body.title = f.name;
+    if (!f.name.trim()) body.name = UNNAMED;
     if (!event || event.subtitle === event.dateText) body.subtitle = f.dateText;
     if (keep !== "" && !trial) body.retentionDays = Number(keep);
     try {
@@ -120,8 +124,8 @@ export function EventForm({
     <Dialog title={event ? "แก้ไขงาน" : "สร้างงาน"} onClose={onClose}>
       <form onSubmit={save}>
         <label className="field">
-          ชื่อคู่บ่าวสาวหรือชื่องาน
-          <input {...text("name", 80)} required placeholder="Non & Mint" />
+          ชื่องาน
+          <input {...text("name", 80)} required={!unnamed} placeholder="เช่น วันเกิดมะลิ หรือ มิ้นท์ & ต้น" />
         </label>
         <div className="field">
           ประเภทงาน
@@ -287,7 +291,7 @@ export function EventForm({
             {error}
           </p>
         )}
-        <button className="go" disabled={busy || !f.name.trim()}>
+        <button className="go" disabled={busy || (!unnamed && !f.name.trim())}>
           {busy ? "กำลังบันทึก" : event ? "บันทึก" : "สร้างงาน"}
         </button>
         {onDelete && (

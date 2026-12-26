@@ -577,7 +577,27 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
 .page mark { color: inherit; background: linear-gradient(transparent 64%, var(--mark, #FFD54A) 64%, var(--mark, #FFD54A) 92%, transparent 92%); }
 [data-theme="dark"] .page mark { background: none; color: #FFD54A; }
 .door { min-height: 100dvh; display: grid; grid-template-columns: 11fr 9fr; }
-.door > img { width: 100%; height: 100dvh; object-fit: cover; position: sticky; top: 0; }
+/* The yellow of the home page's card maker, with the same cards. --h is the height of the tallest card. */
+.door-scene {
+  --h: min(52dvh, (55vw - 200px) / 1.47); position: sticky; top: 0; height: 100dvh; overflow: hidden; padding: 28px 40px; box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: clamp(20px, 4.5dvh, 44px); background: #FFD54A; color: #0B1B2B;
+}
+.page .door-say { max-width: 100%; font-size: clamp(24px, 2.7vw, 42px); font-weight: 700; line-height: 1.35; letter-spacing: -0.01em; text-align: center; }
+.door-say span { display: block; }
+.door-cards { display: flex; align-items: center; justify-content: center; gap: clamp(12px, 1.6vw, 24px); }
+.door-cards .card-canvas { width: calc(var(--tall) * var(--ratio)); box-shadow: 0 16px 34px #5a430059; }
+.door-cards > :nth-child(1) { transform: rotate(-3deg); }
+.door-cards > :nth-child(2) { transform: translateY(14px) rotate(1.5deg); }
+.door-cards > :nth-child(4) { transform: translateY(8px) rotate(3deg); }
+.door-pair { display: grid; justify-items: center; gap: calc(var(--h) * 0.07); }
+.door-pair > :first-child { transform: rotate(-1.5deg); }
+.door-pair > :last-child { transform: rotate(2deg); }
+.door-scene ol { width: 100%; max-width: 640px; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; text-align: center; }
+.door-scene li { display: grid; justify-items: center; align-content: start; font-size: 15px; line-height: 1.5; }
+.door-scene li i { width: 44px; height: 44px; margin-bottom: 8px; display: grid; place-items: center; border-radius: 50%; background: #0C4369; color: #fff; }
+.door-scene li .icon { width: 22px; height: 22px; }
+.door-scene li b { font-size: 17px; }
+@media (max-height: 620px) { .door-scene ol { display: none; } }
 .door-form { width: min(420px, 100% - 48px); margin: auto; padding: 32px 0; display: grid; gap: 20px; }
 .door-top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .door-top .brand-mark, .first-card .brand-mark { margin: 0; color: var(--ink); text-decoration: none; }
@@ -595,9 +615,8 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
 .door .field input.digits[aria-invalid="true"] { border-color: var(--bad); }
 .go.next { justify-content: space-between; padding: 0 13px 0 26px; }
 .go.next::after { content: "→"; flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: #FFD54A; color: #0B1B2B; font-weight: 700; }
-.door .alert, .first-card .alert, .tip, .local-code { padding: 12px 14px; border-radius: 12px; font-size: 15px; line-height: 1.55; }
+.door .alert, .first-card .alert, .local-code { padding: 12px 14px; border-radius: 12px; font-size: 15px; line-height: 1.55; }
 .door .alert, .first-card .alert { background: #FDECEA; color: #8A1C12; font-weight: 600; }
-.tip { background: #FFF6D6; color: #6B4E00; font-size: 14px; }
 .local-code { border: 1px dashed var(--mute); }
 .local-code b { font-size: 20px; letter-spacing: 0.08em; }
 .txt.center { justify-self: center; }
@@ -625,10 +644,6 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
 .first-made p > * { display: block; }
 .first-made .qr-code { width: 124px !important; height: 124px !important; flex: none; }
 .qr-code { border-radius: 10px; }
-.nexts { border: 1px solid var(--line); border-radius: 16px; background: var(--in); padding: 4px 16px; }
-.nexts button { width: 100%; min-height: 48px; display: flex; align-items: center; justify-content: space-between; font-size: 15px; font-weight: 600; text-align: left; color: var(--acc); }
-.nexts button::after { content: "›"; }
-.nexts button + button { border-top: 1px solid var(--line); }
 .invite { display: grid; gap: 14px; }
 .invite p { margin: 0; }
 .invite .qr-code { width: 200px !important; height: 200px !important; justify-self: center; }
@@ -637,7 +652,7 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
 .invite-pin b { font-size: 26px; letter-spacing: 0.1em; }
 @media (max-width: 860px), (orientation: portrait) {
   .door { grid-template-columns: 1fr; }
-  .door > img { display: none; }
+  .door-scene { display: none; }
   .door-form { margin: 0 auto; padding: 20px 0 28px; align-content: start; }
   .first-card { padding: 16px 24px 28px; gap: 16px; }
   .first-work { grid-template-columns: 128px minmax(0, 1fr); gap: 16px; }

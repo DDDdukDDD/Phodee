@@ -47,8 +47,15 @@ export interface StudioEvent {
   /** The package asked for and not opened yet. */
   askedPlan?: Plan | null;
   kind?: EventKind;
+  cardStyle?: KeptStyle | null;
   /** Cards a guest has opened at least once. */
   scannedCount?: number;
+}
+
+/** The look of an event's cards as the server keeps it; `at` tells a newer one from an older. */
+export interface KeptStyle {
+  at: number;
+  [key: string]: unknown;
 }
 
 export type Plan = "trial" | "signature" | "brand" | "pack" | "company";

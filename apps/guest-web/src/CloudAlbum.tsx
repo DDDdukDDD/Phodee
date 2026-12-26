@@ -63,7 +63,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
   const one = zone ? parts.filter((p) => p.name === zone) : [];
   const shown = one.length ? one : parts;
   const line = `https://line.me/R/msg/text/?${encodeURIComponent(
-    `รูปจากงาน ${album.title || ""} ${window.location.origin}/album/${album.id}?openExternalBrowser=1`
+    `${album.title || "อัลบั้มรูป"} ${window.location.origin}/album/${album.id}?openExternalBrowser=1`
   )}`;
   const onComputer = window.matchMedia("(pointer: fine)").matches;
   // Set when a guest came here from their own card.

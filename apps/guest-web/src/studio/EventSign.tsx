@@ -1,3 +1,4 @@
+import { guestTitle } from "../lib/unnamed";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import type { StudioEvent } from "./api";
@@ -8,7 +9,7 @@ const H = 1748;
 
 /** One A5 sign for the whole event: guests scan it once and see every photo in the album. */
 async function drawSign(event: StudioEvent, link: string): Promise<HTMLCanvasElement> {
-  const title = event.title || event.name;
+  const title = guestTitle(event.name, event.title, "อัลบั้มรูป");
   const serif = '"Cormorant Garamond", "Noto Serif Thai", Georgia, serif';
   const sans = '"IBM Plex Sans Thai", Tahoma, sans-serif';
   const words = `${title}${event.dateText}สแกนเพื่อรับรูปของคุณเปิดกล้องมือถือ แล้วส่องที่ QR`;

@@ -1,3 +1,5 @@
+import { guestTitle } from "../../src/lib/unnamed";
+
 interface Env {
   DB?: any;
   R2_PUBLIC_URL?: string;
@@ -25,7 +27,7 @@ export async function onRequest(context: { request: Request; env: Env; params: {
   }
   const base = (env.R2_PUBLIC_URL || env.VITE_R2_PUBLIC_URL || "").replace(/\/+$/, "");
   if (!row?.k || !base || String(row.k).startsWith("static:")) return page;
-  const title = esc(String((row.show_custom_text && row.title) || row.name || "รูปของคุณ"));
+  const title = esc(guestTitle(String(row.name || ""), row.show_custom_text ? String(row.title || "") : ""));
   const image = esc(new URL(`${base}/${row.k}`, request.url).href);
   const tags = `
     <meta property="og:type" content="website" />

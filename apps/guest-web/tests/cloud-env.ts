@@ -37,7 +37,7 @@ function beforePhodee(sql: string) {
     .replace(/CREATE TABLE IF NOT EXISTS plan_requests [\s\S]*?idx_plan_requests_waiting[^;]*;/, "")
     .replace(/CREATE TABLE IF NOT EXISTS phone_links [\s\S]*?;/, "")
     .split("\n")
-    .filter((l) => !/^\s*(booking_url|plan|event_kind|scan_count|card_count|invite_code|staff_pin|user_id) |^\s*--/.test(l))
+    .filter((l) => !/^\s*(booking_url|plan|event_kind|card_style|scan_count|card_count|invite_code|staff_pin|user_id) |^\s*--/.test(l))
     .join("\n")
     .replace(/,(\s*\n\);)/g, "$1");
 }

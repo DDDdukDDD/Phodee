@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { LEGAL_READY } from "../lib/operator";
 import { api, ApiError, type Session } from "./api";
+import { DoorScene } from "./DoorScene";
 
 export const readSaved = (key: string) => {
   try {
@@ -18,11 +19,11 @@ export const save = (key: string, value: string) => {
 export const INVITE = "phodee_invite";
 const EMAIL = "phodee_email";
 
-/** A photo beside one short form on a computer; the form alone on a phone. */
+/** What Phodee makes, beside one short form on a computer; the form alone on a phone. */
 export function Door({ children, back }: { children: ReactNode; back?: ReactNode }) {
   return (
     <main className="page door">
-      <img src="/cover.jpg" alt="" />
+      <DoorScene />
       <div className="door-form">
         <div className="door-top">
           <a className="brand-mark" href="/" aria-label="Phodee หน้าแรก">
@@ -248,7 +249,7 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="you@studio.com"
+            placeholder="you@email.com"
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}

@@ -31,6 +31,8 @@ const TABS = [
 
 /** The card's own screen: frame, colour, words, and which part of each photo shows. */
 export function StyleTools(props: {
+  /** Which part opens first. */
+  start: "frame" | "text";
   style: CardStyle;
   onChange: (part: Partial<CardStyle>) => void;
   /** Photos on the card, in order; and one to show colours on when none is chosen. */
@@ -48,7 +50,7 @@ export function StyleTools(props: {
 }) {
   const { style, onChange, picked, history } = props;
   const { lab, words, crops } = style;
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("frame");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>(props.start);
   const [cropping, setCropping] = useState("");
   const template = getCloudTemplate(style.templateId);
   const plain = Boolean(template.plain);
@@ -154,12 +156,12 @@ export function StyleTools(props: {
         )}
         {tab === "text" &&
           (plain ? (
-            <p className="mute">แบบไม่มีกรอบจะไม่มีข้อความบนรูป ชื่องานยังอยู่บนหน้าที่แขกเปิด</p>
+            <p className="mute">แบบไม่มีกรอบจะไม่มีข้อความบนรูป ชื่องานยังอยู่บนหน้าที่เปิดจาก QR</p>
           ) : (
             <div className="s-fields">
               <label className="field">
                 ชื่อบนการ์ด
-                <input {...word("title", 80)} />
+                <input {...word("title", 80)} placeholder="เว้นว่างได้" />
               </label>
               <label className="field">
                 วันที่
@@ -167,7 +169,7 @@ export function StyleTools(props: {
               </label>
               <label className="field">
                 ข้อความขอบคุณ
-                <input {...word("footer", 100)} />
+                <input {...word("footer", 100)} placeholder="เช่น ขอบคุณที่มาร่วมงาน" />
               </label>
             </div>
           ))}

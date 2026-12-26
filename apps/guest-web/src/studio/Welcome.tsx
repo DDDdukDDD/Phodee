@@ -1,88 +1,57 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCard } from "../lib/canvasComposer";
-import { parseEventDate } from "../lib/event-date";
 import { getCloudTemplate } from "../lib/templates";
 import { forgetTried, readTried } from "../lib/tried";
 import { keepStyle, ownStyle, savedStyle } from "./cardStyle";
-import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
-import { Invite, QrCode } from "./Invite";
+import { api, ApiError, type StudioEvent } from "./api";
+import { QrCode } from "./Invite";
 import { samplesFor } from "./SampleCard";
 import { SendRow } from "./QrScreen";
 import { handheld } from "./AddPhotos";
 import { Door } from "./SignIn";
 
-/** The one screen between signing in and making a card. */
-export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: string) => void }) {
-  const [f, setF] = useState(() => ({ studioName: "", eventName: "", dateText: "", kind: "wedding" as EventKind, templateId: "", paper: "", ...readTried() }));
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const text = (key: "studioName" | "eventName" | "dateText", max: number) => ({
-    id: `setup-${key}`,
-    value: f[key],
-    maxLength: max,
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [key]: e.target.value }),
-  });
-  const unread = Boolean(f.dateText.trim()) && parseEventDate(f.dateText) === null;
-
-  const start = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
+let making: Promise<string> | null = null;
+/** Makes the first event, from what was tried on the home page if anything was. Asked once, however often the screen is drawn. */
+function firstEvent(): Promise<string> {
+  making ??= (async () => {
     try {
-      const d = await api("/setup", "POST", f);
+      const tried = readTried();
+      const d = await api("/setup", "POST", tried || {});
+      if (tried?.paper) keepStyle(d.event, { ...ownStyle(d.event), paper: tried.paper });
       forgetTried();
-      if (f.paper) keepStyle(d.event, { ...ownStyle(d.event), paper: f.paper });
-      onDone(d.event, d.studioName);
+      return d.studioName as string;
     } catch (err) {
-      setError((err as Error).message);
-      setBusy(false);
+      // Another tab was quicker.
+      if (err instanceof ApiError && err.code === "SETUP_DONE") return "";
+      throw err;
+    } finally {
+      making = null;
     }
-  };
+  })();
+  return making;
+}
 
+/** Nothing to fill in after signing in: the first event is made, and the Studio opens on it. */
+export function Begin({ onDone }: { onDone: (studioName: string) => void }) {
+  const [error, setError] = useState("");
+  const go = () => {
+    setError("");
+    firstEvent().then(onDone, (err) => setError((err as Error).message));
+  };
+  useEffect(go, []);
   return (
-    <Door back={<a className="door-back" href="/">← หน้าแรก</a>}>
-      <div>
-        <h1>
-          ตั้งค่า<mark>ครั้งเดียว</mark> แล้วเริ่มเลย
-        </h1>
-        <p className="mute">แก้ทีหลังได้ทุกอย่าง โลโก้และสีค่อยใส่ทีหลัง</p>
-      </div>
-      <form onSubmit={(e) => void start(e)}>
-        <label className="field">
-          ชื่องานแรก
-          <input {...text("eventName", 80)} required autoFocus placeholder="งานแต่ง มิ้นท์ & ต้น" />
-        </label>
-        <label className="field">
-          วันที่จัดงาน
-          <input {...text("dateText", 40)} placeholder="14 กุมภาพันธ์ 2027" />
-          {unread && <span className="bad">อ่านวันที่ไม่ออก ลองพิมพ์แบบ 14 กุมภาพันธ์ 2027</span>}
-        </label>
-        <div className="field">
-          ประเภทงาน
-          <div className="kinds-row" role="group" aria-label="ประเภทงาน">
-            {EVENT_KINDS.map(([id, label]) => (
-              <button type="button" key={id} aria-pressed={f.kind === id} onClick={() => setF({ ...f, kind: id })}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <label className="field">
-          ชื่อที่แสดงใต้รูป (ไม่บังคับ)
-          <input {...text("studioName", 80)} autoComplete="organization" placeholder="ชื่อคุณ หรือชื่อร้าน" />
-        </label>
-        <p className="tip">
-          เริ่มแบบทดลองฟรี 50 รูปต่องาน การ์ดมีคำว่า “ตัวอย่าง” และอัลบั้มเก็บ 3 วัน เปิดงานจริงเมื่อพร้อม
-        </p>
-        {error && (
+    <Door>
+      <h1>{error ? "เปิด Studio ไม่สำเร็จ" : "กำลังเปิด Studio"}</h1>
+      {error && (
+        <>
           <p className="alert" role="alert">
             {error}
           </p>
-        )}
-        <button className="go next" disabled={busy || !f.eventName.trim()}>
-          {busy ? "กำลังสร้าง" : "ทำการ์ดใบแรก"}
-        </button>
-      </form>
+          <button className="go next" onClick={go}>
+            ลองอีกครั้ง
+          </button>
+        </>
+      )}
     </Door>
   );
 }
@@ -91,12 +60,9 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
 export function FirstCard({
   event,
   onStudio,
-  back,
 }: {
   event: StudioEvent;
-  onStudio: (to: "home" | "setup" | "settings") => void;
-  /** Opened from the Studio, not straight after signing up. */
-  back?: boolean;
+  onStudio: (to: "home" | "setup") => void;
 }) {
   const samples = useMemo(() => samplesFor(event.kind), [event.kind]);
   // A photo with no frame would show nothing of what a card can be.
@@ -111,7 +77,6 @@ export function FirstCard({
   const [made, setMade] = useState<{ uuid: string; image: string; link: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [inviting, setInviting] = useState(false);
 
   const input = useMemo(
     () => ({
@@ -177,12 +142,12 @@ export function FirstCard({
           Phodee<i>.</i>
         </span>
         <button className="txt" onClick={() => onStudio("home")}>
-          {back ? "กลับหน้างาน" : "ข้ามไป Studio"}
+          กลับหน้างาน
         </button>
       </header>
       <div>
         <h1>
-          ลองทำ<mark>{back ? "การ์ดตัวอย่าง" : "การ์ดใบแรก"}</mark>
+          ลองทำ<mark>การ์ดตัวอย่าง</mark>
         </h1>
         <p className="mute">{need > 1 ? `เลือกไม่เกิน ${need} รูป` : "เลือก 1 รูป"} แล้วกดสร้างการ์ด รูปตัวอย่างไม่นับใน 50 รูปทดลอง</p>
       </div>
@@ -208,9 +173,9 @@ export function FirstCard({
           {made ? (
             <>
               <div className="first-made" role="status">
-                {!handheld() && <QrCode text={made.link} label="QR ของการ์ดใบแรก" />}
+                {!handheld() && <QrCode text={made.link} label="QR ของการ์ดตัวอย่าง" />}
                 <p>
-                  <b>{back ? "การ์ดเสร็จแล้ว" : "การ์ดใบแรกเสร็จแล้ว"}</b>
+                  <b>การ์ดเสร็จแล้ว</b>
                   <span className="small mute">{handheld() ? "บันทึก ส่งให้เพื่อน หรือดูหน้าที่คนสแกน QR จะเห็น" : "ลองสแกนด้วยมือถือ เพื่อดูหน้าที่คนรับจะเห็น"}</span>
                   <a className="small" href={made.link} target="_blank" rel="noreferrer">
                     เปิดบนเครื่องนี้
@@ -227,15 +192,8 @@ export function FirstCard({
               {busy ? "กำลังสร้าง" : picked.length ? `สร้างการ์ดจาก ${picked.length} รูปที่เลือก` : "เลือกรูปก่อน"}
             </button>
           )}
-          <p className="small mute">ทำต่อได้เมื่อพร้อม</p>
-          <div className="nexts">
-            <button onClick={() => onStudio("setup")}>ต่อกล้องหรือมือถือ</button>
-            <button onClick={() => onStudio("settings")}>ใส่ลิงก์จองคิวของร้าน</button>
-            <button onClick={() => setInviting(true)}>เชิญผู้ช่วยหน้างาน</button>
-          </div>
         </div>
       </div>
-      {inviting && <Invite onClose={() => setInviting(false)} />}
     </main>
   );
 }

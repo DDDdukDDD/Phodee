@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_CLOUD_LAB, previewCard } from "../lib/canvasComposer";
 import { getCloudTemplate } from "../lib/templates";
+import { cardTitle } from "../lib/unnamed";
 import type { EventKind, StudioEvent } from "./api";
 import { savedStyle } from "./cardStyle";
 
@@ -25,16 +26,16 @@ const examples = (id: string, what: string): Sample[] =>
 
 /** Example photos that suit the event: a company party should not see a bride. */
 export function samplesFor(kind?: EventKind): Sample[] {
-  if (kind === "company" || kind === "other") return examples("corp", "งานบริษัท");
+  if (kind === "company") return examples("corp", "งานบริษัท");
   if (kind === "school") return examples("grad", "รับปริญญา");
-  if (kind === "party" || kind === "restaurant") return examples("party", "ปาร์ตี้");
+  if (kind === "party" || kind === "restaurant" || kind === "other") return examples("party", "ปาร์ตี้");
   return WEDDING;
 }
 
 /** Before the first photo: this event's own card with example photos, and what a guest will hold. */
 export function SampleCard({ event }: { event: StudioEvent }) {
   const [card, setCard] = useState("");
-  const title = event.title || event.name;
+  const title = cardTitle(event.name, event.title);
   const subtitle = event.subtitle || event.dateText;
   const { kind, footerText, themeAccent, logoCardUrl } = event;
   const { templateId, paper } = savedStyle(event);
@@ -70,14 +71,14 @@ export function SampleCard({ event }: { event: StudioEvent }) {
               <span>
                 <img src={card} alt="" />
               </span>
-              <b>{title}</b>
+              <b>{title || "รูปของคุณ"}</b>
               <i>บันทึกรูป</i>
             </div>
           </>
         )}
       </div>
       <figcaption>
-        <b>ตัวอย่าง</b> การ์ดและหน้าที่แขกเห็น
+        <b>ตัวอย่าง</b> การ์ดและหน้ารับรูป
       </figcaption>
     </figure>
   );

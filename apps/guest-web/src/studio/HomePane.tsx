@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
-import { handheld } from "./AddPhotos";
-import { api, type Role, type StudioEvent } from "./api";
+import { UNNAMED } from "../lib/unnamed";
+import { AddPhotos, handheld } from "./AddPhotos";
+import { api, TRIAL_PHOTOS, type Role, type StudioEvent } from "./api";
 import type { CameraFolder } from "./CameraFolder";
 import { Dialog } from "./Dialog";
 import { EventForm } from "./EventForm";
@@ -13,6 +14,7 @@ import { Invite } from "./Invite";
 import { planName } from "./PlansPane";
 import { useTicks } from "./PrepPane";
 import { SampleCard } from "./SampleCard";
+import type { Uploads } from "./useUpload";
 import { whenIs } from "./when";
 
 /** The chosen cover, else the newest photo, else the newest card. */
@@ -33,7 +35,7 @@ interface Step {
   go?: () => void;
 }
 
-/** What is left before guests arrive. The system ticks what it can see for itself. */
+/** What is left to get ready. The system ticks what it can see for itself. */
 function Checklist({ eventId, steps, onGuide }: { eventId: string; steps: Step[]; onGuide: () => void }) {
   const { tick, isDone } = useTicks(eventId);
   const left = steps.filter((s) => !isDone(s)).length;
@@ -42,7 +44,7 @@ function Checklist({ eventId, steps, onGuide }: { eventId: string; steps: Step[]
       <header>
         <h2>{left ? `อีก ${left} ข้อก็พร้อม` : "พร้อมแล้ว"}</h2>
         <button type="button" className="txt" onClick={onGuide}>
-          ดูวิธีเตรียมงานทั้งหมด
+          ดูวิธีเตรียมงาน
         </button>
       </header>
       <ul>
@@ -73,6 +75,7 @@ export function HomePane(props: {
   role: Role;
   studioName: string;
   camera: CameraFolder;
+  uploads: Uploads;
   total: number;
   onOpen: (id: string) => void;
   onGo: (t: Tab) => void;
@@ -90,6 +93,14 @@ export function HomePane(props: {
   const [inviting, setInviting] = useState(false);
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState("");
+  const [hand] = useState(handheld);
+
+  // Photos taken or chosen right here lead straight to the card.
+  const { uploads } = props;
+  const [before] = useState(uploads.added);
+  useEffect(() => {
+    if (uploads.added > before && !uploads.progress) props.onGo("work");
+  }, [uploads.added, uploads.progress]);
 
   const run = async (label: string, job: () => Promise<void>) => {
     setBusy(label);
@@ -107,6 +118,9 @@ export function HomePane(props: {
   const soon = event?.expiresAt && new Date(event.expiresAt).getTime() - Date.now() < 7 * 864e5;
   // Nothing to show or to lose yet: show what guests will get, and lead to the first photo.
   const empty = total === 0 && !event?.photoUrl && !event?.cardUrl && !event?.coverUrl;
+  // Straight after signing up: one thing to do, and nothing else to read yet.
+  const fresh = empty && event?.name === UNNAMED;
+  const undated = owner && event?.plan === "trial" && !event.dateText;
   const steps: Step[] = [];
   if (event) {
     if (owner && parseEventDate(event.dateText) === null) {
@@ -121,9 +135,9 @@ export function HomePane(props: {
     steps.push(
       {
         id: "camera",
-        title: "ต่อกล้องหรือมือถือ",
+        title: hand ? "ถ่ายหรือเลือกรูปแรก" : "ต่อกล้องหรือมือถือ",
         done: Boolean(camera.on) || total > 0,
-        detail: camera.on ? `กล้องต่ออยู่ มีแล้ว ${total} รูป` : total ? `รับรูปแล้ว ${total} รูป` : "กดหนึ่งหรือสองครั้ง แล้วถ่ายหนึ่งรูปดู",
+        detail: camera.on ? `กล้องต่ออยู่ มีแล้ว ${total} รูป` : total ? `รับรูปแล้ว ${total} รูป` : hand ? "ใช้รูปที่มีในเครื่องก็ได้" : "กดหนึ่งหรือสองครั้ง แล้วถ่ายหนึ่งรูปดู",
         go: () => props.onGo("setup"),
       },
       {
@@ -132,15 +146,16 @@ export function HomePane(props: {
         done: (event.stripCount || 0) > 0,
         detail: event.stripCount
           ? event.shareAll
-            ? `แขกเห็นแล้ว ${event.stripCount} รูป`
+            ? `อยู่ในอัลบั้มแล้ว ${event.stripCount} รูป`
             : `ทำแล้ว ${event.stripCount} ใบ`
           : event.shareAll
             ? "ถ่ายหนึ่งรูป รูปจะขึ้นอัลบั้มให้เอง"
             : "ถ่าย เลือกรูป แล้วกดสร้างการ์ด",
         go: () => props.onGo("work"),
-      },
-      { id: "scan", title: "สแกนด้วยเน็ตมือถือ", detail: "ปิด Wi-Fi แล้วลองบันทึกรูปลงเครื่อง ทำแล้วแตะข้อนี้" }
+      }
     );
+    // On a phone the card is kept or sent from the same screen, so there is no scan to rehearse.
+    if (!hand) steps.push({ id: "scan", title: "ลองสแกน QR ด้วยมือถือ", detail: "ใช้เน็ตมือถือ แล้วลองบันทึกรูปลงเครื่อง ทำแล้วแตะข้อนี้" });
     if (owner && (event.plan === "trial" || event.askedPlan)) {
       steps.push({
         id: "plan",
@@ -160,7 +175,7 @@ export function HomePane(props: {
   // Beside the checklist while this is the only event; below the other events once there are some.
   const forGuests = event && (
     <section className="s-for">
-      <h2>ให้แขกและทีม</h2>
+      <h2>สำหรับงานที่มีแขก</h2>
       <div className="s-tiles">
         <button type="button" onClick={() => setSign(true)}>
           <i>
@@ -200,7 +215,7 @@ export function HomePane(props: {
           </button>
         )}
       </div>
-      {handheld() && (
+      {hand && (
         <a className="txt" href={albumLink} target="_blank" rel="noreferrer">
           เปิดดูอัลบั้มแบบที่แขกเห็น
         </a>
@@ -220,17 +235,42 @@ export function HomePane(props: {
         <section className="s-hero">
           <div>
             <h1>
-              {lead && <>{lead} </>}
-              <mark>{lead ? words.slice(1).join(" ") : event.name}</mark>
+              {fresh ? "เริ่มจาก" : lead && <>{lead} </>}
+              <mark>{fresh ? "รูปแรก" : lead ? words.slice(1).join(" ") : event.name}</mark>
             </h1>
             <p className="mute">
-              {[whenIs(event.dateText), event.dateText].filter(Boolean).join(" · ") || "ยังไม่ได้ใส่วันที่"}
+              {fresh ? "ถ่ายหรือเลือกรูปที่ชอบ แล้วทำเป็นการ์ดได้เลย" : [whenIs(event.dateText), event.dateText].filter(Boolean).join(" · ") || "ยังไม่ได้ใส่วันที่"}
               <br />
-              {event.shareAll ? "แขกสแกน QR ครั้งเดียว เห็นทุกรูปที่ถ่าย" : "แขกสแกน QR รับการ์ดของตัวเอง"}
+              {fresh ? "ชื่อและวันที่ค่อยใส่ทีหลังได้" : event.shareAll ? "ทุกรูปที่ถ่ายขึ้นอัลบั้มเอง" : "ทำการ์ด เก็บไว้เอง ส่งต่อ หรือให้สแกน QR"}
             </p>
-            <button type="button" className="s-big navy" onClick={() => props.onGo(empty ? "setup" : "work")}>
-              {!empty ? "ทำการ์ด" : camera.on ? "ถ่ายรูปแรก" : "ต่อกล้องหรือมือถือ"}
-            </button>
+            {empty && !camera.on ? (
+              <div className="s-begin">
+                <AddPhotos uploads={uploads} camera={hand} className="s-big navy">
+                  {uploads.progress ? `กำลังส่งรูป ${uploads.progress.done + 1} จาก ${uploads.progress.total}` : hand ? "ถ่ายรูป" : "เลือกรูปจากเครื่อง"}
+                </AddPhotos>
+                {hand ? (
+                  <AddPhotos uploads={uploads} className="s-line">
+                    เลือกรูปจากเครื่อง
+                  </AddPhotos>
+                ) : (
+                  <button type="button" className="s-line" onClick={() => props.onGo("setup")}>
+                    ต่อกล้องหรือมือถือ
+                  </button>
+                )}
+                {uploads.failed.length > 0 && (
+                  <p className="bad" role="alert">
+                    ส่งไม่สำเร็จ {uploads.failed.length} รูป{" "}
+                    <button type="button" className="txt" onClick={() => void uploads.upload(uploads.failed)}>
+                      ลองใหม่
+                    </button>
+                  </p>
+                )}
+              </div>
+            ) : (
+              <button type="button" className="s-big navy" onClick={() => props.onGo(empty ? "setup" : "work")}>
+                {empty ? "ถ่ายรูปแรก" : "ทำการ์ด"}
+              </button>
+            )}
             <div className="s-links">
               {empty && owner && (
                 <button type="button" className="txt" onClick={props.onTry}>
@@ -239,16 +279,33 @@ export function HomePane(props: {
               )}
               {owner && (
                 <button type="button" className="txt" onClick={() => setEditing(event)}>
-                  แก้ไขงาน
+                  {fresh ? "ใส่ชื่อและวันที่งาน" : "แก้ไขงาน"}
                 </button>
               )}
-              {!empty && (
+              {!empty && !hand && (
                 <button type="button" className="txt" onClick={() => props.onGo("setup")}>
                   ต่อกล้องหรือมือถือ
                 </button>
               )}
             </div>
-            {owner && (
+            {undated ? (
+              <div className={event.expiresAt ? "s-days on" : "s-days"}>
+                <p>
+                  {event.expiresAt ? (
+                    <>
+                      รูปและอัลบั้มจะลบเองวันที่ <b>{thaiDate(event.expiresAt)}</b> เพราะยังไม่ได้ใส่วันที่จัดงาน
+                    </>
+                  ) : (
+                    `ทดลองฟรี ${TRIAL_PHOTOS} รูป การ์ดมีคำว่า “ตัวอย่าง” และเก็บรูปไว้ 3 วันหลังใส่รูปแรก หรือหลังวันงาน`
+                  )}
+                </p>
+                {event.expiresAt && (
+                  <button type="button" className="s-pill" onClick={() => setEditing(event)}>
+                    ใส่วันที่จัดงาน
+                  </button>
+                )}
+              </div>
+            ) : owner && (
               <p className={soon && !empty ? "small bad" : "small mute"}>
                 {planName(event.plan)}
                 {event.expiresAt && ` · อัลบั้มลบเองวันที่ ${thaiDate(event.expiresAt)}`}
@@ -279,8 +336,8 @@ export function HomePane(props: {
       )}
 
       <div className="s-two">
-        {event && <Checklist eventId={event.id} steps={steps} onGuide={() => props.onGo("guide")} />}
-        {!others.length && forGuests}
+        {event && !fresh && <Checklist eventId={event.id} steps={steps} onGuide={() => props.onGo("guide")} />}
+        {!others.length && !fresh && forGuests}
         {others.length > 0 && (
           <section className="s-others">
             <header>
@@ -300,7 +357,7 @@ export function HomePane(props: {
                     <Face event={e} />
                     <span>
                       <b>{e.name}</b>
-                      <span className="mute">{[e.dateText, e.stripCount ? `ส่งแล้ว ${e.stripCount} ใบ` : `${e.photoCount || 0} รูป`].filter(Boolean).join(" · ")}</span>
+                      <span className="mute">{[e.dateText, e.stripCount ? `การ์ด ${e.stripCount} ใบ` : `${e.photoCount || 0} รูป`].filter(Boolean).join(" · ")}</span>
                     </span>
                     <small className="mute">{whenIs(e.dateText)}</small>
                   </button>
@@ -316,7 +373,7 @@ export function HomePane(props: {
         )}
       </div>
 
-      {others.length > 0 && forGuests}
+      {others.length > 0 && !fresh && forGuests}
 
       {editing && (
         <EventForm
@@ -344,7 +401,7 @@ export function HomePane(props: {
         <Dialog title={`ลบ ${removing.name}`} onClose={() => setRemoving(null)}>
           <div className="stack">
             <p>
-              รูป {removing.photoCount || 0} ใบ การ์ด {removing.stripCount || 0} ใบ และอัลบั้มจะถูกลบถาวร ลิงก์ของแขกจะเปิดไม่ได้ทันที
+              รูป {removing.photoCount || 0} ใบ การ์ด {removing.stripCount || 0} ใบ และอัลบั้มจะถูกลบถาวร QR และลิงก์ที่ส่งไปแล้วจะเปิดไม่ได้ทันที
             </p>
             <button
               type="button"

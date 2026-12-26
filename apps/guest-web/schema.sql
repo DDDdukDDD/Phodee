@@ -41,7 +41,9 @@ CREATE TABLE IF NOT EXISTS events (
   archived_at TEXT,
   -- Phodee: trial | signature | brand | pack | company. Older databases get these from the API itself.
   plan TEXT NOT NULL DEFAULT 'signature',
-  event_kind TEXT NOT NULL DEFAULT 'wedding'
+  event_kind TEXT NOT NULL DEFAULT 'wedding',
+  -- The look of its cards, shared by every device of the team.
+  card_style TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_studio ON events(studio_id, created_at DESC);

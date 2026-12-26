@@ -9,7 +9,7 @@ export type Tab = "home" | "work" | "sent" | "setup" | "guide" | "plans" | "requ
 const MAIN = [
   ["home", "calendar", "งาน"],
   ["work", "card", "ทำการ์ด"],
-  ["sent", "sent", "ส่งแล้ว"],
+  ["sent", "image", "การ์ดของฉัน"],
 ] as const;
 
 /** The three screens of a working day. Drawn across the top, and again at the bottom of a phone. */

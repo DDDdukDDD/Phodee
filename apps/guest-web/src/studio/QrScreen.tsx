@@ -77,7 +77,7 @@ export function SendRow({ sent, main }: { sent: Sent; main?: boolean }) {
 
 /** A phone cannot scan its own screen, so there the card is kept or sent first. The last way used is remembered. */
 const WAY = "189_card_end";
-const phone = () => handheld() && window.matchMedia("(max-width: 699px), (max-height: 499px)").matches;
+export const phone = () => handheld() && window.matchMedia("(max-width: 699px), (max-height: 499px)").matches;
 const readWay = () => {
   try {
     return localStorage.getItem(WAY) === "qr" ? "qr" : "keep";

@@ -56,6 +56,13 @@ export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactN
 
   const template = getCloudTemplate(style || kind.look.style);
   const paper = colour ?? kind.look.paper;
+  const keep = () => saveTried({ name: name.trim(), kind: kind.id, templateId: template.id, paper });
+  // Kept from the first change on, so it follows whichever button on the page leads to signing in.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current) keep();
+    touched.current = true;
+  }, [name, kind.id, template.id, paper]);
   // The picture above already shows the first sample, so the card starts on the next one.
   const samples = [2, 3, 4, 1].map((n) => `/landing/${kind.id}-${n}.jpg`);
   const card = {
@@ -133,7 +140,7 @@ export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactN
           <div className="lp-stage">
             <CardCanvas {...card} template={template} height={690} />
           </div>
-          {props.go(() => saveTried({ name: name.trim(), kind: kind.id, templateId: template.id, paper }))}
+          {props.go(keep)}
           <p className="lp-note">ใช้แค่อีเมล · ลองฟรี 50 รูป</p>
         </div>
       </div>

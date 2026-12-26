@@ -5,6 +5,7 @@
 //   Phase 3: Commercial Admin (Multi-Studio Profiles, R2 Quota Estimator, Retention Policy & Cleanup)
 
 import { expiryFor } from "../../src/lib/event-date";
+import { cardTitle, guestTitle, UNNAMED } from "../../src/lib/unnamed";
 import {
   ACCOUNT_COLUMNS,
   ACCOUNT_TABLES,
@@ -170,6 +171,7 @@ const kindOf = (v: unknown) => (typeof v === "string" && EVENT_KINDS.includes(v)
 const ADDED_COLUMNS: Array<[string, string, string]> = [
   ["events", "plan", "TEXT NOT NULL DEFAULT 'signature'"],
   ["events", "event_kind", "TEXT NOT NULL DEFAULT 'wedding'"],
+  ["events", "card_style", "TEXT NOT NULL DEFAULT ''"],
   ["strips", "scan_count", "INTEGER NOT NULL DEFAULT 0"],
   ["source_photos", "card_count", "INTEGER NOT NULL DEFAULT 0"],
   ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
@@ -225,6 +227,35 @@ function privateKeyUrl(key: string | null | undefined): string | null {
   return key.startsWith("static:") ? key.slice("static:".length) : `/api/media/${key}`;
 }
 
+/** How this event's cards look, as last chosen in Studio. Every device of the team uses the same one. */
+function readStyle(raw: unknown): { at: number; [key: string]: unknown } | null {
+  try {
+    const style = JSON.parse(String(raw || ""));
+    return Number.isFinite(style?.at) ? style : null;
+  } catch {
+    return null;
+  }
+}
+
+function cleanStyle(body: Record<string, any>, at: number) {
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+  return {
+    templateId: sanitizeId(text(body.templateId, 64)),
+    paper: /^#[0-9a-fA-F]{6}$/.test(body.paper) ? body.paper : "",
+    fit: body.fit === "contain" ? "contain" : "cover",
+    tone: sanitizeId(text(body.tone, 40)) || "original",
+    lab: Object.fromEntries(
+      Object.entries(body.lab && typeof body.lab === "object" ? body.lab : {})
+        .filter(([k, v]) => /^[a-zA-Z]{1,20}$/.test(k) && typeof v === "number" && Math.abs(v) <= 1000)
+        .slice(0, 12),
+    ),
+    words: { title: text(body.words?.title, 100), subtitle: text(body.words?.subtitle, 100), footer: text(body.words?.footer, 120) },
+    base: text(body.base, 64),
+    said: text(body.said, 600),
+    at,
+  };
+}
+
 function mapEvent(row: any, env: Env) {
   const pub = r2Base(env);
   return {
@@ -240,7 +271,7 @@ function mapEvent(row: any, env: Env) {
     activeFolder: readFolders(row.folders_json).into,
     shareAll: readFolders(row.folders_json).all,
     showCustomText: Boolean(row.show_custom_text),
-    title: row.title || row.name,
+    title: cardTitle(row.name, row.title),
     subtitle: row.subtitle || row.date_text || "",
     footerText: row.footer_text || "",
     watermarkEnabled: Boolean(row.watermark_enabled),
@@ -253,6 +284,7 @@ function mapEvent(row: any, env: Env) {
     expiresAt: row.expires_at || null,
     plan: planOf(row.plan),
     kind: kindOf(row.event_kind),
+    cardStyle: readStyle(row.card_style),
     createdAt: row.created_at,
     archivedAt: row.archived_at || null,
   };
@@ -304,7 +336,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
 
   const payload = JSON.stringify({
     id: evt.id,
-    title: evt.showCustomText && evt.title ? evt.title : evt.name,
+    title: guestTitle(evt.name, evt.showCustomText ? evt.title : "", "อัลบั้มรูป"),
     dateText: evt.dateText,
     studioCredit: evt.studioCredit,
     themeAccent: evt.themeAccent,
@@ -376,7 +408,7 @@ async function writeMeta(env: Env, evt: ReturnType<typeof mapEvent>, uuid: strin
   const metaJson = JSON.stringify({
     uuid,
     eventId: evt.id,
-    title: evt.showCustomText && evt.title ? evt.title : evt.name,
+    title: guestTitle(evt.name, evt.showCustomText ? evt.title : ""),
     dateText: evt.dateText,
     studioCredit: evt.studioCredit,
     themeAccent: evt.themeAccent,
@@ -608,13 +640,14 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
       sanitizeId(String(body.templateId || "postcard-signature")),
       writeFolders(folders, "", body.shareAll === true),
       body.showCustomText === false ? 0 : 1,
-      text(body.title || name, 80),
+      text(body.title || cardTitle(name), 80),
       text(body.subtitle || dateText, 80),
       text(body.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน", 100),
       body.watermarkEnabled === false ? 0 : 1,
       body.pdpaEnabled === false ? 0 : 1,
       PLAN_DAYS.trial,
-      expiryFor(dateText, PLAN_DAYS.trial),
+      // With no date to count from, the days start at the first photo: nobody loses an event they have not used yet.
+      dateText ? expiryFor(dateText, PLAN_DAYS.trial) : null,
       nowIso(),
       kindOf(body.kind),
     )
@@ -727,7 +760,7 @@ export async function onRequest(context: {
         eventId: evt.id,
         plan: evt.plan,
         bookingUrl: studio?.booking_url || "",
-        title: evt.showCustomText && evt.title ? evt.title : evt.name,
+        title: guestTitle(evt.name, evt.showCustomText ? evt.title : ""),
         dateText: evt.dateText,
         studioCredit: evt.studioCredit,
         themeAccent: evt.themeAccent,
@@ -1045,23 +1078,24 @@ export async function onRequest(context: {
           .first(),
       );
 
-    // -------- First visit: the first event, and the name shown on cards if there is one --------
+    // -------- First visit: the first event, with whatever was tried on the home page --------
     if (method === "POST" && subPath === "/setup") {
       if (session.role !== "owner") return json({ error: "เฉพาะเจ้าของที่ตั้งค่าสตูดิโอได้" }, 403);
       const body = (await request.json().catch(() => ({}))) as Record<string, any>;
       const name = String(body.studioName || "").trim().slice(0, 80);
-      if (!String(body.eventName || "").trim()) return json({ error: "ใส่ชื่องานก่อน" }, 400);
+      const eventName = String(body.eventName || "").trim();
       // Only the first press fills credit_text, so pressing twice cannot make two events.
       const named = await env.DB.prepare(`UPDATE studios SET name = ?, credit_text = ? WHERE id = ? AND name = '' AND credit_text = ''`)
         .bind(name, name || "-", session.studioId)
         .run();
       if (!named.meta?.changes) return json({ error: "ตั้งค่าไว้แล้ว ลองโหลดหน้านี้ใหม่", code: "SETUP_DONE" }, 409);
       const event = await createEvent(env, session.studioId, {
-        name: body.eventName,
+        name: eventName || UNNAMED,
         dateText: body.dateText,
-        kind: body.kind,
-        templateId: body.templateId || "wedding-classic",
-        ...(kindOf(body.kind) !== "wedding" && { footerText: "ขอบคุณที่มาร่วมงาน" }),
+        kind: body.kind || "other",
+        templateId: body.templateId || "arch-strip",
+        // Nothing the person did not write goes on a card that has no name yet.
+        footerText: !eventName ? "" : body.kind === "wedding" ? undefined : "ขอบคุณที่มาร่วมงาน",
       });
       return json({ event, studioName: name }, 201);
     }
@@ -1223,6 +1257,24 @@ export async function onRequest(context: {
       await syncAlbumToR2(env, id);
       const updated = await env.DB.prepare(`SELECT * FROM events WHERE id = ?`).bind(id).first();
       return json({ event: mapEvent(updated, env) });
+    }
+
+    // Helpers dress cards too, so this is not kept to the owner.
+    const styleMatch = subPath.match(/^\/events\/([^/]+)\/style$/);
+    if (method === "POST" && styleMatch) {
+      const id = sanitizeId(styleMatch[1]);
+      const row = await env.DB.prepare(`SELECT card_style FROM events WHERE id = ? AND studio_id = ? AND archived_at IS NULL`)
+        .bind(id, session.studioId)
+        .first<{ card_style: string }>();
+      if (!row) return json({ error: "ไม่พบงานนี้" }, 404);
+      const body = (await request.json().catch(() => null)) as Record<string, any> | null;
+      if (!body || typeof body.templateId !== "string") return json({ error: "ข้อมูลแบบการ์ดไม่ครบ" }, 400);
+      // Always later than the one before, so a device can tell an old answer from a new choice.
+      const at = Math.max(Date.now(), (readStyle(row.card_style)?.at || 0) + 1);
+      await env.DB.prepare(`UPDATE events SET card_style = ? WHERE id = ? AND studio_id = ?`)
+        .bind(JSON.stringify(cleanStyle(body, at)), id, session.studioId)
+        .run();
+      return json({ at });
     }
 
     if (method === "DELETE" && eventPatchMatch) {
@@ -1523,9 +1575,9 @@ export async function onRequest(context: {
 
     if (method === "POST" && evtPhotosMatch) {
       const eventId = sanitizeId(evtPhotosMatch[1]);
-      const evt = await env.DB.prepare(`SELECT folders_json, plan FROM events WHERE id = ? AND studio_id = ?`)
+      const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text, expires_at FROM events WHERE id = ? AND studio_id = ?`)
         .bind(eventId, session.studioId)
-        .first<{ folders_json: string; plan: string }>();
+        .first<{ folders_json: string; plan: string; date_text: string; expires_at: string | null }>();
       if (!evt) return json({ error: "ไม่พบงานนี้" }, 404);
       const full = await trialFull(env, eventId, evt.plan);
       if (full) return full;
@@ -1585,6 +1637,12 @@ export async function onRequest(context: {
           nowIso(),
         )
         .run();
+      if (planOf(evt.plan) === "trial" && !evt.expires_at) {
+        await env.DB.prepare(`UPDATE events SET expires_at = ? WHERE id = ? AND expires_at IS NULL`)
+          .bind(expiryFor(evt.date_text, PLAN_DAYS.trial), eventId)
+          .run();
+        await syncAlbumToR2(env, eventId);
+      }
       await shareNewPhoto(env, eventId, id, url.origin);
 
       return json(
@@ -1674,6 +1732,31 @@ export async function onRequest(context: {
           createdAt: r.created_at,
         })),
       });
+    }
+
+    const delStripMatch = subPath.match(/^\/strips\/([^/]+)$/);
+    if (method === "DELETE" && delStripMatch) {
+      if (session.role !== "owner") return json({ error: "เฉพาะ Owner เท่านั้นที่ลบการ์ดได้" }, 403);
+      const id = sanitizeId(delStripMatch[1]);
+      const row = isSharedPhoto(id)
+        ? null
+        : await env.DB.prepare(`SELECT s.uuid, s.event_id FROM strips s JOIN events e ON e.id = s.event_id WHERE s.id = ? AND e.studio_id = ?`)
+            .bind(id, session.studioId)
+            .first<{ uuid: string; event_id: string }>();
+      if (!row) return json({ error: "ไม่พบการ์ดนี้" }, 404);
+      const printing = await env.DB.prepare(`SELECT id FROM print_queue WHERE strip_uuid = ? AND studio_id = ? AND status = 'printing'`)
+        .bind(row.uuid, session.studioId)
+        .first();
+      if (printing) return json({ error: "การ์ดนี้กำลังพิมพ์ รอพิมพ์เสร็จก่อนแล้วค่อยลบ" }, 409);
+      // Closed at once. "pending" until its files are gone, so clearing out the event finds any left behind.
+      await env.DB.prepare(`UPDATE strips SET deleted_at = 'pending' WHERE id = ?`).bind(id).run();
+      await env.DB.prepare(`UPDATE print_queue SET status = 'cancelled', updated_at = ? WHERE strip_uuid = ? AND studio_id = ? AND status IN ('queued','failed','check')`)
+        .bind(nowIso(), row.uuid, session.studioId)
+        .run();
+      await deleteKeys(env, [`strips/${row.uuid}.jpg`, `meta/${row.uuid}.json`, `prints/${row.uuid}.jpg`]);
+      await env.DB.prepare(`UPDATE strips SET deleted_at = ? WHERE id = ?`).bind(nowIso(), id).run();
+      await syncAlbumToR2(env, row.event_id);
+      return json({ ok: true });
     }
 
     if (method === "POST" && evtStripsMatch) {

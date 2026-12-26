@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
 import { api, TRIAL_PHOTOS, type Plan, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
@@ -54,6 +55,7 @@ export function PlansPane(props: {
   const [buying, setBuying] = useState<(typeof PLANS)[number] | null>(null);
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState("");
+  const [date, setDate] = useState("");
   const [charge, setCharge] = useState("3500");
   const trial = event?.plan === "trial";
   const paid = props.events.filter((e) => e.plan && e.plan !== "trial");
@@ -65,6 +67,7 @@ export function PlansPane(props: {
     if (!event || !buying) return;
     setBusy(true);
     try {
+      if (!event.dateText && date.trim()) await api(`/events/${event.id}`, "PATCH", { dateText: date, ...(!event.subtitle && { subtitle: date }) });
       await api(`/events/${event.id}/plan`, "POST", { plan: buying.id, contact });
       await props.onChanged();
       notify("ส่งคำขอแล้ว เราจะติดต่อกลับเรื่องการจ่ายเงิน");
@@ -219,6 +222,15 @@ export function PlansPane(props: {
               เบอร์โทรหรือ LINE ID ที่ให้เราติดต่อกลับ
               <input id="plan-contact" required minLength={3} maxLength={100} value={contact} onChange={(e) => setContact(e.target.value)} />
             </label>
+            {!event.dateText && (
+              <label className="field">
+                วันที่จัดงาน
+                <input id="plan-date" maxLength={40} placeholder="20 ธันวาคม 2026" value={date} onChange={(e) => setDate(e.target.value)} />
+                <span className={date.trim() && parseEventDate(date) === null ? "small bad" : "small mute"}>
+                  {date.trim() && parseEventDate(date) === null ? "อ่านวันที่ไม่ออก ลองพิมพ์แบบ 20 ธันวาคม 2026" : `ใช้นับ ${buying.days} วันที่เก็บอัลบั้ม ถ้าไม่ใส่จะนับจากวันที่เปิดงานจริง`}
+                </span>
+              </label>
+            )}
             {buying.id === "pack" && <p className="small mute">ถ้าจ่ายแพ็กเหมาไว้แล้วและยังใช้ไม่ครบ 5 งาน ส่งคำขอได้เลย ไม่ต้องจ่ายซ้ำ</p>}
             {trial && <p className="small mute">การ์ดที่ส่งไปก่อนเปิดงานจริงจะยังมีคำว่า “ตัวอย่าง” การ์ดที่ทำหลังจากนั้นจะไม่มี</p>}
             <button className="go" disabled={busy}>

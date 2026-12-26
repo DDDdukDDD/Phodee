@@ -13,17 +13,15 @@ interface Shot {
 const timeOf = (p: Shot) => Date.parse(p.createdAt || "") || 0;
 
 /**
- * The photos for the next card, from those that came in after `since`. A burst with a shot too many gives its
- * latest ones, so a retake replaces the first try; a burst with too few waits for the one after it.
+ * The photos for the next card, from those that came in after `since`. A full set is closed at once, so people who
+ * step in quickly each get their own card; a set to be shot again is dropped with "ไม่ใช้ชุดนี้". A shot too many,
+ * left behind by the last card, is dropped once the next people start; a first burst with too few waits for more.
  */
 export function nextSet<T extends Shot>(photos: T[], since: number, need: number): T[] {
   const waiting = photos.filter((p) => !p.made && timeOf(p) > since).sort((a, b) => timeOf(a) - timeOf(b));
-  let end = 0;
-  while (end < waiting.length) {
-    end++;
-    if (end >= need && end < waiting.length && timeOf(waiting[end]) - timeOf(waiting[end - 1]) > PAUSE) break;
-  }
-  return waiting.slice(0, end).slice(-need);
+  const pause = waiting.findIndex((p, i) => i > 0 && timeOf(p) - timeOf(waiting[i - 1]) > PAUSE);
+  const extra = pause > 0 && pause < need && timeOf(waiting[0]) - since <= PAUSE && photos.some((p) => p.made && timeOf(p) === since);
+  return waiting.slice(extra ? pause : 0).slice(0, need);
 }
 
 const keyOf = (eventId: string) => `189_auto_${eventId}`;

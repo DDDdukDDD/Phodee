@@ -5,7 +5,7 @@ import { AddPhotos, handheld } from "./AddPhotos";
 import { api, ApiError, TRIAL_PHOTOS, type Photo, type Printer, type Role, type StudioEvent, type useLiveList } from "./api";
 import { useAuto } from "./auto";
 import type { CameraFolder } from "./CameraFolder";
-import { keepStyle, ownStyle, ownWords, savedStyle, type CardStyle } from "./cardStyle";
+import { ownStyle, ownWords, savedStyle, useSharedStyle, type CardStyle } from "./cardStyle";
 import { Dialog } from "./Dialog";
 import { FadeImage } from "./FadeImage";
 import { groupPhotos } from "./groups";
@@ -97,7 +97,7 @@ export function WorkPane(props: {
   /** Fewer photos than places, and the team said to repeat them. */
   const [repeat, setRepeat] = useState(false);
   const [copies, setCopies] = useState(0);
-  const [styling, setStyling] = useState(false);
+  const [styling, setStyling] = useState<false | "frame" | "text">(false);
   const [preview, setPreview] = useState("");
   const [previewError, setPreviewError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -136,9 +136,7 @@ export function WorkPane(props: {
     if (was.said !== said) restyle({ words: JSON.parse(said) });
   }, [event.templateId, said]);
 
-  useEffect(() => {
-    keepStyle(event, style);
-  }, [event.id, event.templateId, said, style]);
+  useSharedStyle(event, style, restyle);
 
   const cardInput = useMemo(
     () => ({
@@ -351,6 +349,7 @@ export function WorkPane(props: {
     <div className={styling ? "s-work styling" : "s-work"}>
       {styling ? (
         <StyleTools
+          start={styling}
           style={style}
           onChange={restyle}
           picked={picked}
@@ -590,16 +589,21 @@ export function WorkPane(props: {
           <div className="s-card-foot">
             <div className="s-frame">
               <b>{template.name}</b>
-              <button type="button" className="s-pill" onClick={() => setStyling(true)}>
+              <button type="button" className="s-pill" onClick={() => setStyling("frame")}>
                 <Icon name="brush" />
                 แต่งการ์ด
               </button>
             </div>
+            {!template.plain && !style.words.title && !style.words.subtitle && !style.words.footer && (
+              <button type="button" className="s-plain" onClick={() => setStyling("text")}>
+                ใส่ชื่อหรือข้อความบนการ์ด
+              </button>
+            )}
             <div className="s-auto">
               <label>
                 <span>
                   <b>อัตโนมัติ</b>
-                  <small>{need > 1 ? `ถ่ายครบ ${need} รูป QR ขึ้นเอง` : "ถ่ายแล้ว QR ขึ้นเอง"}</small>
+                  <small>{need > 1 ? `ครบทุก ${need} รูป QR ขึ้นเอง` : "ถ่ายแล้ว QR ขึ้นเอง"}</small>
                 </span>
                 <input
                   id="auto-cards"

@@ -8,7 +8,6 @@ test("a new email gets its own studio, names it once, and comes back to it", asy
   const c = localCloud();
   const mint = await c.signIn("Mint@Studio.com ");
   assert.equal((await mint("GET", "/auth/me")).data.needsSetup, true);
-  assert.equal((await mint("POST", "/setup", { studioName: "Mint", eventName: " " })).status, 400);
   const set = await mint("POST", "/setup", { studioName: "Mint Studio", eventName: "Mint & Ton", kind: "wedding" });
   assert.equal(set.status, 201);
   assert.equal(set.data.event.studioCredit, "Mint Studio");
@@ -244,4 +243,40 @@ test("the name on cards may be left out, and setting up twice still makes one ev
   assert.deepEqual([seen.needsSetup, seen.studioName], [false, ""]);
   assert.equal((await me("POST", "/setup", { eventName: "again" })).status, 409);
   assert.equal((await me("POST", "/events", { name: "ทริป" })).data.event.studioCredit, "");
+});
+
+test("signing up asks nothing: the first event has no name on cards or guest pages, and its days start at the first photo", async () => {
+  const c = localCloud();
+  const me = await c.signIn("new@example.com");
+  const set = await me("POST", "/setup", {});
+  assert.equal(set.status, 201);
+  const { event } = set.data;
+  assert.deepEqual([event.name, event.title, event.subtitle, event.footerText, event.studioCredit, event.kind, event.templateId], ["งานแรกของฉัน", "", "", "", "", "other", "arch-strip"]);
+  assert.equal(event.expiresAt, null, "an event not used yet is not deleted");
+  const now = async () => (await me("GET", "/events")).data.events[0];
+
+  const card = (await me("POST", `/events/${event.id}/strips`, stripForm())).data;
+  const title = async () => (await c.call("GET", `/public/photo/${card.uuid}`)).data.title;
+  assert.equal(await title(), "รูปของคุณ");
+
+  await me("POST", `/events/${event.id}/photos`, photoForm(""));
+  const first = (await now()).expiresAt;
+  const days = (Date.parse(first) - Date.now()) / 864e5;
+  assert.ok(days > 2.9 && days <= 3, String(days));
+  await me("POST", `/events/${event.id}/photos`, photoForm(""));
+  assert.equal((await now()).expiresAt, first, "later photos do not move it");
+
+  // A date alone keeps it unnamed, and moves the deletion day.
+  await me("PATCH", `/events/${event.id}`, { name: event.name, title: "", dateText: "14 กุมภาพันธ์ 2028" });
+  assert.equal((await now()).title, "");
+  assert.ok((await now()).expiresAt > first);
+  await me("PATCH", `/events/${event.id}`, { name: "วันเกิดมะลิ", title: "วันเกิดมะลิ" });
+  assert.equal(await title(), "วันเกิดมะลิ");
+});
+
+test("what was tried on the home page becomes the first event", async () => {
+  const c = localCloud();
+  const me = await c.signIn("tried@example.com");
+  const { event } = (await me("POST", "/setup", { eventName: "HBD ข้าวหอม", kind: "party", templateId: "pop-strip" })).data;
+  assert.deepEqual([event.title, event.kind, event.templateId, event.footerText], ["HBD ข้าวหอม", "party", "pop-strip", "ขอบคุณที่มาร่วมงาน"]);
 });

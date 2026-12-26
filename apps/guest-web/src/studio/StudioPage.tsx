@@ -31,13 +31,11 @@ import "./studio.css";
 import { EVENT, readTab, saveTab } from "./tab";
 import { ToneFilters } from "./ToneFilters";
 import { useUpload } from "./useUpload";
-import { FirstCard, Welcome } from "./Welcome";
+import { Begin, FirstCard } from "./Welcome";
 import { WorkPane, type Look } from "./WorkPane";
 
 export function StudioPage() {
   const [me, setMe] = useState<Session | null | undefined>(undefined);
-  // Set once, straight after signing up: the first card is made before the Studio opens.
-  const [first, setFirst] = useState<StudioEvent | null>(null);
   const [startAt, setStartAt] = useState<Tab | null>(null);
   // When the sign-in runs out mid-event, it is asked for again over the Studio rather than in its place,
   // so the camera keeps its folder and the card keeps its frame. Signing out on purpose clears it.
@@ -56,21 +54,10 @@ export function StudioPage() {
   if (!me) return <SignIn onDone={setMe} />;
   if (me.needsSetup && me.role === "owner") {
     return (
-      <Welcome
-        onDone={(event, studioName) => {
-          setFirst(event);
-          setMe({ ...me, studioName, needsSetup: false });
-        }}
-      />
-    );
-  }
-  if (first) {
-    return (
-      <FirstCard
-        event={first}
-        onStudio={(to) => {
-          setStartAt(to);
-          setFirst(null);
+      <Begin
+        onDone={(studioName) => {
+          setStartAt("home");
+          setMe({ ...me, studioName: studioName || me.studioName, needsSetup: false });
         }}
       />
     );
@@ -316,7 +303,6 @@ function Workspace(props: {
   if (trying && event) {
     return (
       <FirstCard
-        back
         event={event}
         onStudio={(to) => {
           setTrying(false);
@@ -367,6 +353,7 @@ function Workspace(props: {
             role={role}
             studioName={props.studioName}
             camera={camera}
+            uploads={uploads}
             total={total}
             onOpen={choose}
             onGo={go}
@@ -415,6 +402,8 @@ function Workspace(props: {
             printer={printer}
             onJobsChanged={loadPrints}
             onWork={() => go("work")}
+            owner={owner}
+            onRemoved={() => Promise.all([strips.refresh(), photos.refresh(), loadEvents(true), loadPrints()])}
             notify={notify}
             opened={event.scannedCount || 0}
           />

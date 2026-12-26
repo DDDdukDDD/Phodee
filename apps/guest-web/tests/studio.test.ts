@@ -111,3 +111,54 @@ test("photos taken together make one group", () => {
   assert.deepEqual(groupPhotos([at(0), at(90), at(100)]).map((g) => g.items.length), [1, 2]);
   assert.deepEqual(groupPhotos([]), []);
 });
+
+for (const oldSchema of [false, true]) {
+  test(`the look of the cards is shared by the team's devices (${oldSchema ? "old" : "new"} database)`, async () => {
+    const cloud = localCloud({ oldSchema });
+    const own = await cloud.signUp("a@x.co");
+    const other = await cloud.signUp("b@x.co", "Other");
+    const path = `/events/${own.event.id}/style`;
+    const kept = async () => (await own("GET", "/events")).data.events[0].cardStyle;
+    assert.equal(await kept(), null);
+    const look = { templateId: "film-4", paper: "#0B1B2B", fit: "contain", tone: "warm", lab: { warmth: 12, bad: "x" }, words: { title: "ก", subtitle: "", footer: "ข" }, base: "arch-3", said: "{}", extra: 1 };
+    const { code } = (await own("POST", "/phone-link", { eventId: own.event.id })).data;
+    const phone = await cloud.call("POST", "/auth/phone", { code });
+    const first = await cloud.call("POST", path, look, phone.cookie);
+    assert.equal(first.status, 200);
+    const { extra: _, ...same } = look;
+    assert.deepEqual(await kept(), { ...same, lab: { warmth: 12 }, at: first.data.at });
+    const second = await own("POST", path, { ...look, paper: "red; }" });
+    assert.ok(second.data.at > first.data.at);
+    assert.equal((await kept()).paper, "");
+    assert.equal((await other("POST", path, look)).status, 404);
+    assert.equal((await cloud.call("POST", path, look)).status, 401);
+    assert.equal((await own("POST", path, {})).status, 400);
+  });
+}
+
+test("the owner deletes a card: its link closes, its print is cancelled, the photo stays", async () => {
+  const cloud = localCloud();
+  const own = await cloud.signUp("a@x.co");
+  const other = await cloud.signUp("b@x.co", "Other");
+  const base = `/events/${own.event.id}`;
+  await own("POST", `${base}/photos`, photoForm(""));
+  const a = (await own("POST", `${base}/strips`, stripForm())).data;
+  const b = (await own("POST", `${base}/strips`, stripForm())).data;
+  const { code } = (await own("POST", "/phone-link", { eventId: own.event.id })).data;
+  const phone = await cloud.call("POST", "/auth/phone", { code });
+  assert.equal((await cloud.call("DELETE", `/strips/${a.id}`, undefined, phone.cookie)).status, 403);
+  assert.equal((await other("DELETE", `/strips/${a.id}`)).status, 404);
+  const job = (id: string, status: string) =>
+    cloud.sqlite
+      .prepare("INSERT INTO print_queue (id, studio_id, event_id, strip_uuid, print_r2_key, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'x', ?, '', '')")
+      .run(id, own.studioId, own.event.id, a.uuid, status);
+  job("p1", "printing");
+  assert.equal((await own("DELETE", `/strips/${a.id}`)).status, 409);
+  cloud.sqlite.prepare("UPDATE print_queue SET status = 'queued'").run();
+  assert.equal((await own("DELETE", `/strips/${a.id}`)).status, 200);
+  assert.equal((cloud.sqlite.prepare("SELECT status FROM print_queue").get() as any).status, "cancelled");
+  assert.deepEqual((await own("GET", `${base}/strips`)).data.strips.map((s: any) => s.uuid), [b.uuid]);
+  assert.equal((await cloud.call("GET", `/public/photo/${a.uuid}`)).status, 410);
+  assert.equal((await cloud.call("GET", `/public/photo/${b.uuid}`)).status, 200);
+  assert.equal((await own("GET", `${base}/photos`)).data.photos.length, 1);
+});
