@@ -40,7 +40,16 @@ export function PaperDots({ style, accent, onChange }: { style: CardStyle; accen
   );
 }
 
-/** Frame, colour and tone beside the card, changed with one press while the photos stay in view. */
+const KINDS = [
+  ["frame", "แบบ"],
+  ["paper", "สีพื้น"],
+  ["tone", "โทนรูป"],
+] as const;
+type Kind = (typeof KINDS)[number][0];
+/** Kept while the screen is turned or automatic mode puts the tools away. */
+let lastKind: Kind = "frame";
+
+/** Frame, colour and tone beside the card. One kind is open at a time, in a space of one height, so nothing crowds or jumps. */
 export function QuickStyle(props: {
   style: CardStyle;
   onChange: (part: Partial<CardStyle>) => void;
@@ -49,8 +58,11 @@ export function QuickStyle(props: {
   examples: Array<{ src: string }>;
   accent?: string;
   logo?: string;
-  onOpen: (part: "text" | "place" | "tone") => void;
+  onOpen: (part: "text" | "place") => void;
+  /** Left out while there is nothing to take back. */
+  onUndo?: () => void;
 }) {
+  const [picking, setPicking] = useState<Kind>(lastKind);
   const { style, onChange, picked, sample } = props;
   const template = getCloudTemplate(style.templateId);
   const at = CLOUD_TEMPLATES.findIndex((t) => t.id === template.id);
@@ -67,30 +79,43 @@ export function QuickStyle(props: {
     const box = row.current;
     const on = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (box && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
-  }, [template.id]);
+  }, [template.id, picking]);
+  const kinds = KINDS.filter(([k]) => k !== "paper" || !template.plain);
+  const kind = kinds.some(([k]) => k === picking) ? picking : "frame";
 
   return (
     <div className="s-quick">
-      <div className="s-step">
-        <button type="button" aria-label="แบบก่อนหน้า" title="แบบก่อนหน้า" onClick={() => step(-1)}>
-          ‹
-        </button>
-        <b role="status">{template.name}</b>
-        <button type="button" aria-label="แบบถัดไป" title="แบบถัดไป" onClick={() => step(1)}>
-          ›
-        </button>
+      <div className="s-kinds" role="group" aria-label="แต่งการ์ด">
+        {kinds.map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setPicking((lastKind = k))}>
+            {label}
+          </button>
+        ))}
       </div>
-      <div className="s-row" ref={row}>
-        <CardChoices
-          value={template.id}
-          onChange={(templateId) => onChange({ templateId })}
-          photos={photos.length ? photos : props.examples}
-          look={{ paper, fit, filter: tone, branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo } }}
-        />
-      </div>
-      {!template.plain && <PaperDots style={style} accent={props.accent} onChange={onChange} />}
-      <div className="s-row">
-        <TonePicker photo={(picked[0] || sample)?.thumbUrl || props.examples[0]?.src} value={style.tone} onChange={(t) => onChange({ tone: t })} />
+      <div className="s-kind">
+        {kind === "frame" && (
+          <>
+            <div className="s-step">
+              <button type="button" aria-label="แบบก่อนหน้า" title="แบบก่อนหน้า" onClick={() => step(-1)}>
+                ‹
+              </button>
+              <b role="status">{template.name}</b>
+              <button type="button" aria-label="แบบถัดไป" title="แบบถัดไป" onClick={() => step(1)}>
+                ›
+              </button>
+            </div>
+            <div className="s-row" ref={row}>
+              <CardChoices
+                value={template.id}
+                onChange={(templateId) => onChange({ templateId })}
+                photos={photos.length ? photos : props.examples}
+                look={{ paper, fit, filter: tone, branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo } }}
+              />
+            </div>
+          </>
+        )}
+        {kind === "paper" && <PaperDots style={style} accent={props.accent} onChange={onChange} />}
+        {kind === "tone" && <TonePicker photo={(picked[0] || sample)?.thumbUrl || props.examples[0]?.src} value={style.tone} onChange={(t) => onChange({ tone: t })} />}
       </div>
       <div className="s-more">
         {!template.plain && (
@@ -101,8 +126,8 @@ export function QuickStyle(props: {
         <button type="button" className="s-pill" disabled={!picked.length} onClick={() => props.onOpen("place")}>
           จัดรูป
         </button>
-        <button type="button" className="s-pill s-only" aria-label="ปรับละเอียด" title="ปรับแสงและสีละเอียด" onClick={() => props.onOpen("tone")}>
-          <Icon name="brush" />
+        <button type="button" className="s-pill s-only" aria-label="ย้อนกลับ" title="ย้อนกลับ (Ctrl+Z)" disabled={!props.onUndo} onClick={props.onUndo}>
+          <Icon name="back" />
         </button>
       </div>
     </div>

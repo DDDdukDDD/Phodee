@@ -338,7 +338,9 @@ export function WorkPane(props: {
   const hint = !picked.length
     ? "แตะรูปเพื่อเริ่ม"
     : missing
-      ? `เลือกแล้ว ${picked.length} จาก ${need} รูป`
+      ? quick
+        ? `เลือก ${picked.length}/${need} รูป`
+        : `เลือกแล้ว ${picked.length} จาก ${need} รูป`
       : need === 1
         ? "เลือกรูปแล้ว"
         : `ครบ ${need} รูปแล้ว`;
@@ -577,11 +579,6 @@ export function WorkPane(props: {
           <div className="s-card-head">
             <span role="status">{hint}</span>
             <div>
-              {quick && history.canUndo && (
-                <button type="button" className="s-pill s-only" aria-label="ย้อนกลับ" title="ย้อนกลับ (Ctrl+Z)" onClick={history.undo}>
-                  <Icon name="back" />
-                </button>
-              )}
               {picked.length > 0 && (!auto.on || auto.held) && (
                 <button type="button" className="s-pill" onClick={() => choose([])}>
                   เลือกใหม่
@@ -625,6 +622,7 @@ export function WorkPane(props: {
                 accent={event.themeAccent}
                 logo={event.logoCardUrl || ""}
                 onOpen={setStyling}
+                onUndo={history.canUndo ? history.undo : undefined}
               />
             ) : (
               <div className="s-frame">
@@ -683,7 +681,8 @@ export function WorkPane(props: {
                 </div>
               )}
             </div>
-            {canPrint && (
+            {/* Nothing can be printed until the card is full, and both rows together push the main button off a short screen. */}
+            {canPrint && !(picked.length > 0 && missing > 0 && !repeat) && (
               <div className="s-frame">
                 <b role="status">{copies ? `พิมพ์ ${copies} แผ่น` : "ไม่พิมพ์"}</b>
                 <span>

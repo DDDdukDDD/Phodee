@@ -22,6 +22,8 @@ import { whenIs } from "./when";
 function Face({ event: e, big }: { event: StudioEvent; big?: boolean }) {
   const photo = e.coverUrl || e.photoUrl;
   if (e.archivedAt) return <span className="s-face mute">ลบรูปแล้ว</span>;
+  // Shown large, the small copy would be blurred: it only holds the place until the full photo is in.
+  if (photo && big && !e.coverUrl && e.photoFullUrl) return <img key={e.photoFullUrl} className="s-face" src={e.photoFullUrl} style={{ backgroundImage: `url("${photo}")` }} alt="" />;
   if (photo) return <img className="s-face" src={photo} alt="" loading={big ? undefined : "lazy"} />;
   if (e.cardUrl) return <img className="s-face card" src={e.cardUrl} alt="" loading={big ? undefined : "lazy"} />;
   return <span className="s-face mute">{big ? "ปกอัลบั้มจะเป็นรูปแรกของงาน" : <Icon name="image" />}</span>;

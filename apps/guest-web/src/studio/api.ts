@@ -41,6 +41,8 @@ export interface StudioEvent {
   stripCount?: number;
   /** Newest photo and newest card, shown when no cover is chosen. */
   photoUrl?: string | null;
+  /** The same photo at full size, for where it is shown large. */
+  photoFullUrl?: string | null;
   cardUrl?: string | null;
   /** "first" for the free first event, "trial" for later ones until they are paid for; then the package bought. */
   plan?: Plan;

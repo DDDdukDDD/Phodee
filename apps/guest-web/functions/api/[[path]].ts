@@ -1257,6 +1257,7 @@ async function answer(context: {
            (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%') AS strip_count,
            (SELECT COUNT(*) FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' AND s.scan_count > 0) AS scanned_count,
            (SELECT p.thumb_key FROM source_photos p WHERE p.event_id = e.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS last_thumb,
+           (SELECT p.r2_key FROM source_photos p WHERE p.event_id = e.id ORDER BY p.created_at DESC, p.id DESC LIMIT 1) AS last_photo,
            (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip,
            (SELECT r.plan FROM plan_requests r WHERE r.event_id = e.id AND r.status = 'waiting') AS asked_plan
          FROM events e
@@ -1277,6 +1278,7 @@ async function answer(context: {
         stripCount: Number(r.strip_count || 0),
         scannedCount: Number(r.scanned_count || 0),
         photoUrl: privateKeyUrl(r.last_thumb),
+        photoFullUrl: privateKeyUrl(r.last_photo),
         cardUrl: publicKeyUrl(r.last_strip, r2Base(env)),
         askedPlan: r.asked_plan || null,
       }));
