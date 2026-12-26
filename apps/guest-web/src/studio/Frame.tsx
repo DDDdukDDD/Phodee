@@ -56,7 +56,7 @@ function Account(props: { role: Role; studioName: string; asks: number; admin: b
     >
       <p className="s-who">
         <b>{shown}</b>
-        <span className="mute">{owner ? "เจ้าของ" : `ผู้ช่วยของ ${props.studioName}`}</span>
+        <span className="mute">{owner ? "เจ้าของ" : props.studioName ? `ผู้ช่วยของ ${props.studioName}` : "ผู้ช่วย"}</span>
       </p>
       {props.admin && (
         <Item onClick={() => props.onGo("requests")}>
@@ -75,7 +75,7 @@ function Account(props: { role: Role; studioName: string; asks: number; admin: b
             id="my-name"
             maxLength={30}
             autoComplete="off"
-            placeholder={owner ? props.studioName : "ผู้ช่วย"}
+            placeholder={owner ? props.studioName || "ชื่อของคุณ" : "ผู้ช่วย"}
             value={name}
             onChange={(e) => {
               setName(e.target.value);

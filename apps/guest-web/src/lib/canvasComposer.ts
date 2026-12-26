@@ -1,5 +1,5 @@
-import QRCode from "qrcode";
-import type { CloudTemplate } from "./templates";
+import { isColour } from "./papers";
+import { coloursOf, type CardFont, type CloudTemplate, type PhotoSlot, type WordSpec } from "./templates";
 
 // From source, because the website is built without building the shared package first.
 import { DEFAULT_CROP, placePhoto, type SlotAdjustment } from "../../../../packages/shared/src/crop";
@@ -18,7 +18,6 @@ export const DEFAULT_CLOUD_LAB: CloudPhotoLab = {
 };
 
 export interface CloudBranding {
-  showCustomText: boolean;
   title: string;
   subtitle: string;
   footerText: string;
@@ -31,38 +30,12 @@ export interface CloudBranding {
   sample?: boolean;
 }
 
-/** Dark words on a light colour, white words on a dark one. */
-export function inkOn(hex: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex || "");
-  if (!m) return "#1A1917";
-  const n = parseInt(m[1], 16);
-  const lin = (v: number) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-  return lum > 0.4 ? "#1A1917" : "#FFFFFF";
-}
-
 export interface ResizedUpload {
   fullBlob: Blob;
   thumbBlob: Blob;
   width: number;
   height: number;
   filename: string;
-}
-
-function hasThai(str: string): boolean {
-  return /[\u0E00-\u0E7F]/.test(str);
-}
-
-function fitFontSize(text: string, baseSize: number, maxWidth: number, isThai: boolean): number {
-  if (!text) return baseSize;
-  const visibleLen = isThai ? text.replace(/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/g, "").length : text.length;
-  const factor = isThai ? 0.56 : 0.62;
-  const est = visibleLen * baseSize * factor;
-  if (est <= maxWidth) return baseSize;
-  return Math.max(16, Math.floor((baseSize * maxWidth) / est));
 }
 
 async function decodeToCanvasBitmap(file: Blob): Promise<{
@@ -148,7 +121,7 @@ function loadImageUrl(url: string): Promise<HTMLImageElement> {
   recent.delete(url);
   recent.set(url, known);
   known.catch(() => recent.delete(url));
-  if (recent.size > 8) recent.delete(recent.keys().next().value!);
+  if (recent.size > 12) recent.delete(recent.keys().next().value!);
   return known;
 }
 
@@ -215,74 +188,17 @@ function drawSlotPhoto(
   ctx.drawImage(photo.canvas, rect.x + (rect.width - width) / 2, rect.y + (rect.height - height) / 2);
 }
 
-function drawBrandingText(
-  ctx: CanvasRenderingContext2D,
-  area: { x: number; y: number; width: number; height: number; align: "left" | "center"; coverBg: string },
-  branding: CloudBranding
-) {
-  if (!branding.showCustomText) return;
-  const { width, height, align, coverBg } = area;
-  const isLandscapeBar = width >= 1000 && height <= 210;
-  const isWide = width >= 600;
-
-  ctx.save();
-  ctx.fillStyle = coverBg || "#FAF7F2";
-  ctx.fillRect(area.x, area.y, width, height);
-
-  const maxTextW = width - 16;
-  const titleBase = isLandscapeBar ? 54 : isWide ? 68 : 44;
-  const subBase = isLandscapeBar ? 28 : isWide ? 36 : 25;
-  const footerBase = isLandscapeBar ? 26 : isWide ? 34 : 23;
-
-  const title = branding.title || "";
-  const subtitle = branding.subtitle || "";
-  const footer = branding.footerText || "";
-
-  const titleThai = hasThai(title);
-  const subThai = hasThai(subtitle);
-  const footerThai = hasThai(footer);
-
-  const titleSize = fitFontSize(title, titleBase, maxTextW, titleThai);
-  const subSize = fitFontSize(subtitle, subBase, maxTextW, subThai);
-  const footerSize = fitFontSize(footer, footerBase, maxTextW, footerThai);
-
-  const x = align === "center" ? area.x + width / 2 : area.x + 6;
-  ctx.textAlign = align;
-  ctx.textBaseline = "alphabetic";
-
-  const titleY = area.y + (isLandscapeBar ? Math.round(height * 0.36) : Math.round(height * 0.31));
-  const subY = area.y + (isLandscapeBar ? Math.round(height * 0.62) : Math.round(titleY - area.y + titleSize * 0.72 + 12));
-  const footerY = area.y + (isLandscapeBar ? Math.round(height * 0.89) : Math.round(height * 0.84));
-
-  const serifStack = '"Cormorant Garamond", Georgia, "Times New Roman", serif';
-  const thaiSerifStack = '"Noto Serif Thai", "Leelawadee UI", Tahoma, serif';
-  const sansStack = '"IBM Plex Sans Thai", "Leelawadee UI", Tahoma, sans-serif';
-
-  ctx.fillStyle = "#1A1917";
-  ctx.font = `500 ${titleSize}px ${titleThai ? thaiSerifStack : serifStack}`;
-  ctx.fillText(title, x, titleY, maxTextW);
-
-  ctx.fillStyle = "#4F4A42";
-  ctx.font = `500 ${subSize}px ${sansStack}`;
-  ctx.fillText(subtitle, x, subY, maxTextW);
-
-  ctx.fillStyle = "#3E3932";
-  ctx.font = `500 ${footerSize}px ${sansStack}`;
-  ctx.fillText(footer, x, footerY, maxTextW);
-
-  ctx.restore();
-}
-
 export interface CardInput {
   template: CloudTemplate;
   photoUrls: string[];
-  guestUrl: string;
   fit: "cover" | "contain";
   /** One for each photo; without it the default crop is used. */
   crops?: Array<SlotAdjustment | undefined>;
   filter: CloudPhotoFilter;
   photoLab: CloudPhotoLab;
   branding: CloudBranding;
+  /** Background colour chosen for the card. Without it the frame keeps its own. */
+  paper?: string;
 }
 
 export async function composeStripInBrowser(params: CardInput): Promise<{ printBlob: Blob; stripBlob: Blob; stripDataUrl: string; printWidth: number; printHeight: number }> {
@@ -297,6 +213,11 @@ export async function previewCard(params: CardInput): Promise<string> {
   const { strip } = params.template.plain ? await drawPlain(params, 1400) : await drawCard(params);
   if (params.branding.sample) stampSample(strip);
   return strip.toDataURL("image/jpeg", 0.78);
+}
+
+/** The same card, small, for choosing between designs. */
+export async function smallCard(params: CardInput, height: number): Promise<HTMLCanvasElement> {
+  return drawOne(params, height / params.template.height);
 }
 
 /** Diagonal "ตัวอย่าง · Phodee" across the whole card, faint enough to see the photo, plain enough not to crop out. */
@@ -336,176 +257,150 @@ async function drawPlain(params: CardInput, maxEdge = Infinity): Promise<{ print
 
   // Borderless paper is 6×4, so other shapes lose a little at the edges in print only.
   const wide = width >= height;
-  const print = newCanvas(wide ? template.canvasWidth : template.canvasHeight, wide ? template.canvasHeight : template.canvasWidth);
+  const print = newCanvas(wide ? template.width : template.height, wide ? template.height : template.width);
   const place = placePhoto(width, height, print.canvas.width, print.canvas.height, DEFAULT_CROP);
   print.ctx.imageSmoothingQuality = "high";
   print.ctx.drawImage(strip.canvas, place.x, place.y, place.width, place.height);
   return { print: print.canvas, strip: strip.canvas };
 }
 
-async function drawCard(params: CardInput): Promise<{ print: HTMLCanvasElement; strip: HTMLCanvasElement }> {
-  const { template, photoUrls, guestUrl, fit, crops = [], filter, photoLab, branding } = params;
-  // Canvas does not trigger font loading, so ask for the exact faces the card uses.
-  const words = `${branding.title} ${branding.subtitle} ${branding.footerText} ${branding.watermarkText || ""}`;
-  await Promise.all(
-    ['500 40px "Cormorant Garamond"', '500 40px "Noto Serif Thai"', '500 24px "IBM Plex Sans Thai"', '600 24px "IBM Plex Sans Thai"'].map(
-      (font) => document.fonts?.load(font, words).catch(() => [])
-    )
-  );
+const FONTS: Record<CardFont, [weight: number, stack: string]> = {
+  serif: [500, '"Cormorant Garamond", "Noto Serif Thai", Georgia, serif'],
+  sans: [600, '"Anuphan", "Leelawadee UI", Tahoma, sans-serif'],
+  script: [700, '"Charm", "Noto Serif Thai", cursive'],
+  display: [400, '"Chonburi", "Noto Serif Thai", serif'],
+  hand: [600, '"Mali", "Anuphan", cursive'],
+};
+const fontOf = (font: CardFont, size: number) => `${FONTS[font][0]} ${size}px ${FONTS[font][1]}`;
 
-  const canvas = document.createElement("canvas");
-  canvas.width = template.canvasWidth;
-  canvas.height = template.canvasHeight;
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#FFFFFF";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Preload unique photo URLs + frame PNG
-  const uniqueUrls = Array.from(new Set(photoUrls));
-  const loadedEntries = await Promise.all(uniqueUrls.map(async (u) => [u, await loadImageUrl(u)] as const));
-  const imgMap = new Map<string, HTMLImageElement>(loadedEntries);
-  if (template.brand) {
-    await drawBrand(ctx, params, imgMap);
-    return cutStrip(canvas, template, branding);
-  }
-  const frameImg = await loadImageUrl(template.frameUrl);
-
-  // Draw photos into each strip's slots
-  for (const strip of template.strips) {
-    const matteBg = strip.textArea?.coverBg || "#FAF7F2";
-    for (let i = 0; i < strip.photoSlots.length; i++) {
-      const slot = strip.photoSlots[i];
-      const url = photoUrls[i % photoUrls.length];
-      const img = imgMap.get(url);
-      const at = { ...(crops[i % photoUrls.length] || DEFAULT_CROP), fit };
-      if (img) drawSlotPhoto(ctx, img, slot, at, matteBg, filter, photoLab);
-    }
-  }
-
-  // Draw PNG frame overlay
-  ctx.drawImage(frameImg, 0, 0, template.canvasWidth, template.canvasHeight);
-
-  // Draw custom branding text + scannable QR code
-  for (const strip of template.strips) {
-    drawBrandingText(ctx, strip.textArea, branding);
-
-    const qrCanvas = document.createElement("canvas");
-    await QRCode.toCanvas(qrCanvas, guestUrl || "https://www.phodee.com", {
-      width: strip.qrSlot.width,
-      margin: 1,
-      color: { dark: "#1F2937", light: "#FFFFFF" },
-    });
-    ctx.drawImage(qrCanvas, strip.qrSlot.x, strip.qrSlot.y, strip.qrSlot.width, strip.qrSlot.height);
-  }
-
-  return cutStrip(canvas, template, branding);
+/** Where a title breaks in two: at the space nearest its middle. */
+function halves(text: string): string[] {
+  const spaces = [...text.matchAll(/\s+/g)].map((m) => m.index);
+  if (!spaces.length) return [text];
+  const at = spaces.reduce((best, i) => (Math.abs(i - text.length / 2) < Math.abs(best - text.length / 2) ? i : best));
+  return [text.slice(0, at).trim(), text.slice(at).trim()];
 }
 
-/** The event's colour behind everything, its logo under the photos, words in a colour that reads on it. */
-async function drawBrand(ctx: CanvasRenderingContext2D, params: CardInput, imgMap: Map<string, HTMLImageElement>) {
-  const { template, photoUrls, guestUrl, fit, crops = [], filter, photoLab, branding } = params;
-  const paper = /^#[0-9a-f]{6}$/i.test(branding.accent || "") ? branding.accent! : "#9E7C44";
-  const ink = inkOn(paper);
-  ctx.fillStyle = paper;
-  ctx.fillRect(0, 0, template.canvasWidth, template.canvasHeight);
+function write(ctx: CanvasRenderingContext2D, raw: string, spec: WordSpec, ink: string) {
+  const text = raw.trim();
+  if (!text) return;
+  const fit = (lines: string[], size: number) => {
+    ctx.font = fontOf(spec.font, size);
+    return Math.min(size, (size * spec.width) / Math.max(...lines.map((l) => ctx.measureText(l).width)));
+  };
+  ctx.save();
+  let lines = [text];
+  let size = fit(lines, spec.size);
+  if (spec.twoLines && size < spec.size * 0.72) {
+    const two = halves(text);
+    const smaller = fit(two, spec.size * 0.58);
+    if (two.length === 2 && smaller > size) [lines, size] = [two, smaller];
+  }
+  ctx.font = fontOf(spec.font, size);
+  ctx.fillStyle = spec.colour || (ink === "#FFFFFF" && spec.onDark) || ink;
+  ctx.textAlign = spec.align || "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.translate(spec.x, spec.y);
+  if (spec.turn) ctx.rotate((spec.turn * Math.PI) / 180);
+  const gap = size * 1.28;
+  // Thai letters stand about 0.6 of the size above the line, with marks over that.
+  lines.forEach((line, i) => ctx.fillText(line, 0, size * 0.3 + (i - (lines.length - 1) / 2) * gap));
+  ctx.restore();
+}
+
+/** Drawings by design and colour. They are tiny files made here, so nothing is fetched. */
+const drawings = new Map<string, Promise<HTMLImageElement>>();
+function drawing(key: string, t: CloudTemplate, body: string): Promise<HTMLImageElement> {
+  const known = drawings.get(key);
+  if (known) return known;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${t.width}" height="${t.height}" viewBox="0 0 ${t.width} ${t.height}">${body}</svg>`;
+  const made = fetchImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  drawings.set(key, made);
+  if (drawings.size > 60) drawings.delete(drawings.keys().next().value!);
+  return made;
+}
+
+function shapeOf(ctx: CanvasRenderingContext2D, { arch, round = 0 }: PhotoSlot, x: number, y: number, w: number, h: number, scale: number) {
+  ctx.beginPath();
+  if (arch) {
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x, y + w / 2);
+    ctx.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0);
+    ctx.lineTo(x + w, y + h);
+    ctx.closePath();
+  } else if (round) ctx.roundRect(x, y, w, h, round * scale);
+  else ctx.rect(x, y, w, h);
+}
+
+/** One card at any size: paper, the drawing under the photos, the photos, the drawing over them, then the words. */
+async function drawOne(params: CardInput, scale = 1): Promise<HTMLCanvasElement> {
+  const { template: t, photoUrls, fit, crops = [], filter, photoLab, branding } = params;
+  const { width, height } = t;
+  const { canvas, ctx } = newCanvas(width * scale, height * scale);
+  ctx.imageSmoothingQuality = "high";
+  if (t.plain) {
+    drawSlotPhoto(ctx, await loadImageUrl(photoUrls[0]), { x: 0, y: 0, width: canvas.width, height: canvas.height }, crops[0] || DEFAULT_CROP, "#FFFFFF", filter, photoLab, scale);
+    return canvas;
+  }
+  const { paper, ink } = coloursOf(t, isColour(params.paper) ? params.paper : "", isColour(branding.accent) ? branding.accent : "");
   // A logo that cannot be opened leaves the words to carry the card.
-  const logo = branding.logoUrl ? await loadImageUrl(branding.logoUrl).catch(() => null) : null;
-  const sans = '"IBM Plex Sans Thai", "Leelawadee UI", Tahoma, sans-serif';
+  const logo = t.logo && branding.logoUrl ? await loadImageUrl(branding.logoUrl).catch(() => null) : null;
+  const words = (logo && t.besideLogo) || t.words!;
+  const said = { title: branding.title || "", date: branding.subtitle || "", thanks: branding.footerText || "" };
+  const credit = (branding.watermarkText || "").trim();
+  const layer = (when: "under" | "over") => (t[when] ? drawing(`${t.id} ${when} ${paper}`, t, t[when]({ paper, ink })) : null);
+  // Canvas does not trigger font loading, so ask for the exact faces the card uses.
+  const [under, over, ...photos] = await Promise.all([
+    layer("under"),
+    layer("over"),
+    ...t.slots.map((_, i) => loadImageUrl(photoUrls[i % photoUrls.length])),
+    ...(["title", "date", "thanks"] as const).map((k) => document.fonts?.load(fontOf(words[k].font, 40), said[k] || "ก").then(() => null, () => null)),
+    document.fonts?.load(fontOf("sans", 40), credit || "ก").then(() => null, () => null),
+  ]);
 
-  for (const strip of template.strips) {
-    for (let i = 0; i < strip.photoSlots.length; i++) {
-      const slot = strip.photoSlots[i];
-      const img = imgMap.get(photoUrls[i % photoUrls.length]);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(slot.x - 6, slot.y - 6, slot.width + 12, slot.height + 12);
-      const at = { ...(crops[i % photoUrls.length] || DEFAULT_CROP), fit };
-      if (img) drawSlotPhoto(ctx, img, slot, at, "#FFFFFF", filter, photoLab);
-    }
-
-    // Without a logo, the title takes its place, larger.
-    const words = strip.logoSlot && !logo
-      ? { ...strip.textArea, y: strip.logoSlot.y, height: strip.textArea.y + strip.textArea.height - strip.logoSlot.y }
-      : strip.textArea;
-    if (logo && strip.logoSlot) {
-      const box = strip.logoSlot;
-      const s = Math.min(box.width / logo.naturalWidth, box.height / logo.naturalHeight);
-      const w = logo.naturalWidth * s;
-      const h = logo.naturalHeight * s;
-      ctx.drawImage(logo, box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, w, h);
-    }
-
-    if (branding.showCustomText) {
-      const cx = words.x + words.width / 2;
-      const maxW = words.width - 16;
-      const lines = [
-        { text: branding.title || "", base: logo ? 52 : 68, weight: 600, alpha: 1 },
-        { text: branding.subtitle || "", base: 32, weight: 500, alpha: 0.92 },
-        { text: branding.footerText || "", base: 28, weight: 500, alpha: 0.85 },
-      ].filter((l) => l.text.trim());
-      const sizes = lines.map((l) => fitFontSize(l.text, l.base, maxW, hasThai(l.text)));
-      const gap = 14;
-      const total = sizes.reduce((a, s) => a + s, 0) + gap * Math.max(0, lines.length - 1);
-      let y = words.y + Math.max(0, (words.height - total) / 2);
-      ctx.save();
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillStyle = ink;
-      lines.forEach((l, i) => {
-        ctx.globalAlpha = l.alpha;
-        ctx.font = `${l.weight} ${sizes[i]}px ${sans}`;
-        ctx.fillText(l.text, cx, y, maxW);
-        y += sizes[i] + gap;
-      });
-      ctx.restore();
-    }
-
-    // The code sits on a white square so every phone can read it, with a short line beside it.
-    const q = strip.qrSlot;
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(q.x - 6, q.y - 6, q.width + 12, q.height + 12);
-    const qrCanvas = document.createElement("canvas");
-    await QRCode.toCanvas(qrCanvas, guestUrl || "https://www.phodee.com", {
-      width: q.width,
-      margin: 0,
-      color: { dark: "#1F2937", light: "#FFFFFF" },
-    });
-    ctx.drawImage(qrCanvas, q.x, q.y, q.width, q.height);
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (under) ctx.drawImage(under, 0, 0, canvas.width, canvas.height);
+  t.slots.forEach((slot, i) => {
+    const [w, h] = [slot.width * scale, slot.height * scale];
+    // Drawn on its own first, so a tilted or arched photo keeps its colours and crop.
+    const one = newCanvas(w, h);
+    const at = { ...(crops[i % photoUrls.length] || DEFAULT_CROP), fit };
+    drawSlotPhoto(one.ctx, photos[i]!, { x: 0, y: 0, width: one.canvas.width, height: one.canvas.height }, at, paper, filter, photoLab, scale);
     ctx.save();
-    ctx.fillStyle = ink;
-    ctx.globalAlpha = 0.85;
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.font = `500 24px ${sans}`;
-    const left = strip.photoSlots[0].x;
-    ctx.fillText("สแกนเพื่อรับรูป", left, q.y + q.height / 2, q.x - left - 24);
+    ctx.translate(slot.x * scale + w / 2, slot.y * scale + h / 2);
+    if (slot.turn) ctx.rotate((slot.turn * Math.PI) / 180);
+    shapeOf(ctx, slot, -w / 2, -h / 2, w, h, scale);
+    ctx.clip();
+    ctx.drawImage(one.canvas, -w / 2, -h / 2, w, h);
     ctx.restore();
+  });
+  if (over) ctx.drawImage(over, 0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.scale(scale, scale);
+  if (logo) {
+    const at = t.logo!;
+    const s = Math.min(at.width / logo.naturalWidth, at.height / logo.naturalHeight);
+    const [w, h] = [logo.naturalWidth * s, logo.naturalHeight * s];
+    // Beside the words the logo keeps to the edge; above them it is in the middle.
+    ctx.drawImage(logo, t.width > t.height ? at.x : at.x + (at.width - w) / 2, at.y + (at.height - h) / 2, w, h);
   }
+  for (const k of ["title", "date", "thanks"] as const) write(ctx, said[k], words[k], ink);
+  ctx.globalAlpha = 0.75;
+  write(ctx, credit, { x: width / 2, y: height - 30, width: width * 0.6, size: t.pair ? 19 : 24, font: "sans" }, ink);
+  ctx.restore();
+  return canvas;
 }
 
-/** Build guest digital strip (single 2x6 cut for dual-strip, or full postcard + optional watermark bar) */
-function cutStrip(canvas: HTMLCanvasElement, template: CloudTemplate, branding: CloudBranding) {
-  const isPostcard = template.layoutMode === "postcard" || template.strips.length <= 1;
-  const stripW = isPostcard ? template.canvasWidth : Math.floor(template.canvasWidth / 2);
-  const stripCanvas = document.createElement("canvas");
-  stripCanvas.width = stripW;
-  stripCanvas.height = template.canvasHeight;
-  const sctx = stripCanvas.getContext("2d")!;
-  sctx.drawImage(canvas, 0, 0, stripW, template.canvasHeight, 0, 0, stripW, template.canvasHeight);
-
-  const wm = (branding.watermarkText || "").trim();
-  if (wm) {
-    const barH = 48;
-    sctx.fillStyle = "rgba(23, 21, 18, 0.88)";
-    sctx.fillRect(0, template.canvasHeight - barH, stripW, barH);
-    const fontSize = stripW <= 700 ? 20 : 22;
-    sctx.fillStyle = "#F6F2EA";
-    sctx.textAlign = "center";
-    sctx.textBaseline = "middle";
-    sctx.font = `600 ${fontSize}px "IBM Plex Sans Thai", Arial, sans-serif`;
-    sctx.fillText(wm, stripW / 2, template.canvasHeight - barH / 2 + 1, stripW - 24);
-  }
-
-  return { print: canvas, strip: stripCanvas };
+/** The guest's card, and the sheet to print: strips go on it in pairs, to be cut apart. */
+async function drawCard(params: CardInput): Promise<{ print: HTMLCanvasElement; strip: HTMLCanvasElement }> {
+  const strip = await drawOne(params);
+  if (!params.template.pair) return { print: strip, strip };
+  const print = newCanvas(strip.width * 2, strip.height);
+  print.ctx.drawImage(strip, 0, 0);
+  print.ctx.drawImage(strip, strip.width, 0);
+  return { print: print.canvas, strip };
 }
 
 export function generateShortUuid(): string {

@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CardCanvas } from "./CardCanvas";
+import { PAPERS } from "./lib/papers";
+import { getCloudTemplate } from "./lib/templates";
 import { saveTried, type TriedKind } from "./lib/tried";
 
 export interface Kind {
@@ -7,17 +10,24 @@ export interface Kind {
   title: string;
   date: string;
   colour: string;
-  scene: number;
-  alt: string;
+  /** How this kind's card looks until the visitor chooses. */
+  look: { style: string; paper: string };
 }
 
-const COLOURS = [
-  ["#0F1B33", "น้ำเงินเข้ม"],
-  ["#5B1220", "แดงเข้ม"],
-  ["#1C2E24", "เขียวเข้ม"],
-  ["#141414", "ดำ"],
-] as const;
-const FULL = 3;
+/** Some of the Studio's cards, as different from each other as they come. */
+const STYLES = [
+  ["arch-strip", "ซุ้มโค้ง"],
+  ["film-strip", "ฟิล์ม"],
+  ["pop-strip", "ป๊อป"],
+  ["scrap-strip", "สมุดภาพ"],
+  ["garden-strip", "ดอกไม้"],
+  ["floral-card", "ซุ้มดอกไม้"],
+  ["cover-card", "นิตยสาร"],
+  ["mosaic-card", "รวมภาพ"],
+  ["polaroid-card", "รูปเดี่ยว"],
+  ["ticket-wide", "ตั๋วงาน"],
+].map(([id, name]) => ({ name, template: getCloudTemplate(id) }));
+const MOST = 4;
 
 /** Opens in this browser only: the photo is never sent anywhere. */
 async function openPhoto(file: File): Promise<string | null> {
@@ -33,70 +43,72 @@ async function openPhoto(file: File): Promise<string | null> {
   }
 }
 
-/** A card to play with before signing up. What was typed is kept for the first event. */
-export function TryCard(props: {
-  kinds: Kind[];
-  kind: Kind;
-  onKind: (k: Kind) => void;
-  card: (c: { photos: string[]; title: string; date: string; colour: string }) => ReactNode;
-  go: (onClick: () => void) => ReactNode;
-}) {
+/** A card to play with before signing up. What was chosen is kept for the first event. */
+export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactNode }) {
   const { kind } = props;
-  const samples = [1, 2, 3, 4].map((n) => `/landing/${kind.id}-${n}.jpg`);
   const [name, setName] = useState("");
-  const [colour, setColour] = useState("");
+  const [style, setStyle] = useState("");
+  const [colour, setColour] = useState<string | null>(null);
   const [own, setOwn] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
   const [problem, setProblem] = useState("");
   const opened = useRef<string[]>([]);
   useEffect(() => () => opened.current.forEach((u) => URL.revokeObjectURL(u)), []);
 
-  // Sample photos belong to one kind of event; the visitor's own stay whichever kind is chosen.
-  const all = [...own, ...samples];
-  const chosen = picked.filter((p) => all.includes(p));
-  const shown = [...chosen, ...all.filter((p) => !chosen.includes(p))].slice(0, FULL);
+  const template = getCloudTemplate(style || kind.look.style);
+  const paper = colour ?? kind.look.paper;
+  // The picture above already shows the first sample, so the card starts on the next one.
+  const samples = [2, 3, 4, 1].map((n) => `/landing/${kind.id}-${n}.jpg`);
+  const card = {
+    photoUrls: [...own, ...samples].slice(0, MOST),
+    paper,
+    branding: { title: name.trim() || kind.title, subtitle: kind.date, footerText: "ขอบคุณที่มาร่วมงาน" },
+  };
 
-  const tap = (src: string) => setPicked(shown.includes(src) ? [...shown.filter((x) => x !== src), src] : [...shown, src].slice(-FULL));
   const add = async (files: File[]) => {
-    const urls = await Promise.all(files.slice(0, FULL).map(openPhoto));
+    const urls = await Promise.all(files.slice(0, MOST).map(openPhoto));
     const good = urls.filter((u): u is string => Boolean(u));
     setProblem(good.length < urls.length ? "เปิดบางรูปไม่ได้ ลองใช้รูป JPG หรือ PNG" : "");
     if (!good.length) return;
     opened.current.push(...good);
-    setOwn((old) => [...good, ...old].slice(0, FULL));
-    setPicked([...good, ...shown.filter((x) => !good.includes(x))].slice(0, FULL));
+    setOwn(good);
   };
 
   return (
     <section id="make" className="lp-make lp-rise">
       <div className="lp-wrap lp-two">
         <div>
-          <h2>ลองทำการ์ดของคุณ</h2>
-          <p className="lp-sub">
-            <span>ยังไม่ต้องสมัคร</span> <span>แตะแล้วดูการ์ดเปลี่ยนได้เลย</span>
-          </p>
+          <div className="lp-make-head">
+            <h2>เลือกแบบที่ชอบ</h2>
+            <p className="lp-sub">
+              <span>แตะแล้วเห็นการ์ดเปลี่ยนทันที</span> <span>ยังไม่ต้องสมัคร</span>
+            </p>
+          </div>
+          <div className="lp-styles" role="group" aria-label="แบบการ์ด">
+            {STYLES.map((s) => (
+              <button key={s.template.id} type="button" aria-pressed={s.template === template} onClick={() => setStyle(s.template.id)}>
+                <span aria-hidden="true">
+                  <CardCanvas {...card} template={s.template} height={112} />
+                </span>
+                {s.name}
+              </button>
+            ))}
+          </div>
+          <div className="lp-dots" role="group" aria-label="สีพื้นการ์ด">
+            <button type="button" aria-label="สีเดิมของแบบนี้" title="สีเดิมของแบบนี้" aria-pressed={!paper} onClick={() => setColour("")}>
+              <i style={{ background: template.paper }} />
+            </button>
+            {PAPERS.slice(0, 5).map(([hex, label]) => (
+              <button key={hex} type="button" aria-label={label} title={label} aria-pressed={paper === hex} onClick={() => setColour(hex)}>
+                <i style={{ background: hex }} />
+              </button>
+            ))}
+          </div>
           <label className="lp-name">
             ชื่อบนการ์ด
             <input id="try-name" maxLength={24} autoComplete="off" placeholder={kind.title} value={name} onChange={(e) => setName(e.target.value)} />
           </label>
-          <div className="lp-kinds" role="group" aria-label="ประเภทงาน">
-            {props.kinds.map((k) => (
-              <button key={k.id} type="button" aria-pressed={k === kind} onClick={() => props.onKind(k)}>
-                {k.name}
-              </button>
-            ))}
-          </div>
-          <div className="lp-pics" role="group" aria-label="รูปบนการ์ด">
-            {all.map((src, i) => {
-              const at = shown.indexOf(src);
-              return (
-                <button key={src} type="button" aria-pressed={at >= 0} aria-label={`รูปที่ ${i + 1}${at >= 0 ? ` อยู่ช่องที่ ${at + 1}` : ""}`} onClick={() => tap(src)}>
-                  <img src={src} alt="" />
-                  {at >= 0 && <b>{at + 1}</b>}
-                </button>
-              );
-            })}
-            <label className="lp-own">
+          <div className="lp-own">
+            <label>
               <input
                 type="file"
                 accept="image/*"
@@ -107,25 +119,22 @@ export function TryCard(props: {
                   void add(files);
                 }}
               />
-              <i aria-hidden="true">+</i>
-              เพิ่มรูป
+              {own.length ? "เปลี่ยนรูป" : "ใช้รูปของฉัน"}
             </label>
-          </div>
-          <p className="lp-note" role="status">
-            {problem || "รูปของคุณอยู่ในเครื่องนี้ ไม่ถูกส่งขึ้นเว็บ"}
-          </p>
-          <div className="lp-dots" role="group" aria-label="สีของการ์ด">
-            {COLOURS.map(([hex, label]) => (
-              <button key={hex} type="button" aria-label={label} title={label} aria-pressed={(colour || kind.colour) === hex} onClick={() => setColour(hex)}>
-                <i style={{ background: hex }} />
+            {own.length > 0 && (
+              <button type="button" onClick={() => setOwn([])}>
+                กลับไปใช้รูปตัวอย่าง
               </button>
-            ))}
+            )}
+            <span role="status">{problem || "รูปอยู่ในเครื่องนี้ ไม่ถูกส่งขึ้นเว็บ"}</span>
           </div>
         </div>
         <div className="lp-made">
-          {props.card({ photos: shown, title: name.trim() || kind.title, date: kind.date, colour: colour || kind.colour })}
-          {props.go(() => saveTried({ name: name.trim(), kind: kind.id }))}
-          <p className="lp-note">ขั้นต่อไปใช้แค่อีเมล · ลองฟรี 50 รูป</p>
+          <div className="lp-stage">
+            <CardCanvas {...card} template={template} height={690} />
+          </div>
+          {props.go(() => saveTried({ name: name.trim(), kind: kind.id, templateId: template.id, paper }))}
+          <p className="lp-note">ใช้แค่อีเมล · ลองฟรี 50 รูป</p>
         </div>
       </div>
     </section>

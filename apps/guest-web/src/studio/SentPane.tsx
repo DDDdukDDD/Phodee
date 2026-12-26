@@ -58,7 +58,7 @@ export function SentPane(props: {
           </h1>
           {strips.total > 0 && (
             <p className="mute">
-              แขกเปิดรูปแล้ว {opened.toLocaleString("th-TH")} ใบ ({Math.round((opened / strips.total) * 100)}%) แตะการ์ดเพื่อเปิด QR อีกครั้ง
+              เปิดรูปแล้ว {opened.toLocaleString("th-TH")} ใบ ({Math.round((opened / strips.total) * 100)}%) แตะการ์ดเพื่อเปิด QR อีกครั้ง
             </p>
           )}
         </div>
@@ -109,7 +109,7 @@ export function SentPane(props: {
         {strips.loaded && strips.total === 0 && (
           <div className="s-none">
             <h2>ยังไม่มีการ์ดที่ส่ง</h2>
-            <p className="mute">การ์ดทุกใบที่สร้าง QR แล้วจะอยู่ที่นี่ เปิด QR ให้แขกสแกนซ้ำได้เสมอ</p>
+            <p className="mute">การ์ดทุกใบที่สร้างแล้วจะอยู่ที่นี่ บันทึก ส่งต่อ หรือเปิด QR ให้สแกนซ้ำได้เสมอ</p>
             <button type="button" className="s-big navy" onClick={props.onWork}>
               ไปทำการ์ด
             </button>
@@ -126,14 +126,14 @@ export function SentPane(props: {
             </button>
           ))}
         </div>
-        {unseen && shown.length === 0 && !strips.next && <p className="mute">แขกเปิดครบทุกใบแล้ว</p>}
+        {unseen && shown.length === 0 && !strips.next && <p className="mute">เปิดครบทุกใบแล้ว</p>}
         <LoadMore next={strips.next} onMore={strips.loadMore} />
       </section>
       {open && (
         <section className={openId ? "s-again on" : "s-again"} aria-label="เปิด QR อีกครั้ง">
           <h2>การ์ดเวลา {open.createdAt ? dayAndClock(open.createdAt) : ""}</h2>
           <GuestCode sent={open} label="QR สำหรับเปิดรูปนี้อีกครั้ง" />
-          <p role="status">{open.scans ? `แขกเปิดแล้ว ${open.scans} ครั้ง` : "ยังไม่มีใครเปิดรูปนี้"}</p>
+          <p role="status">{open.scans ? `เปิดแล้ว ${open.scans} ครั้ง` : "ยังไม่มีใครเปิดรูปนี้"}</p>
           <SendRow sent={{ uuid: open.uuid, guestUrl: open.guestUrl, image: open.stripUrl }} />
           <button type="button" className="s-plain s-shut" onClick={() => setOpenId("")}>
             ปิด

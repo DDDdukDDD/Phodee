@@ -1,5 +1,6 @@
 // Draws the illustrated card frames. All artwork is made here, so there is nothing to license.
-// Run `node scripts/make-frames.mjs` after changing it; it writes the on-site templates and the website copies.
+// Run `node scripts/make-frames.mjs` after changing it; it writes the templates for the print laptop.
+// The website draws its own cards in apps/guest-web/src/lib/templates.ts.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -246,7 +247,6 @@ const FRAMES = [
   },
 ];
 
-const web = [];
 for (const f of FRAMES) {
   seed = f.seed;
   const slots = f.strips.flatMap((s) => s.photoSlots);
@@ -259,17 +259,5 @@ for (const f of FRAMES) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "frame.png"), png);
   fs.writeFileSync(path.join(dir, "template.json"), JSON.stringify({ ...about, frameFile: "frame.png", strips }, null, 2) + "\n");
-  web.push({ ...about, frameUrl: `/frames/${f.id}/frame.png`, strips });
-  const out = path.join(ROOT, "apps/guest-web/public/frames", f.id);
-  fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(path.join(out, "frame.png"), png);
   console.log(f.id, Math.round(png.length / 1024), "KB");
 }
-fs.writeFileSync(
-  path.join(ROOT, "apps/guest-web/src/lib/illustrated.json"),
-  JSON.stringify(web, null, 2) + "\n"
-);
-// Small copies for the frame picker.
-const frames = path.join(ROOT, "apps/guest-web/public/frames");
-for (const id of fs.readdirSync(frames))
-  await sharp(path.join(frames, id, "frame.png")).resize({ height: 360 }).webp({ quality: 84 }).toFile(path.join(frames, id, "thumb.webp"));

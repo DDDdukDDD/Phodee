@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Home } from "./Home";
+import { Back } from "./Back";
 import { albumUrl, type Album } from "./CloudAlbum";
+import { savePicture, sendPicture } from "./lib/picture";
+import { LEGAL_READY } from "./lib/operator";
 import { accentStyle, bookingLink, loadPhotoLook, thaiDate, type EventLook } from "./lib/guest";
 
 const RETRIES = 12;
@@ -51,7 +54,7 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
   }, [img, base, uuid]);
 
   if (look === "closed") {
-    return <Home title="รูปนี้ปิดแล้ว" note="ครบกำหนดเก็บรูปของงานนี้ กรุณาติดต่อทีมช่างภาพ" />;
+    return <Home title="รูปนี้ปิดแล้ว" note="ครบกำหนดเก็บรูปของงานนี้ กรุณาติดต่อเจ้าของงาน" />;
   }
 
   const onImgError = () => {
@@ -60,27 +63,7 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
     timer.current = window.setTimeout(() => setTries((t) => t + 1), 2500);
   };
 
-  const save = async () => {
-    const hold = "แตะค้างที่รูป แล้วเลือก “บันทึกรูปภาพ”";
-    if (!(file instanceof File)) return setNote(hold);
-    const onPhone = window.matchMedia("(pointer: coarse)").matches;
-    if (onPhone && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-      } catch (err) {
-        // Closing the share sheet is a choice, not an error.
-        if ((err as DOMException)?.name !== "AbortError") setNote(hold);
-      }
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setNote(onPhone ? `ถ้ารูปยังไม่ลงเครื่อง ${hold}` : "บันทึกลงเครื่องแล้ว");
-  };
+  const hand = async (how: (f: File) => Promise<string>) => setNote(file instanceof File ? await how(file) : "แตะค้างที่รูป แล้วเลือก “บันทึกรูปภาพ”");
 
   const at = album ? album.items.findIndex((x) => x.uuid === uuid) : -1;
   const turn = (to: number, label: string) =>
@@ -91,12 +74,11 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
     );
 
   const title = look?.title || "รูปของคุณ";
-  const line = `https://line.me/R/msg/text/?${encodeURIComponent(
-    `${look?.title ? `${look.title} ` : ""}ภาพที่ระลึกของคุณ: ${window.location.origin}/p/${uuid}?openExternalBrowser=1`
-  )}`;
 
   return (
     <main className="page photo" style={accentStyle(look?.themeAccent)}>
+      {sample && <Back to="/#try" label="หน้าแรก" logo />}
+      {!sample && browsing && look?.eventId && <Back to={`/album/${look.eventId}`} label="กลับอัลบั้ม" />}
       <header>
         {look?.logoUrl && <img src={look.logoUrl} alt={look.studioCredit || ""} />}
         <h1>{title}</h1>
@@ -123,23 +105,30 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
             {turn(at + 1, "ถัดไป ›")}
           </nav>
         )}
-        <button className="go" onClick={save} disabled={img !== "ready" || file === null}>
+        <button className="go" onClick={() => void hand(savePicture)} disabled={img !== "ready" || file === null}>
           {img === "ready" && file === null ? "กำลังเตรียมรูป" : "บันทึกรูป"}
         </button>
         <div className="links">
-          <a className="txt" href={line}>ส่งเข้า LINE</a>
-          {look?.eventId && <a className="txt" href={`/album/${look.eventId}`}>{browsing ? "กลับอัลบั้ม" : "ดูรูปทั้งงาน"}</a>}
+          <button className="txt" disabled={img !== "ready" || file === null} onClick={() => void hand(sendPicture)}>
+            {window.matchMedia("(pointer: coarse)").matches ? "ส่งรูปเข้า LINE / แอปอื่น" : "คัดลอกรูปไปวางใน LINE"}
+          </button>
+          {look?.eventId && !browsing && <a className="txt" href={`/album/${look.eventId}?photo=${encodeURIComponent(uuid)}`}>ดูรูปทั้งงาน</a>}
         </div>
         <p className="small mute" role="status">
           {note || (sample ? "การ์ดตัวอย่างจาก Phodee" : look?.expiresAt ? `เก็บรูปไว้ให้ถึง ${thaiDate(look.expiresAt)}` : `รหัสรูป ${uuid}`)}
         </p>
         {look?.pdpaEnabled && <p className="small mute">ภาพนี้เก็บไว้ให้แขกในงานเท่านั้น ตาม PDPA</p>}
+        {LEGAL_READY && (
+          <p className="small mute">
+            <a href="/privacy">ความเป็นส่วนตัวและการขอลบรูป</a>
+          </p>
+        )}
         {bookingLink(look) && (
           <a className="go quiet booking" href={bookingLink(look)} target="_blank" rel="noreferrer">
             จองคิวถ่ายงานของคุณกับ {look?.studioCredit || "ร้านนี้"}
           </a>
         )}
-        {look?.plan === "trial" && <p className="small mute">รูปจากการทดลองใช้ ร้านยังไม่ได้เปิดงานนี้เป็นงานจริง</p>}
+        {look?.plan === "trial" && <p className="small mute">รูปจากการทดลองใช้ ยังไม่ได้เปิดเป็นงานจริง</p>}
         {sample && (
           <a className="go quiet booking" href="/studio">
             ทำการ์ดแบบนี้ให้งานของคุณ

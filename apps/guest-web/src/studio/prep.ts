@@ -70,7 +70,7 @@ export function prepSteps(
               : "ถ่ายหนึ่งรูป รูปจะขึ้นอัลบั้มให้เอง"
             : event.stripCount
             ? `ทำแล้ว ${event.stripCount} ใบ`
-            : "เลือกรูป แล้วกดสร้าง QR",
+            : "เลือกรูป แล้วกดสร้างการ์ด",
           action: { label: "ไปทำการ์ด", onClick: () => go("work") },
         },
         { id: "scan", title: "สแกนด้วยเน็ตมือถือ", detail: "ปิด Wi-Fi ก่อนสแกน แล้วลองบันทึกรูปลงเครื่อง" },

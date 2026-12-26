@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Home } from "./Home";
+import { Back } from "./Back";
 import { accentStyle, isPast, thaiDate, type EventLook } from "./lib/guest";
 import { markWide } from "./lib/wide";
 import { pack, zip, type Packed } from "./lib/zip";
@@ -55,7 +56,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
   if (album === undefined) return <main className="page message mute">กำลังเปิดอัลบั้ม</main>;
   if (!album) return <Home title="ไม่พบอัลบั้มนี้" note="ลิงก์อาจไม่ครบ หรือครบกำหนดเก็บรูปแล้ว ลองเปิดจากรหัสใต้รูป" />;
   if (isPast(album.expiresAt)) {
-    return <Home title="อัลบั้มนี้ปิดแล้ว" note="ครบกำหนดเก็บรูปของงานนี้ กรุณาติดต่อทีมช่างภาพ" />;
+    return <Home title="อัลบั้มนี้ปิดแล้ว" note="ครบกำหนดเก็บรูปของงานนี้ กรุณาติดต่อเจ้าของงาน" />;
   }
 
   const split = parts.length > 1;
@@ -65,6 +66,8 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
     `รูปจากงาน ${album.title || ""} ${window.location.origin}/album/${album.id}?openExternalBrowser=1`
   )}`;
   const onComputer = window.matchMedia("(pointer: fine)").matches;
+  // Set when a guest came here from their own card.
+  const mine = (new URLSearchParams(window.location.search).get("photo") || "").replace(/[^\w-]/g, "");
 
   const saveAll = async () => {
     const list = album.items;
@@ -94,6 +97,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
 
   return (
     <div className="page album" style={accentStyle(album.themeAccent)}>
+      {mine && <Back to={`/p/${mine}`} label="กลับรูปของฉัน" />}
       <header className={album.coverUrl ? "cover" : "cover plain"}>
         {album.coverUrl && <img src={album.coverUrl} alt="" />}
         <div>
@@ -150,7 +154,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
         <p className="small">
           {[album.studioCredit, album.expiresAt ? `เก็บรูปถึง ${thaiDate(album.expiresAt)}` : "", album.plan === "company" ? "" : "ทำด้วย Phodee"].filter(Boolean).join(" · ")}
         </p>
-        {album.plan === "trial" && <p className="small">อัลบั้มทดลองใช้ ร้านยังไม่ได้เปิดงานนี้เป็นงานจริง</p>}
+        {album.plan === "trial" && <p className="small">อัลบั้มทดลองใช้ ยังไม่ได้เปิดเป็นงานจริง</p>}
       </footer>
     </div>
   );

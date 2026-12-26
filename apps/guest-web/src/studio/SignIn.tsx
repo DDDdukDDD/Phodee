@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { LEGAL_READY } from "../lib/operator";
 import { api, ApiError, type Session } from "./api";
 
 export const readSaved = (key: string) => {
@@ -259,6 +260,11 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
         <button className="go next" disabled={busy || !ready.email || !email.trim()}>
           {busy ? "กำลังส่ง" : "ส่งรหัสให้ฉัน"}
         </button>
+        {LEGAL_READY && !again && (
+          <p className="small mute agree">
+            เมื่อเข้าใช้ถือว่ายอมรับ <a href="/terms">ข้อตกลงการใช้งาน</a> และรับทราบ <a href="/privacy">นโยบายความเป็นส่วนตัว</a>
+          </p>
+        )}
       </form>
       <div className="door-more">
         {invite ? (
@@ -308,7 +314,7 @@ export function Join({ invite, onDone, again }: { invite: string; onDone: (me: S
 
   if (gone) {
     return (
-      <Door>
+      <Door back={<a className="door-back" href="/">← หน้าแรก</a>}>
         <h1>เปิดลิงก์นี้ไม่ได้</h1>
         <p className="mute">{gone}</p>
         <a className="txt" href="/studio">
@@ -319,12 +325,12 @@ export function Join({ invite, onDone, again }: { invite: string; onDone: (me: S
   }
   if (studio === null) return null;
   return (
-    <Door>
+    <Door back={again ? undefined : <a className="door-back" href="/">← หน้าแรก</a>}>
       <div className="joining">
-        <span aria-hidden="true">{Array.from(studio)[0]?.toUpperCase()}</span>
+        <span aria-hidden="true">{Array.from(studio || "P")[0].toUpperCase()}</span>
         <p>
           <span className="small mute">คุณกำลังเข้าช่วยงานของ</span>
-          <b>{studio}</b>
+          <b>{studio || "เพื่อนของคุณ"}</b>
         </p>
       </div>
       <div>

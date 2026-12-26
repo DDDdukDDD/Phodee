@@ -133,6 +133,7 @@ function Workspace(props: {
   const [printer, setPrinter] = useState<Printer>({ online: false, state: null });
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [sent, setSent] = useState<Sent | null>(null);
+  const [auto, setAuto] = useState<"off" | "waiting" | "ready">("off");
   const [toast, setToast] = useState("");
   const [health, setHealth] = useState<Health | null>(null);
   useEffect(() => {
@@ -356,7 +357,7 @@ function Workspace(props: {
           </p>
         )}
         {sent && event && (
-          <QrScreen sent={sent} opened={strips.items.some((x) => x.uuid === sent.uuid && Boolean(x.scans))} onNext={() => setSent(null)} />
+          <QrScreen key={sent.uuid} auto={auto} sent={sent} opened={strips.items.some((x) => x.uuid === sent.uuid && Boolean(x.scans))} onNext={() => setSent(null)} />
         )}
         {view === "home" && (
           <HomePane
@@ -393,8 +394,10 @@ function Workspace(props: {
               uploads={uploads}
               active={!sent}
               notify={notify}
+              onAuto={setAuto}
               onSent={(x) => {
                 setSent(x);
+                setToast(""); // It would sit over the buttons of the finished card.
                 void strips.refresh();
                 if (x.printing) void loadPrints();
               }}

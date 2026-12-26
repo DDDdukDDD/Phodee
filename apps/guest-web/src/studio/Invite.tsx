@@ -44,7 +44,7 @@ export function Invite({ onClose }: { onClose: () => void }) {
         <p className="mute">ให้ผู้ช่วยสแกน QR หรือเปิดลิงก์ แล้วใส่ PIN ไม่ต้องสมัครบัญชี</p>
         {team && (
           <>
-            <QrCode text={link} label={`QR เชิญผู้ช่วยของ ${team.studio}`} />
+            <QrCode text={link} label={`QR เชิญผู้ช่วย ${team.studio}`} />
             <div className="invite-pin">
               <p>
                 <span className="small mute">PIN ผู้ช่วย</span>
@@ -75,7 +75,7 @@ export function Invite({ onClose }: { onClose: () => void }) {
               className="go"
               target="_blank"
               rel="noreferrer"
-              href={`https://line.me/R/msg/text/?${encodeURIComponent(`${team.studio} ชวนคุณเป็นผู้ช่วยหน้างาน เปิดลิงก์นี้แล้วใส่ PIN: ${link}`)}`}
+              href={`https://line.me/R/msg/text/?${encodeURIComponent(`${team.studio || "เรา"} ชวนคุณเป็นผู้ช่วยหน้างาน เปิดลิงก์นี้แล้วใส่ PIN: ${link}`)}`}
             >
               ส่งลิงก์ทาง LINE
             </a>

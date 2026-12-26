@@ -3,14 +3,17 @@ import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCar
 import { parseEventDate } from "../lib/event-date";
 import { getCloudTemplate } from "../lib/templates";
 import { forgetTried, readTried } from "../lib/tried";
+import { keepStyle, ownStyle, savedStyle } from "./cardStyle";
 import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Invite, QrCode } from "./Invite";
 import { samplesFor } from "./SampleCard";
+import { SendRow } from "./QrScreen";
+import { handheld } from "./AddPhotos";
 import { Door } from "./SignIn";
 
 /** The one screen between signing in and making a card. */
 export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: string) => void }) {
-  const [f, setF] = useState(() => ({ studioName: "", eventName: "", dateText: "", kind: "wedding" as EventKind, ...readTried() }));
+  const [f, setF] = useState(() => ({ studioName: "", eventName: "", dateText: "", kind: "wedding" as EventKind, templateId: "", paper: "", ...readTried() }));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const text = (key: "studioName" | "eventName" | "dateText", max: number) => ({
@@ -28,6 +31,7 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
     try {
       const d = await api("/setup", "POST", f);
       forgetTried();
+      if (f.paper) keepStyle(d.event, { ...ownStyle(d.event), paper: f.paper });
       onDone(d.event, d.studioName);
     } catch (err) {
       setError((err as Error).message);
@@ -36,7 +40,7 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
   };
 
   return (
-    <Door>
+    <Door back={<a className="door-back" href="/">← หน้าแรก</a>}>
       <div>
         <h1>
           ตั้งค่า<mark>ครั้งเดียว</mark> แล้วเริ่มเลย
@@ -45,13 +49,8 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
       </div>
       <form onSubmit={(e) => void start(e)}>
         <label className="field">
-          ชื่อสตูดิโอ
-          <input {...text("studioName", 80)} required autoFocus autoComplete="organization" placeholder="Mint Studio" />
-          <span>แขกเห็นชื่อนี้ใต้รูป</span>
-        </label>
-        <label className="field">
           ชื่องานแรก
-          <input {...text("eventName", 80)} required placeholder="งานแต่ง มิ้นท์ & ต้น" />
+          <input {...text("eventName", 80)} required autoFocus placeholder="งานแต่ง มิ้นท์ & ต้น" />
         </label>
         <label className="field">
           วันที่จัดงาน
@@ -68,6 +67,10 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
             ))}
           </div>
         </div>
+        <label className="field">
+          ชื่อที่แสดงใต้รูป (ไม่บังคับ)
+          <input {...text("studioName", 80)} autoComplete="organization" placeholder="ชื่อคุณ หรือชื่อร้าน" />
+        </label>
         <p className="tip">
           เริ่มแบบทดลองฟรี 50 รูปต่องาน การ์ดมีคำว่า “ตัวอย่าง” และอัลบั้มเก็บ 3 วัน เปิดงานจริงเมื่อพร้อม
         </p>
@@ -76,7 +79,7 @@ export function Welcome({ onDone }: { onDone: (event: StudioEvent, studioName: s
             {error}
           </p>
         )}
-        <button className="go next" disabled={busy || !f.studioName.trim() || !f.eventName.trim()}>
+        <button className="go next" disabled={busy || !f.eventName.trim()}>
           {busy ? "กำลังสร้าง" : "ทำการ์ดใบแรก"}
         </button>
       </form>
@@ -96,32 +99,39 @@ export function FirstCard({
   back?: boolean;
 }) {
   const samples = useMemo(() => samplesFor(event.kind), [event.kind]);
-  const [picked, setPicked] = useState([0, 1, 2]);
+  // A photo with no frame would show nothing of what a card can be.
+  const [{ template, paper }] = useState(() => {
+    const { templateId, paper } = savedStyle(event);
+    const chosen = getCloudTemplate(templateId);
+    return { template: chosen.plain ? getCloudTemplate("arch-strip") : chosen, paper };
+  });
+  const need = template.photosRequired;
+  const [picked, setPicked] = useState(() => samples.map((_, i) => i).slice(0, need));
   const [preview, setPreview] = useState("");
-  const [made, setMade] = useState<{ image: string; link: string } | null>(null);
+  const [made, setMade] = useState<{ uuid: string; image: string; link: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [inviting, setInviting] = useState(false);
 
   const input = useMemo(
     () => ({
-      template: getCloudTemplate("wedding-classic"),
+      template,
+      paper,
       photoUrls: picked.map((i) => samples[i].url),
-      guestUrl: window.location.origin,
       fit: "cover" as const,
       filter: "original" as const,
       photoLab: DEFAULT_CLOUD_LAB,
       branding: {
-        showCustomText: true,
         title: event.title,
         subtitle: event.subtitle,
         footerText: event.footerText,
         watermarkText: event.watermarkEnabled ? event.studioCredit : "",
         accent: event.themeAccent,
+        logoUrl: event.logoCardUrl,
         sample: true,
       },
     }),
-    [picked, event, samples]
+    [picked, event, samples, template, paper]
   );
 
   useEffect(() => {
@@ -137,7 +147,7 @@ export function FirstCard({
 
   const pick = (i: number) => {
     setMade(null);
-    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i].slice(-3)));
+    setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i].slice(-need)));
   };
 
   const make = async () => {
@@ -145,17 +155,14 @@ export function FirstCard({
     setError("");
     try {
       const uuid = generateShortUuid();
-      const card = await composeStripInBrowser({
-        ...input,
-        guestUrl: `${window.location.origin}/p/${uuid}?openExternalBrowser=1`,
-      });
+      const card = await composeStripInBrowser(input);
       const fd = new FormData();
       fd.append("uuid", uuid);
       fd.append("templateId", input.template.id);
       fd.append("sample", "1");
       fd.append("strip", card.stripBlob, `strip_${uuid}.jpg`);
       const d = await api(`/events/${event.id}/strips`, "POST", fd);
-      setMade({ image: card.stripDataUrl, link: d.guestUrl });
+      setMade({ uuid, image: card.stripDataUrl, link: d.guestUrl });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -177,10 +184,10 @@ export function FirstCard({
         <h1>
           ลองทำ<mark>{back ? "การ์ดตัวอย่าง" : "การ์ดใบแรก"}</mark>
         </h1>
-        <p className="mute">เลือกไม่เกิน 3 รูป แล้วกดสร้าง QR รูปตัวอย่างไม่นับใน 50 รูปทดลอง</p>
+        <p className="mute">{need > 1 ? `เลือกไม่เกิน ${need} รูป` : "เลือก 1 รูป"} แล้วกดสร้างการ์ด รูปตัวอย่างไม่นับใน 50 รูปทดลอง</p>
       </div>
-      <div className="first-work">
-        <div className="card-seen">{(made?.image || preview) && <img src={made?.image || preview} alt="ตัวอย่างการ์ด" />}</div>
+      <div className={template.pair ? "first-work" : "first-work wide"}>
+        <div className="card-seen" style={{ aspectRatio: `${template.width} / ${template.height}` }}>{(made?.image || preview) && <img src={made?.image || preview} alt="ตัวอย่างการ์ด" />}</div>
         <div className="samples" role="group" aria-label="รูปตัวอย่าง">
           {samples.map(({ thumb, alt }, i) => {
             const n = picked.indexOf(i);
@@ -201,22 +208,23 @@ export function FirstCard({
           {made ? (
             <>
               <div className="first-made" role="status">
-                <QrCode text={made.link} label="QR ของการ์ดใบแรก" />
+                {!handheld() && <QrCode text={made.link} label="QR ของการ์ดใบแรก" />}
                 <p>
                   <b>{back ? "การ์ดเสร็จแล้ว" : "การ์ดใบแรกเสร็จแล้ว"}</b>
-                  <span className="small mute">ลองสแกนด้วยมือถือ เพื่อดูสิ่งที่แขกจะเห็น</span>
+                  <span className="small mute">{handheld() ? "บันทึก ส่งให้เพื่อน หรือดูหน้าที่คนสแกน QR จะเห็น" : "ลองสแกนด้วยมือถือ เพื่อดูหน้าที่คนรับจะเห็น"}</span>
                   <a className="small" href={made.link} target="_blank" rel="noreferrer">
-                    หรือเปิดบนเครื่องนี้
+                    เปิดบนเครื่องนี้
                   </a>
                 </p>
               </div>
+              {handheld() && <SendRow sent={{ uuid: made.uuid, guestUrl: made.link, image: made.image }} />}
               <button className="go next" onClick={() => onStudio("setup")}>
                 ใช้กับรูปของฉัน
               </button>
             </>
           ) : (
             <button className="go" disabled={busy || !picked.length || !preview} onClick={() => void make()}>
-              {busy ? "กำลังสร้าง" : picked.length ? `สร้าง QR จาก ${picked.length} รูปที่เลือก` : "เลือกรูปก่อน"}
+              {busy ? "กำลังสร้าง" : picked.length ? `สร้างการ์ดจาก ${picked.length} รูปที่เลือก` : "เลือกรูปก่อน"}
             </button>
           )}
           <p className="small mute">ทำต่อได้เมื่อพร้อม</p>

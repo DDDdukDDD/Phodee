@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { expiryFor, parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
-import { CLOUD_TEMPLATES } from "../lib/templates";
+import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
 import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 
@@ -32,7 +32,7 @@ export function EventForm({
     dateText: event?.dateText || "",
     footerText: event?.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน",
     studioCredit: event?.studioCredit || studioName,
-    templateId: event?.templateId || "postcard-signature",
+    templateId: getCloudTemplate(event?.templateId || "arch-strip").id,
     themeAccent: (event?.themeAccent || ACCENTS[0]).toLowerCase(),
     watermarkEnabled: event?.watermarkEnabled ?? true,
     shareAll: event?.shareAll ?? false,
@@ -183,7 +183,7 @@ export function EventForm({
             value={f.shareAll ? "all" : ""}
             onChange={(e) => setF({ ...f, shareAll: e.target.value === "all" })}
           >
-            <option value="">เฉพาะรูปที่กดสร้าง QR</option>
+            <option value="">เฉพาะการ์ดที่สร้างแล้ว</option>
             <option value="all">ทุกรูปที่ถ่าย ขึ้นเองทันที</option>
           </select>
         </label>
@@ -202,7 +202,7 @@ export function EventForm({
         </label>
         <div className="two">
           <label className="field">
-            กรอบเริ่มต้น
+            แบบการ์ดเริ่มต้น
             <select
               id="event-frame"
               value={f.templateId}
@@ -216,7 +216,7 @@ export function EventForm({
             </select>
           </label>
           <label className="field">
-            เครดิตสตูดิโอ
+            ชื่อที่แสดงใต้รูป (ไม่บังคับ)
             <input {...text("studioCredit", 80)} />
           </label>
         </div>
@@ -227,10 +227,10 @@ export function EventForm({
             checked={f.watermarkEnabled}
             onChange={(e) => setF({ ...f, watermarkEnabled: e.target.checked })}
           />
-          ใส่เครดิตใต้การ์ดที่แขกโหลด (แบบไม่มีกรอบจะไม่ใส่)
+          ใส่ชื่อนี้ใต้การ์ด (แบบไม่มีกรอบจะไม่ใส่)
         </label>
         <div className="field">
-          สีประจำงาน (หน้าแขก และพื้นกรอบแบรนด์)
+          สีประจำงาน (หน้าแขก และพื้นการ์ดแบบแบรนด์)
           <div className="dots">
             {ACCENTS.map((hex) => (
               <button
@@ -255,7 +255,7 @@ export function EventForm({
           </div>
         </div>
         <div className="field">
-          โลโก้บริษัทหรือร้าน (ใช้กับกรอบแบรนด์)
+          โลโก้บริษัทหรือร้าน (ใช้กับการ์ดแบบแบรนด์)
           <div className="logo-row">
             {logoSeen ? (
               <img className="logo-seen" src={logoSeen} alt="โลโก้" style={{ background: f.themeAccent }} />

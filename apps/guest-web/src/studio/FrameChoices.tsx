@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties } from "react";
 import { DEFAULT_CROP, type SlotAdjustment } from "../../../../packages/shared/src/crop";
-import { inkOn } from "../lib/canvasComposer";
+import { inkOn } from "../lib/papers";
 import { toneCss } from "./ToneFilters";
 
 interface Box {

@@ -1,0 +1,17 @@
+# Guests' photos and the team's screens stay out of search results.
+/p/*
+  X-Robots-Tag: noindex
+/album/*
+  X-Robots-Tag: noindex
+/studio/*
+  X-Robots-Tag: noindex
+/studio
+  X-Robots-Tag: noindex
+/admin/*
+  X-Robots-Tag: noindex
+/join/*
+  X-Robots-Tag: noindex
+/phone
+  X-Robots-Tag: noindex
+/phone/*
+  X-Robots-Tag: noindex

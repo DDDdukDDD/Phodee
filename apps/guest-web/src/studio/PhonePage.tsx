@@ -23,7 +23,7 @@ export function PhonePage() {
       .catch((err) => setError((err as Error).message));
   }, []);
   return (
-    <Door>
+    <Door back={error ? <a className="door-back" href="/">← หน้าแรก</a> : undefined}>
       <div>
         <h1>{error ? "ต่อมือถือไม่สำเร็จ" : "กำลังต่อมือถือ"}</h1>
         <p className={error ? undefined : "mute"} role={error ? "alert" : "status"}>

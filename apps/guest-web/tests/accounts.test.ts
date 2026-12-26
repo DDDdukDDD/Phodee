@@ -8,7 +8,6 @@ test("a new email gets its own studio, names it once, and comes back to it", asy
   const c = localCloud();
   const mint = await c.signIn("Mint@Studio.com ");
   assert.equal((await mint("GET", "/auth/me")).data.needsSetup, true);
-  assert.equal((await mint("POST", "/setup", { studioName: " ", eventName: "x" })).status, 400);
   assert.equal((await mint("POST", "/setup", { studioName: "Mint", eventName: " " })).status, 400);
   const set = await mint("POST", "/setup", { studioName: "Mint Studio", eventName: "Mint & Ton", kind: "wedding" });
   assert.equal(set.status, 201);
@@ -233,4 +232,16 @@ test("when mail cannot be sent the person is told why, may ask again, and no add
     assert.ok(logged.length > 0);
     for (const secret of ["a@x.co", digits, "re_test"]) assert.equal(logged.includes(secret), false, secret);
   }
+});
+
+test("the name on cards may be left out, and setting up twice still makes one event", async () => {
+  const c = localCloud();
+  const me = await c.signIn("friend@example.com");
+  const set = await me("POST", "/setup", { studioName: " ", eventName: "วันเกิดมิ้นท์", kind: "party" });
+  assert.equal(set.status, 201);
+  assert.equal(set.data.event.studioCredit, "", "no other studio's name on the card");
+  const seen = (await me("GET", "/auth/me")).data;
+  assert.deepEqual([seen.needsSetup, seen.studioName], [false, ""]);
+  assert.equal((await me("POST", "/setup", { eventName: "again" })).status, 409);
+  assert.equal((await me("POST", "/events", { name: "ทริป" })).data.event.studioCredit, "");
 });

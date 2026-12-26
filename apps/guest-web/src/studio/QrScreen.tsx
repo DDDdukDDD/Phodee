@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { savePicture, sendPicture } from "../lib/picture";
 import { handheld } from "./AddPhotos";
 import { QrCode } from "./Invite";
 
@@ -18,11 +19,10 @@ export const GuestCode = ({ sent, label }: { sent: Pick<Sent, "guestUrl">; label
   </div>
 );
 
-/** Other ways to hand over a card, for a guest whose phone cannot scan. */
-export function SendRow({ sent }: { sent: Sent }) {
+/** Keeping the card, or sending the picture itself to LINE and other apps. */
+export function SendRow({ sent, main }: { sent: Sent; main?: boolean }) {
   const [copied, setCopied] = useState("");
   const link = linkOf(sent);
-  const line = `https://line.me/R/msg/text/?${encodeURIComponent(`ภาพที่ระลึกของคุณ: ${link}?openExternalBrowser=1`)}`;
 
   // Made ready ahead, because phones open the share menu only straight after a tap.
   const [file, setFile] = useState<File | null>(null);
@@ -35,39 +35,28 @@ export function SendRow({ sent }: { sent: Sent }) {
     fetch(sent.image)
       .then((r) => (r.ok ? r.blob() : Promise.reject(new Error("gone"))))
       .then((b) => !gone && setFile(new File([b], `photo-${sent.uuid.slice(0, 8)}.jpg`, { type: b.type || "image/jpeg" })))
-      .catch(() => {});
+      .catch(() => !gone && setNote("เตรียมรูปไม่ได้ ใช้ลิงก์แทนได้"));
     return () => {
       gone = true;
     };
   }, [sent.image, sent.uuid]);
 
-  const save = async () => {
-    if (!file) return;
-    const phone = handheld();
-    if (phone && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], text: `ภาพที่ระลึก ดูรูปเต็มได้ที่ ${link}` });
-      } catch (err) {
-        // Closing the share menu is a choice, not an error.
-        if ((err as DOMException)?.name !== "AbortError") setNote("แชร์ไม่ได้ ลองกดค้างที่รูป แล้วเลือกแชร์");
-      }
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = file.name;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setNote(phone ? "ถ้ารูปยังไม่ลงเครื่อง กดค้างที่รูป แล้วเลือกบันทึกรูปภาพ" : "บันทึกรูปลงเครื่องแล้ว");
-  };
-
   return (
     <>
+      {main && (
+        <button type="button" className="s-big" disabled={!file} onClick={() => file && void savePicture(file).then(setNote)}>
+          บันทึกรูป
+        </button>
+      )}
       <div className="s-acts s-mid">
-        <a className="s-pill" target="_blank" rel="noreferrer" href={line}>
-          ส่งเข้า LINE
-        </a>
+        <button type="button" className="s-pill" disabled={!file} onClick={() => file && void sendPicture(file).then(setNote)}>
+          {handheld() ? "ส่งรูปเข้า LINE / แอปอื่น" : "คัดลอกรูปไปวางใน LINE"}
+        </button>
+        {!main && (
+          <button type="button" className="s-pill" disabled={!file} onClick={() => file && void savePicture(file).then(setNote)}>
+            บันทึกรูป
+          </button>
+        )}
         <button
           type="button"
           className="s-pill"
@@ -80,18 +69,67 @@ export function SendRow({ sent }: { sent: Sent }) {
         >
           {copied || "คัดลอกลิงก์"}
         </button>
-        <button type="button" className="s-pill" disabled={!file} onClick={() => void save()}>
-          บันทึกรูป
-        </button>
       </div>
       {note && <p role="status">{note}</p>}
     </>
   );
 }
 
-/** Turned towards the guest. It says when their phone has opened the photo, so nobody has to ask. */
-export function QrScreen(props: { sent: Sent; opened: boolean; onNext: () => void }) {
-  const { sent, opened } = props;
+/** A phone cannot scan its own screen, so there the card is kept or sent first. The last way used is remembered. */
+const WAY = "189_card_end";
+const phone = () => handheld() && window.matchMedia("(max-width: 699px), (max-height: 499px)").matches;
+const readWay = () => {
+  try {
+    return localStorage.getItem(WAY) === "qr" ? "qr" : "keep";
+  } catch {
+    return "keep";
+  }
+};
+
+/** The finished card. The QR says when a phone has opened the photo, so nobody has to ask. */
+export function QrScreen(props: {
+  sent: Sent;
+  opened: boolean;
+  /** Cards are making themselves: whether the next one is ready to take this one's place. */
+  auto: "off" | "waiting" | "ready";
+  onNext: () => void;
+}) {
+  const { sent, opened, auto } = props;
+  const [small] = useState(phone);
+  const [way, setWay] = useState(readWay);
+  const keep = small && auto === "off" && way === "keep";
+  const choose = (to: "qr" | "keep") => {
+    setWay(to);
+    try {
+      localStorage.setItem(WAY, to);
+    } catch {}
+  };
+  // The next QR waits until this one was opened, or has had a fair time on screen.
+  const [shown] = useState(() => Date.now());
+  useEffect(() => {
+    if (auto !== "ready") return;
+    const t = window.setTimeout(props.onNext, opened ? 4000 : Math.max(4000, 45_000 - (Date.now() - shown)));
+    return () => window.clearTimeout(t);
+  }, [auto, opened, sent.uuid]);
+
+  if (keep) {
+    return (
+      <main className="s-qr s-keep">
+        <img src={sent.image} alt="การ์ดที่สร้างแล้ว" />
+        <section>
+          <h1>การ์ดเสร็จแล้ว</h1>
+          {sent.printing && <p>ส่งเข้าคิวพิมพ์แล้ว</p>}
+          <SendRow sent={sent} main />
+          <button type="button" className="s-pill" onClick={() => choose("qr")}>
+            ให้คนอื่นสแกน QR
+          </button>
+          <button type="button" className="s-plain" onClick={props.onNext}>
+            ทำใบต่อไป
+          </button>
+        </section>
+      </main>
+    );
+  }
   return (
     <main className="s-qr">
       <img src={sent.image} alt="การ์ดที่สร้างแล้ว" />
@@ -99,13 +137,20 @@ export function QrScreen(props: { sent: Sent; opened: boolean; onNext: () => voi
         <h1>สแกนรับรูปของคุณ</h1>
         <GuestCode sent={sent} label="QR สำหรับเปิดรูป" />
         <p className={opened ? "s-seen yes" : "s-seen"} role="status">
-          {opened ? "✓ แขกเปิดรูปแล้ว" : "รอแขกสแกน"}
+          {opened ? "✓ เปิดรูปแล้ว" : "รอสแกน"}
         </p>
+        {auto !== "off" && <p>{auto === "ready" ? "ชุดถัดไปพร้อมแล้ว จะขึ้นเองหลังสแกน" : "ถ่ายชุดต่อไปได้เลย"}</p>}
         {sent.printing && <p>ส่งเข้าคิวพิมพ์แล้ว</p>}
         <button type="button" className="s-big" onClick={props.onNext}>
-          แขกคนถัดไป
+          ทำใบต่อไป
         </button>
-        <SendRow sent={sent} />
+        {small && auto === "off" ? (
+          <button type="button" className="s-pill" onClick={() => choose("keep")}>
+            บันทึกหรือส่งรูปแทน
+          </button>
+        ) : (
+          <SendRow sent={sent} />
+        )}
       </section>
     </main>
   );

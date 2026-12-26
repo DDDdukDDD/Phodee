@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { DEFAULT_CLOUD_LAB, previewCard } from "../lib/canvasComposer";
 import { getCloudTemplate } from "../lib/templates";
 import type { EventKind, StudioEvent } from "./api";
+import { savedStyle } from "./cardStyle";
 
 export interface Sample {
   url: string;
@@ -35,7 +36,8 @@ export function SampleCard({ event }: { event: StudioEvent }) {
   const [card, setCard] = useState("");
   const title = event.title || event.name;
   const subtitle = event.subtitle || event.dateText;
-  const { kind, templateId, footerText, themeAccent, logoCardUrl } = event;
+  const { kind, footerText, themeAccent, logoCardUrl } = event;
+  const { templateId, paper } = savedStyle(event);
   const credit = event.watermarkEnabled ? event.studioCredit : "";
   useEffect(() => {
     let gone = false;
@@ -45,18 +47,18 @@ export function SampleCard({ event }: { event: StudioEvent }) {
       photoUrls: samplesFor(kind)
         .slice(0, template.photosRequired)
         .map((s) => s.url),
-      guestUrl: window.location.origin,
       fit: "cover",
       filter: "original",
       photoLab: DEFAULT_CLOUD_LAB,
-      branding: { showCustomText: true, title, subtitle, footerText, watermarkText: credit, accent: themeAccent, logoUrl: logoCardUrl },
+      paper,
+      branding: { title, subtitle, footerText, watermarkText: credit, accent: themeAccent, logoUrl: logoCardUrl },
     })
       .then((url) => !gone && setCard(url))
       .catch(() => {});
     return () => {
       gone = true;
     };
-  }, [kind, templateId, title, subtitle, footerText, credit, themeAccent, logoCardUrl]);
+  }, [kind, templateId, paper, title, subtitle, footerText, credit, themeAccent, logoCardUrl]);
 
   return (
     <figure className="s-try">

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { DEFAULT_CROP, type SlotAdjustment } from "../../../../packages/shared/src/crop";
-import { DEFAULT_CLOUD_LAB, type CloudPhotoFilter, type CloudPhotoLab } from "../lib/canvasComposer";
-import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
+import { DEFAULT_CROP } from "../../../../packages/shared/src/crop";
+import { inkOn, PAPERS } from "../lib/papers";
+import { coloursOf, getCloudTemplate } from "../lib/templates";
 import type { Photo } from "./api";
-import { FrameChoices } from "./FrameChoices";
+import type { CardStyle, Words } from "./cardStyle";
+import { CardChoices } from "./CardChoices";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
 import { TonePicker } from "./Tools";
@@ -22,37 +23,11 @@ const AXES = [
   ["offsetY", "บน ล่าง", -1, 1],
 ] as const;
 const TABS = [
-  ["frame", "กรอบ"],
-  ["tone", "สี"],
+  ["frame", "แบบและสีพื้น"],
+  ["tone", "โทนรูป"],
   ["text", "ข้อความ"],
   ["place", "จัดรูป"],
 ] as const;
-
-/** With no frame, the choice has the shape of the photo in use. */
-const frames = (photo?: Photo) =>
-  CLOUD_TEMPLATES.map((t) => {
-    if (t.brand) return { ...t, art: "" };
-    if (!t.plain) return { ...t, art: t.frameUrl.replace("frame.png", "thumb.webp") };
-    const width = photo?.width || 3;
-    const height = photo?.height || 2;
-    return { ...t, art: "", canvasWidth: width, canvasHeight: height, strips: [{ photoSlots: [{ x: 0, y: 0, width, height }] }] };
-  });
-
-export interface Words {
-  title: string;
-  subtitle: string;
-  footer: string;
-}
-/** Everything about how a card looks, apart from which photos are on it. */
-export interface CardStyle {
-  templateId: string;
-  fit: "cover" | "contain";
-  /** Which part of each photo shows, by photo. */
-  crops: Record<string, SlotAdjustment>;
-  tone: CloudPhotoFilter;
-  lab: CloudPhotoLab;
-  words: Words;
-}
 
 /** The card's own screen: frame, colour, words, and which part of each photo shows. */
 export function StyleTools(props: {
@@ -61,6 +36,8 @@ export function StyleTools(props: {
   /** Photos on the card, in order; and one to show colours on when none is chosen. */
   picked: Photo[];
   sample?: Photo;
+  /** Example photos, until the event has its own. */
+  examples: Array<{ src: string }>;
   accent?: string;
   logo?: string;
   /** Held down: the card shows the photo as it was taken. */
@@ -73,15 +50,17 @@ export function StyleTools(props: {
   const { lab, words, crops } = style;
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("frame");
   const [cropping, setCropping] = useState("");
-  const plain = Boolean(getCloudTemplate(style.templateId).plain);
+  const template = getCloudTemplate(style.templateId);
+  const plain = Boolean(template.plain);
+  const own = coloursOf(template, "", props.accent).paper;
+  const custom = Boolean(style.paper) && !PAPERS.some(([hex]) => hex === style.paper);
   const target = picked.find((p) => p.id === cropping) || picked[0];
   const at = (target && crops[target.id]) || DEFAULT_CROP;
 
   const cardPhotos = useMemo(
-    () => (picked.length ? picked : props.sample ? [props.sample] : []).map((p) => ({ src: p.thumbUrl, at: crops[p.id] })),
+    () => (picked.length ? picked : props.sample ? [props.sample] : []).map((p) => ({ src: p.thumbUrl, at: crops[p.id], width: p.width, height: p.height })),
     [picked, props.sample, crops]
   );
-  const choices = useMemo(() => frames(picked[0] || props.sample), [picked, props.sample]);
   const word = (key: keyof Words, max: number) => ({
     id: `card-${key}`,
     value: words[key],
@@ -94,7 +73,7 @@ export function StyleTools(props: {
     <section className="s-style" aria-label="แต่งการ์ด">
       <div className="s-style-head">
         <h1>แต่งการ์ด</h1>
-        <p className="mute">กรอบ สี และข้อความ ตั้งครั้งเดียว ใช้กับทุกใบต่อจากนี้</p>
+        <p className="mute">แบบ สีพื้น และข้อความ ตั้งครั้งเดียว ใช้กับทุกใบต่อจากนี้</p>
       </div>
       <div className="s-tabs" role="group" aria-label="แต่งส่วนไหน">
         {TABS.map(([id, label]) => (
@@ -104,16 +83,34 @@ export function StyleTools(props: {
         ))}
       </div>
       <div className="s-style-body">
+        {tab === "frame" && !plain && (
+          <div className="s-paper" role="group" aria-label="สีพื้นการ์ด">
+            <b>สีพื้นการ์ด</b>
+            <div className="dots">
+              <button type="button" className="own" aria-pressed={!style.paper} style={{ background: own, color: inkOn(own) }} onClick={() => onChange({ paper: "" })}>
+                สีเดิม
+              </button>
+              {PAPERS.map(([hex, name]) => (
+                <button key={hex} type="button" aria-label={name} title={name} aria-pressed={style.paper === hex} style={{ background: hex }} onClick={() => onChange({ paper: hex })} />
+              ))}
+              <label className="pick" aria-pressed={custom} title="เลือกสีเอง เช่น สีของงานหรือสีบริษัท">
+                <input id="card-paper" type="color" aria-label="เลือกสีพื้นเอง" value={style.paper || own} onChange={(e) => onChange({ paper: e.target.value })} />
+                <span style={{ background: custom ? style.paper : undefined }}>{custom ? "" : "สีอื่น"}</span>
+              </label>
+            </div>
+          </div>
+        )}
         {tab === "frame" && (
-          <FrameChoices
-            frames={choices}
-            value={style.templateId}
+          <CardChoices
+            value={template.id}
             onChange={(templateId) => onChange({ templateId })}
-            photos={cardPhotos}
-            tone={style.tone}
-            title={words.title}
-            accent={props.accent}
-            logo={props.logo}
+            photos={cardPhotos.length ? cardPhotos : props.examples}
+            look={{
+              paper: style.paper,
+              fit: style.fit,
+              filter: style.tone,
+              branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo },
+            }}
           />
         )}
         {tab === "tone" && (
@@ -244,4 +241,3 @@ export function StyleTools(props: {
   );
 }
 
-export const PLAIN_STYLE = { fit: "cover", crops: {}, tone: "original", lab: DEFAULT_CLOUD_LAB } as const satisfies Partial<CardStyle>;

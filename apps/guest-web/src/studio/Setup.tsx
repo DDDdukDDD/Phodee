@@ -84,7 +84,7 @@ const WIRES: Record<ModeId, Part[]> = {
 const cardShots = (first: string, end: string, laptop = false) => [
   ["ถ่าย", first, laptop ? "start-photos" : "web-photos"],
   ["แตะรูปที่ชอบ", "รูปเข้าไปอยู่ในกรอบทันที", laptop ? "start-card" : "web-card"],
-  [laptop ? "กด “สร้าง QR”" : "กด “สร้าง QR ให้แขก”", end, laptop ? "start-qr" : "web-qr"],
+  [laptop ? "กด “สร้าง QR”" : "กด “สร้างการ์ด”", end, laptop ? "start-qr" : "web-qr"],
   ["แขกได้รูป", "แขกกด “บันทึกรูป” หรือส่งต่อใน LINE", "guest"],
 ];
 
@@ -313,7 +313,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
           แตะรูป<b>กล้อง</b>เพื่อถ่ายเดี๋ยวนั้น หรือแตะเครื่องหมาย <b>+</b> เพื่อเลือกรูปที่มีในมือถือ
           <img src={`${files}/start-add.jpg`} alt="ปุ่มกล้องและปุ่มบวกอยู่บนสุดของหน้าทำการ์ด" />
         </li>
-        <li>แตะรูปที่ขึ้นมา ดูการ์ดด้านล่าง แล้วกด “สร้าง QR ให้แขก”</li>
+        <li>แตะรูปที่ขึ้นมา ดูการ์ดด้านล่าง แล้วกด “สร้างการ์ด”</li>
         <li>มือถืออีกเครื่อง ปิด Wi-Fi แล้วสแกน กด “บันทึกรูป”</li>
       </ol>
       </>,
@@ -322,7 +322,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
   if (mode === "print")
     return [
       <>
-        <p className="lead">แขกได้รูปพิมพ์กลับบ้าน และสแกน QR บนรูปเพื่อรับไฟล์</p>
+        <p className="lead">แขกได้รูปพิมพ์กลับบ้าน และสแกน QR บนจอเพื่อรับไฟล์</p>
         <Wire parts={WIRES.print} />
         <Shots files={files} items={cardShots("รูปจากกล้องขึ้นจอโน้ตบุ๊กเอง", "เครื่องพิมพ์ออกรูปให้พร้อมกัน", true)} />
         <Journey folder="watch_in" screen="โปรแกรมของเรา" />
@@ -392,7 +392,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
           <li>ดับเบิลคลิก START_STUDIO แล้วสร้างงาน ใส่ชื่อคู่และวันที่</li>
           <li>ถ่ายหนึ่งรูป รูปต้องขึ้นจอเอง</li>
           <li>ไปที่ “ตั้งค่า” กด “พิมพ์ทดสอบ 1 แผ่น” ดูเส้นตัด สีผิว และสระภาษาไทย</li>
-          <li>แตะรูป ติ๊ก “พิมพ์ด้วย” แล้วกด “สร้าง QR และพิมพ์”</li>
+          <li>แตะรูป ติ๊ก “พิมพ์ด้วย” แล้วกด “สร้างการ์ดและพิมพ์”</li>
           <li>สแกน QR จากแผ่นที่พิมพ์ ด้วยมือถือที่ปิด Wi-Fi</li>
         </ol>
         <Done>รูปพิมพ์ออกมาสวย และไฟล์ขึ้นบนมือถือ</Done>
@@ -419,7 +419,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
           <b>ตกลงกับบ่าวสาวก่อน</b> แขกทุกคนที่มี QR จะเห็นรูปของทุกคน รวมรูปที่ยังไม่ได้คัด รูปไหนไม่อยากให้เห็น
           แตะรูปนั้นใน “ทำการ์ด” กดปุ่ม … ข้างการ์ด แล้วเลือก “ซ่อนรูปนี้จากแขก” ถ้าอยากให้แขกเห็นเฉพาะรูปที่เลือกให้ ใช้แบบ “กล้อง + QR”
         </p>
-        <p>แขกได้รูปเปล่าสีจากกล้อง ไม่มีกรอบ อยากให้โทนไหน ตั้งที่กล้องไว้เลย ใบไหนอยากใส่กรอบ แตะรูปนั้นแล้วกด “สร้าง QR ให้แขก” ได้เหมือนเดิม</p>
+        <p>แขกได้รูปเปล่าสีจากกล้อง ไม่มีกรอบ อยากให้โทนไหน ตั้งที่กล้องไว้เลย ใบไหนอยากใส่กรอบ แตะรูปนั้นแล้วกด “สร้างการ์ด” ได้เหมือนเดิม</p>
         <Journey screen="หน้าเว็บของเรา" />
       </>
     ) : (
@@ -511,7 +511,7 @@ function pages(mode: ModeId, files: string, inside: boolean): ReactNode[] {
         </>
       ) : (
         <>
-          <li>เข้า “ทำการ์ด” แตะรูปนั้น แล้วกด “สร้าง QR ให้แขก” ถ้าแขกอยากได้แค่รูป กด “แต่งการ์ด” แล้วเลือก “ไม่มีกรอบ” ก่อน</li>
+          <li>เข้า “ทำการ์ด” แตะรูปนั้น แล้วกด “สร้างการ์ด” ถ้าแขกอยากได้แค่รูป กด “แต่งการ์ด” แล้วเลือก “ไม่มีกรอบ” ก่อน</li>
           <li>ใช้มือถือที่ปิด Wi-Fi สแกน แล้วกด “บันทึกรูป”</li>
         </>
       )}
@@ -606,7 +606,7 @@ export function Setup({ files = "/manual", live }: { files?: string; live?: Setu
                 detail: live.shareAll
                   ? "เปิดแล้ว แขกที่มี QR จะเห็นทุกรูปที่ถ่าย"
                   : live.onShareAll
-                  ? "ตอนนี้แขกเห็นเฉพาะรูปที่กดสร้าง QR"
+                  ? "ตอนนี้แขกเห็นเฉพาะการ์ดที่สร้างแล้ว"
                   : "ให้เจ้าของเปิดให้ ที่เมนูงาน แล้วกดแก้ไขงาน",
                 action: !live.shareAll && live.onShareAll ? { label: "เปิดให้งานนี้", onClick: live.onShareAll } : undefined,
               },
@@ -648,7 +648,7 @@ export function Setup({ files = "/manual", live }: { files?: string; live?: Setu
               id: "card",
               title: "ทำการ์ดหนึ่งใบ",
               done: live.cards > 0,
-              detail: live.cards ? `ทำแล้ว ${live.cards} ใบ` : "แตะรูปในหน้าทำการ์ด แล้วกด “สร้าง QR ให้แขก”",
+              detail: live.cards ? `ทำแล้ว ${live.cards} ใบ` : "แตะรูปในหน้าทำการ์ด แล้วกด “สร้างการ์ด”",
               action: { label: "ไปทำการ์ด", onClick: live.onStudio },
             },
         { id: "scan", title: "สแกนด้วยเน็ตมือถือ", detail: "ปิด Wi-Fi ก่อนสแกน แล้วลองบันทึกรูปลงเครื่อง" },

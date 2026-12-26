@@ -3,7 +3,9 @@ import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCar
 import { getCloudTemplate } from "../lib/templates";
 import { AddPhotos, handheld } from "./AddPhotos";
 import { api, ApiError, TRIAL_PHOTOS, type Photo, type Printer, type Role, type StudioEvent, type useLiveList } from "./api";
+import { useAuto } from "./auto";
 import type { CameraFolder } from "./CameraFolder";
+import { keepStyle, ownStyle, ownWords, savedStyle, type CardStyle } from "./cardStyle";
 import { Dialog } from "./Dialog";
 import { FadeImage } from "./FadeImage";
 import { groupPhotos } from "./groups";
@@ -16,7 +18,8 @@ import { Progress } from "./Progress";
 import type { Sent } from "./QrScreen";
 import { Sections, type SectionChange } from "./Sections";
 import { printerText } from "./SentPane";
-import { PLAIN_STYLE, StyleTools, type CardStyle } from "./StyleTools";
+import { samplesFor } from "./SampleCard";
+import { StyleTools } from "./StyleTools";
 import { useUndo } from "./Undo";
 import type { Uploads } from "./useUpload";
 import { dayAndClock } from "./when";
@@ -25,36 +28,6 @@ import { dayAndClock } from "./when";
 export interface Look {
   q: string;
   oldest: boolean;
-}
-
-/**
- * How the next guest's card looks. Kept in this browser per event, so a reload or signing in again does not
- * send the team back to the event's default. `base` and `said` are the event's own frame and words when this
- * was saved: if the owner has since changed either, the owner's wins.
- */
-type Saved = Omit<CardStyle, "crops"> & { base: string; said: string };
-const lookKey = (eventId: string) => `189_card_${eventId}`;
-const ownWords = (e: StudioEvent) => ({ title: e.title || e.name, subtitle: e.subtitle || e.dateText, footer: e.footerText });
-const ownStyle = (e: StudioEvent): CardStyle => ({ ...PLAIN_STYLE, templateId: e.templateId, words: ownWords(e) });
-
-function savedStyle(event: StudioEvent): CardStyle {
-  const own = ownStyle(event);
-  try {
-    const was = JSON.parse(localStorage.getItem(lookKey(event.id)) || "null") as Partial<Saved> | null;
-    if (!was) return own;
-    const words = was.said === JSON.stringify(own.words) && was.words ? { ...own.words, ...was.words } : own.words;
-    if (was.base !== event.templateId) return { ...own, words };
-    return {
-      templateId: was.templateId && getCloudTemplate(was.templateId).id === was.templateId ? was.templateId : event.templateId,
-      fit: was.fit === "contain" ? "contain" : "cover",
-      crops: {},
-      tone: typeof was.tone === "string" ? was.tone : "original",
-      lab: { ...DEFAULT_CLOUD_LAB, ...(was.lab && typeof was.lab === "object" ? was.lab : {}) },
-      words,
-    };
-  } catch {
-    return own;
-  }
 }
 
 /** Stands in for a photo not chosen yet, so the card shows how many are still missing. */
@@ -110,6 +83,8 @@ export function WorkPane(props: {
   active: boolean;
   notify: (m: string) => void;
   onSent: (s: Sent) => void;
+  /** Making cards by itself, and whether the next one is waiting for the QR to come down. */
+  onAuto: (state: "off" | "waiting" | "ready") => void;
   onEventChanged: () => Promise<void>;
   onSetup: () => void;
   /** Opens the packages screen, for the owner. */
@@ -162,10 +137,7 @@ export function WorkPane(props: {
   }, [event.templateId, said]);
 
   useEffect(() => {
-    try {
-      const { crops: _, ...keep } = style;
-      localStorage.setItem(lookKey(event.id), JSON.stringify({ ...keep, base: event.templateId, said } satisfies Saved));
-    } catch {}
+    keepStyle(event, style);
   }, [event.id, event.templateId, said, style]);
 
   const cardInput = useMemo(
@@ -176,8 +148,8 @@ export function WorkPane(props: {
       crops: picked.map((p) => style.crops[p.id]),
       filter: style.tone,
       photoLab: style.lab,
+      paper: style.paper,
       branding: {
-        showCustomText: true,
         title: style.words.title,
         subtitle: style.words.subtitle,
         footerText: style.words.footer,
@@ -200,7 +172,6 @@ export function WorkPane(props: {
         ...cardInput,
         photoUrls,
         ...(comparing && { filter: "original" as const, photoLab: DEFAULT_CLOUD_LAB }),
-        guestUrl: `${window.location.origin}/p/preview`,
       })
         .then((url) => !gone && setPreview(url))
         .catch(() => !gone && setPreviewError("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"));
@@ -220,6 +191,8 @@ export function WorkPane(props: {
     setRepeat(false);
   };
   const toggle = (p: Photo) => {
+    // Choosing by hand always wins over the automatic card.
+    if (auto.on) auto.hold();
     if (moving) return setMoving(moving.includes(p.id) ? moving.filter((x) => x !== p.id) : [...moving, p.id]);
     if (need === 1) choose([p]);
     else if (picked.some((x) => x.id === p.id)) choose(picked.filter((x) => x.id !== p.id));
@@ -255,14 +228,14 @@ export function WorkPane(props: {
     }
   };
 
-  const send = async () => {
-    if (busy || !ready) return;
+  const send = async (): Promise<boolean> => {
+    if (busy || !ready) return false;
     setBusy(true);
     try {
-      // A code clash is nearly impossible, but the QR is baked into the card, so retry with a new one.
+      const card = await composeStripInBrowser(cardInput);
+      // A code clash is nearly impossible; if it happens, the card is sent again under a new one.
       for (let attempt = 0; ; attempt++) {
         const uuid = generateShortUuid();
-        const card = await composeStripInBrowser({ ...cardInput, guestUrl: `${window.location.origin}/p/${uuid}?openExternalBrowser=1` });
         const fd = new FormData();
         fd.append("uuid", uuid);
         fd.append("templateId", template.id);
@@ -285,17 +258,22 @@ export function WorkPane(props: {
           setStyle((old) => ({ ...old, crops: {} }));
           setGuest((n) => n + 1);
           setStyling(false);
-          return;
+          return true;
         } catch (err) {
           if (!(err instanceof ApiError && err.code === "UUID_TAKEN") || attempt >= 2) throw err;
         }
       }
     } catch (err) {
       notify((err as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
   };
+
+  const auto = useAuto({ eventId: event.id, photos: photos.items, need, ready: props.active && !styling && !moving && !removing && !dividing, refresh: photos.refresh, onSet: choose, onMake: send });
+  const autoState = !auto.on || auto.held ? "off" : auto.full ? "ready" : "waiting";
+  useEffect(() => props.onAuto(autoState), [autoState]);
 
   const show = async (p: Photo, on: boolean) => {
     try {
@@ -377,6 +355,7 @@ export function WorkPane(props: {
           onChange={restyle}
           picked={picked}
           sample={photos.items[0]}
+          examples={samplesFor(event.kind).map((s) => ({ src: s.thumb }))}
           accent={event.themeAccent}
           logo={event.logoCardUrl || ""}
           onCompare={setComparing}
@@ -576,7 +555,7 @@ export function WorkPane(props: {
           <div className="s-card-head">
             <span role="status">{hint}</span>
             <div>
-              {picked.length > 0 && (
+              {picked.length > 0 && (!auto.on || auto.held) && (
                 <button type="button" className="s-pill" onClick={() => choose([])}>
                   เลือกใหม่
                 </button>
@@ -616,6 +595,49 @@ export function WorkPane(props: {
                 แต่งการ์ด
               </button>
             </div>
+            <div className="s-auto">
+              <label>
+                <span>
+                  <b>อัตโนมัติ</b>
+                  <small>{need > 1 ? `ถ่ายครบ ${need} รูป QR ขึ้นเอง` : "ถ่ายแล้ว QR ขึ้นเอง"}</small>
+                </span>
+                <input
+                  id="auto-cards"
+                  type="checkbox"
+                  role="switch"
+                  checked={auto.on}
+                  onChange={(e) => {
+                    choose([]);
+                    if (e.target.checked) void auto.start();
+                    else auto.stop();
+                  }}
+                />
+              </label>
+              {auto.on && (
+                <div role="status">
+                  {auto.held ? (
+                    <>
+                      <span>หยุดไว้ เลือกรูปเองได้</span>
+                      <button type="button" className="s-pill" onClick={auto.resume}>
+                        ทำต่ออัตโนมัติ
+                      </button>
+                    </>
+                  ) : auto.full ? (
+                    <>
+                      <span>{busy ? "กำลังสร้าง QR" : `สร้าง QR ใน ${auto.left} วินาที`}</span>
+                      <button type="button" className="s-pill" disabled={busy} onClick={auto.hold}>
+                        หยุดก่อน
+                      </button>
+                      <button type="button" className="s-pill" disabled={busy} onClick={auto.skip}>
+                        ไม่ใช้ชุดนี้
+                      </button>
+                    </>
+                  ) : (
+                    <span>{auto.count ? `ได้แล้ว ${auto.count} จาก ${need} รูป` : "พร้อมแล้ว ถ่ายได้เลย เปิดไว้เครื่องเดียวพอ"}</span>
+                  )}
+                </div>
+              )}
+            </div>
             {canPrint && (
               <div className="s-frame">
                 <b role="status">{copies ? `พิมพ์ ${copies} แผ่น` : "ไม่พิมพ์"}</b>
@@ -635,7 +657,7 @@ export function WorkPane(props: {
               </button>
             )}
             <button type="button" className="s-big" title="กด Enter ได้" disabled={busy || !ready} onClick={() => void send()}>
-              {busy ? "กำลังสร้าง" : !ready && !previewError ? `เลือกอีก ${missing} รูป` : printing ? "สร้าง QR และพิมพ์" : "สร้าง QR ให้แขก"}
+              {busy ? "กำลังสร้าง" : !ready && !previewError ? `เลือกอีก ${missing} รูป` : printing ? "สร้างการ์ดและพิมพ์" : "สร้างการ์ด"}
             </button>
             {printer.state && !printer.online && <p className="s-warn">{printerText(printer)}</p>}
           </div>

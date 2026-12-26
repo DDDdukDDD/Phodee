@@ -232,7 +232,8 @@ function mapEvent(row: any, env: Env) {
     studioId: row.studio_id || "studio-default",
     name: row.name,
     dateText: row.date_text || "",
-    studioCredit: row.studio_credit || "189 Wedding Studio",
+    // Only the first studio has an old name to fall back on; others may choose to show none.
+    studioCredit: row.studio_credit || ((row.studio_id || MAIN_STUDIO) === MAIN_STUDIO ? "189 Wedding Studio" : ""),
     themeAccent: /^#[0-9a-fA-F]{6}$/.test(row.theme_accent || "") ? row.theme_accent : "#9E7C44",
     templateId: row.template_id || "postcard-signature",
     folders: readFolders(row.folders_json).list,
@@ -602,7 +603,7 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
       studioId,
       name,
       dateText,
-      text(body.studioCredit || (await studioName(env, studioId)) || "189 Wedding Studio", 80),
+      text(body.studioCredit || (await studioName(env, studioId)) || (studioId === MAIN_STUDIO ? "189 Wedding Studio" : ""), 80),
       /^#[0-9a-fA-F]{6}$/.test(String(body.themeAccent || "")) ? String(body.themeAccent) : "#9E7C44",
       sanitizeId(String(body.templateId || "postcard-signature")),
       writeFolders(folders, "", body.shareAll === true),
@@ -747,8 +748,10 @@ export async function onRequest(context: {
     if (method === "GET" && subPath === "/auth/me") {
       const sess = await getSession(request, env);
       if (!sess) return json({ authenticated: false }, 200);
-      const name = await studioName(env, sess.studioId);
-      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name, admin: isAdmin(env, sess) });
+      const studio = await env.DB.prepare(`SELECT name, credit_text FROM studios WHERE id = ?`).bind(sess.studioId).first<{ name: string; credit_text: string }>();
+      const name = studio?.name || "";
+      // A studio may go without a name; credit_text is filled once it has been set up.
+      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name && !studio?.credit_text, admin: isAdmin(env, sess) });
     }
 
     const sessionCookie = (token: string, maxAge: number) =>
@@ -1042,23 +1045,22 @@ export async function onRequest(context: {
           .first(),
       );
 
-    // -------- First visit: the studio's name and its first event, together --------
+    // -------- First visit: the first event, and the name shown on cards if there is one --------
     if (method === "POST" && subPath === "/setup") {
       if (session.role !== "owner") return json({ error: "เฉพาะเจ้าของที่ตั้งค่าสตูดิโอได้" }, 403);
       const body = (await request.json().catch(() => ({}))) as Record<string, any>;
       const name = String(body.studioName || "").trim().slice(0, 80);
-      if (!name) return json({ error: "ใส่ชื่อสตูดิโอก่อน" }, 400);
       if (!String(body.eventName || "").trim()) return json({ error: "ใส่ชื่องานก่อน" }, 400);
-      // Only the first press names the studio, so pressing twice cannot make two events.
-      const named = await env.DB.prepare(`UPDATE studios SET name = ?, credit_text = ? WHERE id = ? AND name = ''`)
-        .bind(name, name, session.studioId)
+      // Only the first press fills credit_text, so pressing twice cannot make two events.
+      const named = await env.DB.prepare(`UPDATE studios SET name = ?, credit_text = ? WHERE id = ? AND name = '' AND credit_text = ''`)
+        .bind(name, name || "-", session.studioId)
         .run();
-      if (!named.meta?.changes) return json({ error: "ตั้งค่าสตูดิโอนี้แล้ว", code: "SETUP_DONE" }, 409);
+      if (!named.meta?.changes) return json({ error: "ตั้งค่าไว้แล้ว ลองโหลดหน้านี้ใหม่", code: "SETUP_DONE" }, 409);
       const event = await createEvent(env, session.studioId, {
         name: body.eventName,
         dateText: body.dateText,
         kind: body.kind,
-        templateId: "wedding-classic",
+        templateId: body.templateId || "wedding-classic",
         ...(kindOf(body.kind) !== "wedding" && { footerText: "ขอบคุณที่มาร่วมงาน" }),
       });
       return json({ event, studioName: name }, 201);
