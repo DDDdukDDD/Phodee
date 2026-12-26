@@ -19,7 +19,7 @@ import { QuickStyle, useRoomBeside } from "./QuickStyle";
 import type { Sent } from "./QrScreen";
 import { Sections, type SectionChange } from "./Sections";
 import { printerText } from "./SentPane";
-import { samplesFor } from "./SampleCard";
+import { SampleKinds, samplesFor, type SampleKind } from "./Samples";
 import { StyleTools } from "./StyleTools";
 import { useUndo } from "./Undo";
 import type { Uploads } from "./useUpload";
@@ -83,18 +83,21 @@ export function WorkPane(props: {
   /** False while the QR covers this screen. */
   active: boolean;
   notify: (m: string) => void;
-  onSent: (s: Sent) => void;
+  onSent: (s: Sent, look: CardStyle) => void;
   /** Making cards by itself, and whether the next one is waiting for the QR to come down. */
   onAuto: (state: "off" | "waiting" | "ready") => void;
   onEventChanged: () => Promise<void>;
   onSetup: () => void;
   /** Opens the packages screen, for the owner. */
   onPlans?: () => void;
+  /** An event to play with: nothing in it is kept, and `sendTo` lends its QR when there is an event to lend it. */
+  sample?: { kind: SampleKind; sendTo?: string; onKind: (kind: SampleKind) => void; onOwn: (style: CardStyle) => void };
 }) {
-  const { event, photos, zone, look, notify, printer, camera, uploads } = props;
+  const { event, photos, zone, look, notify, printer, camera, uploads, sample } = props;
   const owner = props.role === "owner";
-  const [picked, setPicked] = useState<Photo[]>([]);
   const [style, setStyle] = useState<CardStyle>(() => savedStyle(event));
+  // An example opens as a finished card, ready to be changed.
+  const [picked, setPicked] = useState<Photo[]>(() => (sample ? photos.items.slice(0, getCloudTemplate(style.templateId).photosRequired) : []));
   /** Fewer photos than places, and the team said to repeat them. */
   const [repeat, setRepeat] = useState(false);
   const [copies, setCopies] = useState(0);
@@ -119,7 +122,7 @@ export function WorkPane(props: {
   const printing = canPrint && copies > 0;
 
   /** The photos last chosen by hand: trying a design with fewer places must not lose the others. */
-  const most = useRef<Photo[]>([]);
+  const most = useRef<Photo[]>(sample ? photos.items.slice(0, 4) : []);
   const restyle = (part: Partial<CardStyle>) => {
     setStyle((old) => ({ ...old, ...part }));
     if (part.templateId) {
@@ -238,6 +241,10 @@ export function WorkPane(props: {
     setBusy(true);
     try {
       const card = await composeStripInBrowser(cardInput);
+      if (sample && !sample.sendTo) {
+        props.onSent({ uuid: generateShortUuid(), guestUrl: "", image: card.stripDataUrl }, style);
+        return true;
+      }
       // A code clash is nearly impossible; if it happens, the card is sent again under a new one.
       for (let attempt = 0; ; attempt++) {
         const uuid = generateShortUuid();
@@ -246,18 +253,20 @@ export function WorkPane(props: {
         fd.append("templateId", template.id);
         fd.append("folder", picked[0].folder || "");
         fd.append("filter", style.tone);
-        fd.append("photoIds", picked.map((p) => p.id).join(","));
+        if (sample) fd.append("sample", "1");
+        else fd.append("photoIds", picked.map((p) => p.id).join(","));
         fd.append("printNow", String(printing));
         fd.append("copies", String(Math.max(1, copies)));
         fd.append("widthPx", String(card.printWidth));
         fd.append("heightPx", String(card.printHeight));
         fd.append("strip", card.stripBlob, `strip_${uuid}.jpg`);
-        fd.append("print", card.printBlob, `print_${uuid}.jpg`);
+        if (!sample) fd.append("print", card.printBlob, `print_${uuid}.jpg`);
         try {
-          const d = await api(`/events/${event.id}/strips`, "POST", fd);
+          const d = await api(`/events/${sample?.sendTo || event.id}/strips`, "POST", fd);
           const used = new Set(picked.map((p) => p.id));
           photos.change((p) => (used.has(p.id) ? { ...p, made: true } : p));
-          props.onSent({ uuid: d.uuid, guestUrl: d.guestUrl, image: card.stripDataUrl, printing: Boolean(d.printQueueId) });
+          props.onSent({ uuid: d.uuid, guestUrl: d.guestUrl, image: card.stripDataUrl, printing: Boolean(d.printQueueId) }, style);
+          if (sample) return true;
           // The next guest starts with an empty card in the same style.
           choose([]);
           setStyle((old) => ({ ...old, crops: {} }));
@@ -328,7 +337,9 @@ export function WorkPane(props: {
   const quota = room(event, props.total);
   const full = Boolean(quota?.full);
   const count = `${props.total.toLocaleString("th-TH")} รูป`;
-  const [dot, state] = camera.on
+  const [dot, state] = sample
+    ? ["", "งานตัวอย่าง ไม่นับในรูปฟรี"]
+    : camera.on
     ? camera.trouble && !full
       ? ["warn", "กล้องมีปัญหา"]
       : ["ok", `กล้องต่ออยู่ มีแล้ว ${count}`]
@@ -385,35 +396,44 @@ export function WorkPane(props: {
                 {state}
               </p>
             </div>
-            <div className="s-acts">
-              {hand && (
-                <AddPhotos uploads={uploads} camera className="s-pill" label="ถ่ายรูป">
-                  <Icon name="camera" />
-                  <span className="s-word">ถ่ายรูป</span>
+            {sample ? (
+              <div className="s-acts">
+                <button type="button" className="s-dark" onClick={() => sample.onOwn(style)}>
+                  ใช้กับรูปของฉัน
+                </button>
+              </div>
+            ) : (
+              <div className="s-acts">
+                {hand && (
+                  <AddPhotos uploads={uploads} camera className="s-pill" label="ถ่ายรูป">
+                    <Icon name="camera" />
+                    <span className="s-word">ถ่ายรูป</span>
+                  </AddPhotos>
+                )}
+                <AddPhotos uploads={uploads} className="s-pill" label="เพิ่มรูป">
+                  <Icon name="plus" />
+                  <span className="s-word">เพิ่มรูป</span>
                 </AddPhotos>
-              )}
-              <AddPhotos uploads={uploads} className="s-pill" label="เพิ่มรูป">
-                <Icon name="plus" />
-                <span className="s-word">เพิ่มรูป</span>
-              </AddPhotos>
-              <Menu
-                label="เพิ่มเติม"
-                className="s-pill"
-                face={
-                  <>
-                    <Icon name="more" />
-                    <span className="s-word">เพิ่มเติม</span>
-                  </>
-                }
-              >
-                <Item onClick={() => setFinding(true)}>ค้นหาจากชื่อไฟล์</Item>
-                <Item onClick={() => props.onLook({ ...look, oldest: !look.oldest })}>{look.oldest ? "เรียงใหม่ไปเก่า" : "เรียงเก่าไปใหม่"}</Item>
-                {event.folders.length === 0 && <Item onClick={() => setDividing(true)}>แบ่งรูปเป็นช่วงของงาน</Item>}
-                {event.folders.length > 0 && photos.items.length > 0 && <Item onClick={() => setMoving([])}>ย้ายรูปไปช่วงอื่น</Item>}
-                <Item onClick={props.onSetup}>{hand ? "ต่อกล้องหรือมือถือ" : "ตั้งค่ากล้อง"}</Item>
-              </Menu>
-            </div>
+                <Menu
+                  label="เพิ่มเติม"
+                  className="s-pill"
+                  face={
+                    <>
+                      <Icon name="more" />
+                      <span className="s-word">เพิ่มเติม</span>
+                    </>
+                  }
+                >
+                  <Item onClick={() => setFinding(true)}>ค้นหาจากชื่อไฟล์</Item>
+                  <Item onClick={() => props.onLook({ ...look, oldest: !look.oldest })}>{look.oldest ? "เรียงใหม่ไปเก่า" : "เรียงเก่าไปใหม่"}</Item>
+                  {event.folders.length === 0 && <Item onClick={() => setDividing(true)}>แบ่งรูปเป็นช่วงของงาน</Item>}
+                  {event.folders.length > 0 && photos.items.length > 0 && <Item onClick={() => setMoving([])}>ย้ายรูปไปช่วงอื่น</Item>}
+                  <Item onClick={props.onSetup}>{hand ? "ต่อกล้องหรือมือถือ" : "ตั้งค่ากล้อง"}</Item>
+                </Menu>
+              </div>
+            )}
           </div>
+          {sample && <SampleKinds value={sample.kind} onChange={sample.onKind} />}
 
           {quota && !event.askedPlan && (quota.near || quota.over) && (
             <Notice
@@ -515,8 +535,8 @@ export function WorkPane(props: {
                 <section key={g.items[g.items.length - 1].id} className={fresh ? "fresh" : few ? "few" : undefined}>
                   <header>
                     <h2>
-                      {dayAndClock(g.at)}{" "}
-                      {g.done ? <span>✓ ทำการ์ดแล้ว</span> : fresh && Date.now() - g.at < 600_000 && <span className="new">เพิ่งถ่าย</span>}
+                      {sample ? "รูปตัวอย่าง" : dayAndClock(g.at)}{" "}
+                      {sample ? null : g.done ? <span>✓ ทำการ์ดแล้ว</span> : fresh && Date.now() - g.at < 600_000 && <span className="new">เพิ่งถ่าย</span>}
                     </h2>
                     {moving ? (
                       <button type="button" className="s-pill" onClick={() => setMoving([...new Set([...moving, ...g.items.map((p) => p.id)])])}>
@@ -638,49 +658,51 @@ export function WorkPane(props: {
                 ใส่ชื่อหรือข้อความบนการ์ด
               </button>
             )}
-            <div className="s-auto">
-              <label>
-                <span>
-                  <b>อัตโนมัติ</b>
-                  <small>{need > 1 ? `ครบทุก ${need} รูป QR ขึ้นเอง` : "ถ่ายแล้ว QR ขึ้นเอง"}</small>
-                </span>
-                <input
-                  id="auto-cards"
-                  type="checkbox"
-                  role="switch"
-                  checked={auto.on}
-                  onChange={(e) => {
-                    choose([]);
-                    if (e.target.checked) void auto.start();
-                    else auto.stop();
-                  }}
-                />
-              </label>
-              {auto.on && (
-                <div role="status">
-                  {auto.held ? (
-                    <>
-                      <span>หยุดไว้ เลือกรูปเองได้</span>
-                      <button type="button" className="s-pill" onClick={auto.resume}>
-                        ทำต่ออัตโนมัติ
-                      </button>
-                    </>
-                  ) : auto.full ? (
-                    <>
-                      <span>{busy ? "กำลังสร้าง QR" : `สร้าง QR ใน ${auto.left} วินาที`}</span>
-                      <button type="button" className="s-pill" disabled={busy} onClick={auto.hold}>
-                        หยุดก่อน
-                      </button>
-                      <button type="button" className="s-pill" disabled={busy} onClick={auto.skip}>
-                        ไม่ใช้ชุดนี้
-                      </button>
-                    </>
-                  ) : (
-                    <span>{auto.count ? `ได้แล้ว ${auto.count} จาก ${need} รูป` : "พร้อมแล้ว ถ่ายได้เลย เปิดไว้เครื่องเดียวพอ"}</span>
-                  )}
-                </div>
-              )}
-            </div>
+            {!sample && (
+              <div className="s-auto">
+                <label>
+                  <span>
+                    <b>อัตโนมัติ</b>
+                    <small>{need > 1 ? `ครบทุก ${need} รูป QR ขึ้นเอง` : "ถ่ายแล้ว QR ขึ้นเอง"}</small>
+                  </span>
+                  <input
+                    id="auto-cards"
+                    type="checkbox"
+                    role="switch"
+                    checked={auto.on}
+                    onChange={(e) => {
+                      choose([]);
+                      if (e.target.checked) void auto.start();
+                      else auto.stop();
+                    }}
+                  />
+                </label>
+                {auto.on && (
+                  <div role="status">
+                    {auto.held ? (
+                      <>
+                        <span>หยุดไว้ เลือกรูปเองได้</span>
+                        <button type="button" className="s-pill" onClick={auto.resume}>
+                          ทำต่ออัตโนมัติ
+                        </button>
+                      </>
+                    ) : auto.full ? (
+                      <>
+                        <span>{busy ? "กำลังสร้าง QR" : `สร้าง QR ใน ${auto.left} วินาที`}</span>
+                        <button type="button" className="s-pill" disabled={busy} onClick={auto.hold}>
+                          หยุดก่อน
+                        </button>
+                        <button type="button" className="s-pill" disabled={busy} onClick={auto.skip}>
+                          ไม่ใช้ชุดนี้
+                        </button>
+                      </>
+                    ) : (
+                      <span>{auto.count ? `ได้แล้ว ${auto.count} จาก ${need} รูป` : "พร้อมแล้ว ถ่ายได้เลย เปิดไว้เครื่องเดียวพอ"}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             {/* Nothing can be printed until the card is full, and both rows together push the main button off a short screen. */}
             {canPrint && !(picked.length > 0 && missing > 0 && !repeat) && (
               <div className="s-frame">

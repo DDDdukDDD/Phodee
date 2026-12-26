@@ -16,7 +16,7 @@ export function SettingsPane(props: {
   main: boolean;
   onRenamed: (name: string) => void;
   eventId?: string;
-  onDemo: () => Promise<void>;
+  onTry: () => void;
   onSignOut: () => void;
   notify: (m: string) => void;
 }) {
@@ -170,8 +170,8 @@ export function SettingsPane(props: {
             <a className="txt" href={props.main ? "/manual?laptop=1" : "/manual"} target="_blank" rel="noreferrer">
               คู่มือ
             </a>
-            <button className="txt" disabled={Boolean(busy)} onClick={() => void run("demo", props.onDemo)}>
-              {busy === "demo" ? "กำลังเตรียม" : "เปิดงานตัวอย่าง 30 รูป"}
+            <button className="txt" onClick={props.onTry}>
+              ลองเล่นกับงานตัวอย่าง
             </button>
           </div>
         </section>

@@ -14,7 +14,7 @@ import { Icon } from "./Icon";
 import { Invite } from "./Invite";
 import { planName } from "./PlansPane";
 import { useTicks } from "./PrepPane";
-import { SampleCard } from "./SampleCard";
+import { SampleTiles, type SampleKind } from "./Samples";
 import type { Uploads } from "./useUpload";
 import { whenIs } from "./when";
 
@@ -84,9 +84,8 @@ export function HomePane(props: {
   total: number;
   onOpen: (id: string) => void;
   onGo: (t: Tab) => void;
-  onDemo: () => Promise<void>;
-  /** Makes a card from example photos, for a photographer without the camera at hand. */
-  onTry: () => void;
+  /** Opens an event of example photos to play with; the kind closest to their own when none is given. */
+  onTry: (kind?: SampleKind) => void;
   onChanged: () => Promise<void>;
   notify: (m: string) => void;
 }) {
@@ -134,6 +133,8 @@ export function HomePane(props: {
   // Opening an event waits for a payment, so it must not be found out in front of the guests.
   const away = event ? daysUntil(event.dateText) : null;
   const near = away !== null && away >= 0 && away <= 3;
+  // Nothing left to prepare: what matters now is the cards, and passing the album on.
+  const ended = away !== null && away < 0 && (event?.stripCount || 0) > 0;
   const short = owner && quota && !event!.askedPlan && !mayBeFirst && ((near && !first) || quota.near || quota.over || quota.full);
   const steps: Step[] = [];
   if (event) {
@@ -189,9 +190,9 @@ export function HomePane(props: {
   // Beside the checklist while this is the only event; below the other events once there are some.
   const forGuests = event && (
     <section className="s-for">
-      <h2>สำหรับงานที่มีแขก</h2>
+      <h2>{ended ? "ส่งต่อหลังจบงาน" : "สำหรับงานที่มีแขก"}</h2>
       <div className="s-tiles">
-        <button type="button" onClick={() => setSign(true)}>
+        {!ended && <button type="button" onClick={() => setSign(true)}>
           <i>
             <Icon name="qr" />
           </i>
@@ -199,7 +200,7 @@ export function HomePane(props: {
             <b>ป้าย QR ทั้งงาน</b>
             <span className="mute">วางที่โต๊ะหน้างาน</span>
           </span>
-        </button>
+        </button>}
         <button
           type="button"
           onClick={() =>
@@ -214,10 +215,10 @@ export function HomePane(props: {
           </i>
           <span>
             <b>คัดลอกลิงก์อัลบั้ม</b>
-            <span className="mute">ส่งให้เจ้าของงานหลังจบงาน</span>
+            <span className="mute">{ended ? "ส่งครั้งเดียว ทุกคนเปิดดูได้" : "ส่งให้เจ้าของงานหลังจบงาน"}</span>
           </span>
         </button>
-        {owner && (
+        {owner && !ended && (
           <button type="button" onClick={() => setInviting(true)}>
             <i>
               <Icon name="team" />
@@ -229,7 +230,7 @@ export function HomePane(props: {
           </button>
         )}
       </div>
-      {hand && (
+      {(hand || ended) && (
         <a className="txt" href={albumLink} target="_blank" rel="noreferrer">
           เปิดดูอัลบั้มแบบที่แขกเห็น
         </a>
@@ -255,7 +256,7 @@ export function HomePane(props: {
             <p className="mute">
               {fresh ? "ถ่ายหรือเลือกรูปที่ชอบ แล้วทำเป็นการ์ดได้เลย" : [whenIs(event.dateText), event.dateText].filter(Boolean).join(" · ") || "ยังไม่ได้ใส่วันที่"}
               <br />
-              {fresh ? "ชื่อและวันที่ค่อยใส่ทีหลังได้" : event.shareAll ? "ทุกรูปที่ถ่ายขึ้นอัลบั้มเอง" : "ทำการ์ด เก็บไว้เอง ส่งต่อ หรือให้สแกน QR"}
+              {fresh ? "ชื่อและวันที่ค่อยใส่ทีหลังได้" : event.shareAll ? "ทุกรูปที่ถ่ายขึ้นอัลบั้มเอง" : ended ? "ดูการ์ดทั้งหมด หรือส่งอัลบั้มให้ทุกคน" : "ทำการ์ด เก็บไว้เอง ส่งต่อ หรือให้สแกน QR"}
             </p>
             {empty && !camera.on ? (
               <div className="s-begin">
@@ -281,14 +282,14 @@ export function HomePane(props: {
                 )}
               </div>
             ) : (
-              <button type="button" className="s-big navy" onClick={() => props.onGo(empty ? "setup" : "work")}>
-                {empty ? "ถ่ายรูปแรก" : "ทำการ์ด"}
+              <button type="button" className="s-big navy" onClick={() => props.onGo(empty ? "setup" : ended ? "sent" : "work")}>
+                {empty ? "ถ่ายรูปแรก" : ended ? `ดูการ์ด ${event.stripCount} ใบ` : "ทำการ์ด"}
               </button>
             )}
             <div className="s-links">
-              {empty && owner && (
-                <button type="button" className="txt" onClick={props.onTry}>
-                  ลองด้วยรูปตัวอย่าง
+              {ended && (
+                <button type="button" className="txt" onClick={() => props.onGo("work")}>
+                  ทำการ์ดเพิ่ม
                 </button>
               )}
               {owner && (
@@ -296,9 +297,14 @@ export function HomePane(props: {
                   {fresh ? "ใส่ชื่อและวันที่งาน" : "แก้ไขงาน"}
                 </button>
               )}
-              {!empty && !hand && (
+              {!empty && !hand && !ended && (
                 <button type="button" className="txt" onClick={() => props.onGo("setup")}>
                   ต่อกล้องหรือมือถือ
+                </button>
+              )}
+              {!empty && (
+                <button type="button" className="txt" onClick={() => props.onTry()}>
+                  ลองงานตัวอย่าง
                 </button>
               )}
             </div>
@@ -369,7 +375,7 @@ export function HomePane(props: {
               </div>
             )}
           </div>
-          {empty ? <SampleCard event={event} /> : <Face event={event} big />}
+          {empty ? <SampleTiles onTry={props.onTry} /> : <Face event={event} big />}
         </section>
       ) : (
         <section className="s-none">
@@ -380,9 +386,7 @@ export function HomePane(props: {
               <button type="button" className="s-big navy" onClick={() => setEditing("new")}>
                 สร้างงาน
               </button>
-              <button type="button" className="txt" disabled={Boolean(busy)} onClick={() => void run("demo", props.onDemo)}>
-                {busy === "demo" ? "กำลังเตรียม" : "เปิดงานตัวอย่าง 30 รูป"}
-              </button>
+              <SampleTiles onTry={props.onTry} />
             </>
           ) : (
             <button type="button" className="txt" onClick={() => void props.onChanged()}>
@@ -393,7 +397,7 @@ export function HomePane(props: {
       )}
 
       <div className="s-two">
-        {event && !fresh && <Checklist eventId={event.id} steps={steps} onGuide={() => props.onGo("guide")} />}
+        {event && !fresh && !ended && <Checklist eventId={event.id} steps={steps} onGuide={() => props.onGo("guide")} />}
         {!others.length && !fresh && forGuests}
         {others.length > 0 && (
           <section className="s-others">

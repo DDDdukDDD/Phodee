@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   MAIN_STUDIO,
@@ -30,13 +30,15 @@ import { SettingsPane, type Health } from "./SettingsPane";
 import { Setup } from "./Setup";
 import { SetupPane } from "./SetupPane";
 import { SIGNED_IN } from "../lib/signed-in";
+import { keepStyle, ownStyle, type CardStyle } from "./cardStyle";
+import { sampleEvent, sampleKindOf, samplePhotos, type SampleKind } from "./Samples";
 import { Dialog } from "./Dialog";
 import { Door, INVITE, Join, readSaved, save, SignIn } from "./SignIn";
 import "./studio.css";
 import { EVENT, readTab, saveTab } from "./tab";
 import { ToneFilters } from "./ToneFilters";
 import { useUpload } from "./useUpload";
-import { Begin, FirstCard } from "./Welcome";
+import { Begin } from "./Welcome";
 import { WorkPane, type Look } from "./WorkPane";
 
 export function StudioPage() {
@@ -296,7 +298,10 @@ function Workspace(props: {
 
   const camera = useCameraFolder(event ?? undefined, photos.refresh);
   const [sign, setSign] = useState(false);
-  const [trying, setTrying] = useState(false);
+  /** How the example card on screen was made. */
+  const tried = useRef<CardStyle | undefined>(undefined);
+  const [trying, setTrying] = useState<SampleKind | null>(null);
+  const example = useMemo(() => trying && { event: sampleEvent(trying), photos: samplePhotos(trying) }, [trying]);
   const { refresh: refreshPhotos } = photos;
   const freeEvent = isFree(event);
   const afterUpload = useCallback(async () => {
@@ -364,6 +369,7 @@ function Workspace(props: {
   const view: Tab = allowed ? tab : "home";
   const go = (t: Tab) => {
     setTab(t);
+    setTrying(null);
     setSent(null);
     // The first photo must show up on the setup screen whatever was being looked for before.
     if (t === "setup" || t === "home") {
@@ -375,25 +381,18 @@ function Workspace(props: {
     if (t !== "work" && t !== "setup") void loadEvents(true);
   };
 
-  const loadDemo = async () => {
-    const d = await api("/admin/seed-demo", "POST");
-    await loadEvents();
-    choose(d.eventId);
-    setTab("work");
+  const tryOut = (kind?: SampleKind) => {
+    setSent(null);
+    setTrying(kind ?? sampleKindOf(event?.kind));
   };
-
-  // Drawn from here, so a camera that is already connected stays connected.
-  if (trying && event) {
-    return (
-      <FirstCard
-        event={event}
-        onStudio={(to) => {
-          setTrying(false);
-          go(to);
-        }}
-      />
-    );
-  }
+  // The look found while playing goes along to an event that has none of its own yet.
+  const useOwn = (look?: CardStyle) => {
+    if (look && event && !total && !event.stripCount) {
+      const { templateId, paper, fit, tone, lab } = look;
+      keepStyle(event, { ...ownStyle(event), templateId, paper, fit, tone, lab });
+    }
+    go(event && total ? "work" : "home");
+  };
 
   const albumLink = `${window.location.origin}/album/${event?.id}`;
   const copyAlbum = () =>
@@ -404,7 +403,7 @@ function Workspace(props: {
   const sentAlert = attention ? `ตรวจพิมพ์ ${attention}` : undefined;
 
   return (
-    <div className={`page stu on-${sent ? "qr" : view}`}>
+    <div className={`page stu on-${sent ? "qr" : example ? "work" : view}`}>
       <Header
         current={view}
         sentAlert={sentAlert}
@@ -425,10 +424,40 @@ function Workspace(props: {
             ออฟไลน์ กำลังต่อใหม่
           </p>
         )}
-        {sent && event && (
-          <QrScreen key={sent.uuid} auto={auto} sent={sent} opened={strips.items.some((x) => x.uuid === sent.uuid && Boolean(x.scans))} onNext={() => setSent(null)} />
+        {sent && (event || example) && (
+          <QrScreen key={sent.uuid} auto={example ? "off" : auto} onOwn={example ? () => useOwn(tried.current) : undefined} sent={sent} opened={strips.items.some((x) => x.uuid === sent.uuid && Boolean(x.scans))} onNext={() => setSent(null)} />
         )}
-        {view === "home" && (
+        {/* The camera is held above, so a connected one stays connected while playing. */}
+        {example && (
+          <div style={{ display: sent ? "none" : "contents" }}>
+            <WorkPane
+              key={example.event.id}
+              event={example.event}
+              role="staff"
+              photos={example.photos}
+              total={0}
+              zone=""
+              onZone={() => {}}
+              look={{ q: "", oldest: false }}
+              onLook={() => {}}
+              printer={{ online: false, state: null }}
+              camera={camera}
+              uploads={uploads}
+              active={!sent}
+              notify={notify}
+              onAuto={() => {}}
+              onSent={(x, look) => {
+                tried.current = look;
+                setSent(x);
+                setToast("");
+              }}
+              onEventChanged={async () => {}}
+              onSetup={() => {}}
+              sample={{ kind: trying!, sendTo: event && !event.archivedAt ? event.id : undefined, onKind: tryOut, onOwn: useOwn }}
+            />
+          </div>
+        )}
+        {!example && view === "home" && (
           <HomePane
             key={event?.id}
             events={events}
@@ -441,14 +470,13 @@ function Workspace(props: {
             total={total}
             onOpen={choose}
             onGo={go}
-            onDemo={loadDemo}
-            onTry={() => setTrying(true)}
+            onTry={tryOut}
             onChanged={loadEvents}
             notify={notify}
           />
         )}
         {/* Stays mounted behind the QR, so the frame, colours and words carry over to the next guest. */}
-        {view === "work" && event && (
+        {!example && view === "work" && event && (
           <div style={{ display: sent ? "none" : "contents" }}>
             <WorkPane
               key={event.id}
@@ -478,7 +506,7 @@ function Workspace(props: {
             />
           </div>
         )}
-        {view === "sent" && event && (
+        {!example && view === "sent" && event && (
           <SentPane
             key={event.id}
             strips={strips}
@@ -492,7 +520,7 @@ function Workspace(props: {
             opened={event.scannedCount || 0}
           />
         )}
-        {view === "setup" && event && (
+        {!example && view === "setup" && event && (
           <SetupPane
             key={event.id}
             event={event}
@@ -504,7 +532,7 @@ function Workspace(props: {
             onGuide={() => go("guide")}
           />
         )}
-        {view === "guide" && event && (
+        {!example && view === "guide" && event && (
           <PrepPane
             eventId={event.id}
             eventName={event.name}
@@ -529,8 +557,8 @@ function Workspace(props: {
             {sign && <EventSign event={event} onClose={() => setSign(false)} />}
           </PrepPane>
         )}
-        {view === "plans" && <PlansPane event={event} events={events} total={total} onChanged={loadEvents} notify={notify} />}
-        {view === "admin" && (
+        {!example && view === "plans" && <PlansPane event={event} events={events} total={total} onChanged={loadEvents} notify={notify} />}
+        {!example && view === "admin" && (
           <AdminPane
             asks={asks}
             requests={requests}
@@ -540,8 +568,8 @@ function Workspace(props: {
             notify={notify}
           />
         )}
-        {view === "settings" && (
-          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onDemo={loadDemo} onSignOut={props.onSignedOut} notify={notify} />
+        {!example && view === "settings" && (
+          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onTry={() => tryOut()} onSignOut={props.onSignedOut} notify={notify} />
         )}
       </div>
       <MainMenu place="bottom" current={view} sentAlert={sentAlert} onGo={go} />

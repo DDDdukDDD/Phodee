@@ -1,15 +1,14 @@
 import { useEffect, useState } from "react";
-import { CardCanvas } from "../CardCanvas";
-import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
+import { CLOUD_TEMPLATES } from "../lib/templates";
 import { Icon } from "./Icon";
 
-/** The same examples as the home page, drawn by the code that makes the real cards. `tall` is a share of the strips' height. */
+/** Real cards, kept as pictures so they are there at once. `tall` is a share of the strips' height, `shape` the width over the height. */
 const CARDS = [
-  { design: "garden-strip", photos: ["wedding-1", "wedding-2", "wedding-3"], title: "มิ้นท์ & ต้น", date: "14 ก.พ. 2027", tall: 1 },
-  { design: "film-strip", photos: ["corp-1", "corp-2", "corp-3", "corp-4"], title: "ปีใหม่ 2027", date: "8 ม.ค. 2027", tall: 1 },
-  { design: "polaroid-card", photos: ["grad-1"], title: "บัณฑิต 2027", date: "12 มี.ค. 2027", tall: 0.64 },
-  { design: "ticket-wide", photos: ["event-3"], title: "เปิดร้าน", date: "1 พ.ค. 2027", tall: 0.285 },
-  { design: "pop-strip", photos: ["party-1", "party-2", "party-3"], title: "HBD ข้าวหอม", date: "5 มิ.ย. 2027", tall: 1 },
+  { id: "wedding", tall: 1, shape: 1 / 3 },
+  { id: "corp", tall: 1, shape: 1 / 3 },
+  { id: "grad-photo", tall: 0.64, shape: 2 / 3 },
+  { id: "shop", tall: 0.285, shape: 3 / 2 },
+  { id: "party", tall: 1, shape: 1 / 3 },
 ] as const;
 const STEPS = [
   ["camera", "ถ่ายรูป", "ใช้มือถือหรือกล้องที่มีอยู่"],
@@ -18,13 +17,8 @@ const STEPS = [
 ] as const;
 
 const Example = ({ card }: { card: (typeof CARDS)[number] }) => (
-  <div style={{ "--tall": `calc(var(--h) * ${card.tall})` } as React.CSSProperties}>
-    <CardCanvas
-      template={getCloudTemplate(card.design)}
-      photoUrls={card.photos.map((p) => `/landing/${p}.jpg`)}
-      branding={{ title: card.title, subtitle: card.date, footerText: "", watermarkText: "", accent: "#0C4369" }}
-      height={440 * card.tall}
-    />
+  <div style={{ "--tall": `calc(var(--h) * ${card.tall})`, "--ratio": card.shape } as React.CSSProperties}>
+    <img className="card-canvas" src={`/cards/${card.id}.jpg`} alt="" />
   </div>
 );
 

@@ -165,26 +165,30 @@ export function SentPane(props: {
       </section>
       {open && (
         <section className={openId ? "s-again on" : "s-again"} aria-label="การ์ดที่เลือก">
-          <h2>การ์ดเวลา {open.createdAt ? dayAndClock(open.createdAt) : ""}</h2>
-          {/* A phone cannot scan its own screen, so there the card itself comes first. */}
-          {small && !code ? <img className="s-mine-card" src={open.stripUrl} alt="การ์ดที่เลือก" /> : <GuestCode sent={open} label="QR สำหรับเปิดรูปนี้อีกครั้ง" />}
-          {open.scans ? <p role="status">เปิดแล้ว {open.scans} ครั้ง</p> : null}
-          <SendRow main={small && !code} sent={{ uuid: open.uuid, guestUrl: open.guestUrl, image: open.stripUrl }} />
-          <div className="s-acts s-mid">
-            {small && (
-              <button type="button" className="s-pill" onClick={() => setCode(!code)}>
-                {code ? "กลับไปดูการ์ด" : "ให้คนอื่นสแกน QR"}
-              </button>
-            )}
-            {(photoOf(open) || props.owner) && (
-              <button type="button" className="s-pill" onClick={() => setRemoving(open)}>
-                {photoOf(open) ? "ซ่อนจากอัลบั้ม" : "ลบการ์ด"}
-              </button>
-            )}
+          {/* What was made comes first and largest; the code beside it is only a way to pass it on. */}
+          {!(small && code) && <img className="s-mine-card" src={open.stripUrl} alt="การ์ดที่เลือก" />}
+          <div className="s-beside">
+            <h2>การ์ดเวลา {open.createdAt ? dayAndClock(open.createdAt) : ""}</h2>
+            {/* A phone cannot scan its own screen, so there the code waits to be asked for. */}
+            {(!small || code) && <GuestCode sent={open} label="QR สำหรับเปิดรูปนี้อีกครั้ง" />}
+            {open.scans ? <p role="status">เปิดแล้ว {open.scans} ครั้ง</p> : null}
+            <SendRow main={small && !code} sent={{ uuid: open.uuid, guestUrl: open.guestUrl, image: open.stripUrl }} />
+            <div className="s-acts s-mid">
+              {small && (
+                <button type="button" className="s-pill" onClick={() => setCode(!code)}>
+                  {code ? "กลับไปดูการ์ด" : "ให้คนอื่นสแกน QR"}
+                </button>
+              )}
+              {(photoOf(open) || props.owner) && (
+                <button type="button" className="s-pill" onClick={() => setRemoving(open)}>
+                  {photoOf(open) ? "ซ่อนจากอัลบั้ม" : "ลบการ์ด"}
+                </button>
+              )}
+            </div>
+            <button type="button" className="s-plain s-shut" onClick={() => pick("")}>
+              ปิด
+            </button>
           </div>
-          <button type="button" className="s-plain s-shut" onClick={() => pick("")}>
-            ปิด
-          </button>
         </section>
       )}
       {removing && (

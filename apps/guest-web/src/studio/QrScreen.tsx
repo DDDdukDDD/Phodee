@@ -57,7 +57,7 @@ export function SendRow({ sent, main }: { sent: Sent; main?: boolean }) {
             บันทึกรูป
           </button>
         )}
-        <button
+        {link && <button
           type="button"
           className="s-pill"
           onClick={() =>
@@ -68,7 +68,7 @@ export function SendRow({ sent, main }: { sent: Sent; main?: boolean }) {
           }
         >
           {copied || "คัดลอกลิงก์"}
-        </button>
+        </button>}
       </div>
       {note && <p role="status">{note}</p>}
     </>
@@ -93,11 +93,13 @@ export function QrScreen(props: {
   /** Cards are making themselves: whether the next one is ready to take this one's place. */
   auto: "off" | "waiting" | "ready";
   onNext: () => void;
+  /** The card is of example photos: leads on to the person's own. */
+  onOwn?: () => void;
 }) {
-  const { sent, opened, auto } = props;
+  const { sent, opened, auto, onOwn } = props;
   const [small] = useState(phone);
   const [way, setWay] = useState(readWay);
-  const keep = small && auto === "off" && way === "keep";
+  const keep = !sent.guestUrl || (small && auto === "off" && way === "keep");
   const choose = (to: "qr" | "keep") => {
     setWay(to);
     try {
@@ -120,11 +122,18 @@ export function QrScreen(props: {
           <h1>การ์ดเสร็จแล้ว</h1>
           {sent.printing && <p>ส่งเข้าคิวพิมพ์แล้ว</p>}
           <SendRow sent={sent} main />
-          <button type="button" className="s-pill" onClick={() => choose("qr")}>
-            ให้คนอื่นสแกน QR
-          </button>
+          {sent.guestUrl && (
+            <button type="button" className="s-pill" onClick={() => choose("qr")}>
+              ให้คนอื่นสแกน QR
+            </button>
+          )}
+          {onOwn && (
+            <button type="button" className="s-pill" onClick={onOwn}>
+              ใช้กับรูปของฉัน
+            </button>
+          )}
           <button type="button" className="s-plain" onClick={props.onNext}>
-            ทำใบต่อไป
+            {onOwn ? "กลับไปแต่งต่อ" : "ทำใบต่อไป"}
           </button>
         </section>
       </main>
@@ -134,16 +143,25 @@ export function QrScreen(props: {
     <main className="s-qr">
       <img src={sent.image} alt="การ์ดที่สร้างแล้ว" />
       <section>
-        <h1>สแกนรับรูปของคุณ</h1>
+        <h1>{onOwn ? "ลองสแกนด้วยมือถือ" : "สแกนรับรูปของคุณ"}</h1>
         <GuestCode sent={sent} label="QR สำหรับเปิดรูป" />
-        <p className={opened ? "s-seen yes" : "s-seen"} role="status">
-          {opened ? "✓ เปิดรูปแล้ว" : "รอสแกน"}
-        </p>
+        {onOwn ? (
+          <p>จะเปิดหน้าเดียวกับที่คนรับรูปเห็น</p>
+        ) : (
+          <p className={opened ? "s-seen yes" : "s-seen"} role="status">
+            {opened ? "✓ เปิดรูปแล้ว" : "รอสแกน"}
+          </p>
+        )}
         {auto !== "off" && <p>{auto === "ready" ? "ชุดถัดไปพร้อมแล้ว จะขึ้นเองหลังสแกน" : "ถ่ายชุดต่อไปได้เลย"}</p>}
         {sent.printing && <p>ส่งเข้าคิวพิมพ์แล้ว</p>}
-        <button type="button" className="s-big" onClick={props.onNext}>
-          ทำใบต่อไป
+        <button type="button" className="s-big" onClick={onOwn ?? props.onNext}>
+          {onOwn ? "ใช้กับรูปของฉัน" : "ทำใบต่อไป"}
         </button>
+        {onOwn && (
+          <button type="button" className="s-plain" onClick={props.onNext}>
+            กลับไปแต่งต่อ
+          </button>
+        )}
         {small && auto === "off" ? (
           <button type="button" className="s-pill" onClick={() => choose("keep")}>
             บันทึกหรือส่งรูปแทน

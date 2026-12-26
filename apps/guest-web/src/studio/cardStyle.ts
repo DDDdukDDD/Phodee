@@ -5,6 +5,7 @@ import { isColour } from "../lib/papers";
 import { getCloudTemplate } from "../lib/templates";
 import { cardTitle } from "../lib/unnamed";
 import { api, type StudioEvent } from "./api";
+import { isSample } from "./Samples";
 
 export interface Words {
   title: string;
@@ -134,13 +135,14 @@ export function useSharedStyle(event: StudioEvent, style: CardStyle, adopt: (par
   const { crops: _, ...look } = style;
   const first = useRef(true);
   useEffect(() => {
-    if (keepStyle(event, style)) later.current(first.current ? 0 : 800);
+    if (!isSample(event.id) && keepStyle(event, style)) later.current(first.current ? 0 : 800);
     first.current = false;
   }, [event.id, event.templateId, said, JSON.stringify(look)]);
   useEffect(
     () => () => {
       window.clearTimeout(timer.current);
       later.current = () => {};
+      if (isSample(event.id)) return;
       void sendStyle(event.id).catch(() => {});
     },
     [event.id]
