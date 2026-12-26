@@ -78,6 +78,7 @@
 .s-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; min-height: 76px; padding: 6px 32px; border-bottom: 1px solid var(--line); background: var(--in); }
 .s-brand { flex: 1 1 100px; font: 700 28px/1 "Anuphan", sans-serif; letter-spacing: -0.02em; }
 .s-brand i { font-style: normal; color: #F2B705; }
+.stu .s-brand button { min-height: 44px; padding: 0; font: inherit; letter-spacing: inherit; }
 .s-mine { flex: 1 1 200px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; }
 .s-mine > .txt { font-size: 15px; font-weight: 600; text-align: right; }
 .s-me { position: relative; width: 44px; height: 44px; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-size: 17px; font-weight: 700; }

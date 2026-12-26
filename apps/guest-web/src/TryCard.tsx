@@ -45,7 +45,7 @@ async function openPhoto(file: File): Promise<string | null> {
 }
 
 /** A card to play with before signing up. What was chosen is kept for the first event. */
-export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactNode }) {
+export function TryCard(props: { kind: Kind; /** Already has a Studio, which keeps its own designs. */ inside: boolean; go: (onClick: () => void) => ReactNode }) {
   const { kind } = props;
   const offer = useOffer();
   const [name, setName] = useState("");
@@ -143,7 +143,12 @@ export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactN
             <CardCanvas {...card} template={template} height={690} />
           </div>
           {props.go(keep)}
-          <p className="lp-note">ใช้แค่อีเมล · {offer.firstFree ? `งานแรกฟรี ${offer.firstPhotos} รูป` : `ลองฟรี ${offer.trialPhotos} รูป`}</p>
+          {!props.inside && (
+            <p className="lp-note">
+              <span>แบบ สี และชื่อที่เลือกไว้ตามไปด้วย{own.length > 0 && " ส่วนรูปเลือกใหม่อีกครั้ง"}</span>{" "}
+              <span>ใช้แค่อีเมล · {offer.firstFree ? `งานแรกฟรี ${offer.firstPhotos} รูป` : `ลองฟรี ${offer.trialPhotos} รูป`}</span>
+            </p>
+          )}
         </div>
       </div>
     </section>

@@ -69,11 +69,11 @@ function ScanMe() {
   return <canvas ref={canvas} role="img" aria-label="QR เปิดการ์ดตัวอย่าง" />;
 }
 
-const PICKS: [string, number][] = [
-  ["/landing/grad-1.jpg", 1],
-  ["/landing/grad-2.jpg", 2],
-  ["/landing/grad-3.jpg", 3],
-  ["/landing/grad-4.jpg", 0],
+/** What the numbers on the picture of the Studio point at. */
+const STEPS = [
+  { what: "รูปเข้ามาเอง", how: "ต่อกล้องหรือมือถือครั้งเดียว ถ่ายแล้วรูปขึ้นให้เลือก หรือใช้รูปที่มีอยู่ก็ได้" },
+  { what: "แต่งแล้วเห็นผลทันที", how: "เปลี่ยนแบบ สี โทน และข้อความข้างการ์ด หรือเปิดอัตโนมัติให้ทำเองทั้งงาน" },
+  { what: "กดสร้าง แล้วส่งได้เลย", how: "บันทึกลงเครื่อง ส่งรูปเข้า LINE หรือให้แขกสแกน QR โดยไม่ต้องลงแอป" },
 ];
 
 const baht = (n: number) => `฿${n.toLocaleString("en-US")}`;
@@ -150,7 +150,7 @@ export function Landing() {
           <a className="wide" href="#try">ลองสแกน QR</a>
           <a href="#price">ราคา</a>
           <a className="wide" href="#faq">คำถาม</a>
-          <a className="lp-in" href={START}>{inside ? "เข้า Studio" : "เข้าสู่ระบบ"}</a>
+          <a className="lp-in" href={START}>{inside ? "กลับเข้า Studio" : "เข้า Studio"}</a>
         </nav>
       </header>
 
@@ -165,7 +165,7 @@ export function Landing() {
               <mark>ความทรงจำ</mark>
             </h1>
             <p className="lp-sub">
-              <span>โฟโต้บูธออนไลน์ ถ่ายรูป ทำเป็นการ์ดสวยๆ</span> <span>เก็บไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR</span>
+              <span>โฟโต้บูธออนไลน์ แต่งการ์ดใน <b>Phodee Studio</b></span> <span>เก็บไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR</span>
             </p>
             {/* The first thing to do changes this picture, and the card below, without leaving the page. */}
             <div className="lp-start">
@@ -190,57 +190,48 @@ export function Landing() {
 
         <TryCard
           kind={kind}
+          inside={inside}
           go={(onClick) => (
             <Go href={START} onClick={onClick}>
-              ทำการ์ดใบแรกฟรี
+              {inside ? "กลับเข้า Studio" : "ทำต่อใน Studio ฟรี"}
             </Go>
           )}
         />
 
+        {/* The Studio itself, so nobody is surprised to find a place to work behind the button. */}
         <section id="how" className="lp-white">
           <div className="lp-wrap">
             <h2>
-              <span>คุณถ่ายรูป</span> <span>ที่เหลือ Phodee ช่วยต่อ</span>
+              <span>ทุกอย่างทำในที่เดียว</span> <span>Phodee Studio</span>
             </h2>
+            <p className="lp-sub">
+              <span>เปิดบนเว็บได้เลย ไม่ต้องลงโปรแกรม</span> <span>ใช้ได้ทั้งคอม มือถือ และ iPad</span>
+            </p>
+            <div className="lp-studio">
+              <picture>
+                <source media="(max-width: 860px)" srcSet="/landing/studio-phone.webp" width={720} height={1403} />
+                <img src="/landing/studio.webp" width={1600} height={925} alt="หน้าจอ Phodee Studio มีรูปจากงานให้เลือก การ์ดที่กำลังแต่ง และปุ่มสร้างการ์ด" loading="lazy" />
+              </picture>
+              {STEPS.map((s, i) => (
+                <b key={s.what} aria-hidden="true">
+                  {i + 1}
+                </b>
+              ))}
+            </div>
             <ol className="lp-steps">
-              <li>
-                <div className="lp-shoot">
-                  <img src="/landing/grad-4.jpg" alt="" loading="lazy" />
-                  <i />
-                  <span aria-hidden="true" />
-                </div>
-                <h3>ถ่ายด้วยกล้องหรือมือถือ</h3>
-                <p>
-                  ใช้เครื่องที่มีอยู่ ต่อครั้งเดียว <span>รูปใหม่ขึ้นระบบเองทั้งงาน</span>
-                </p>
-              </li>
-              <li>
-                <div className="lp-choose" aria-hidden="true">
+              {STEPS.map((s, i) => (
+                <li key={s.what}>
+                  <b aria-hidden="true">{i + 1}</b>
                   <div>
-                    {PICKS.map(([src, n]) => (
-                      <span key={src} className={n ? "on" : undefined}>
-                        <img src={src} alt="" loading="lazy" />
-                        {n > 0 && <b>{n}</b>}
-                      </span>
-                    ))}
-                    <em>สร้างการ์ด</em>
+                    <h3>{s.what}</h3>
+                    <p>{s.how}</p>
                   </div>
-                </div>
-                <h3>เลือกรูป แล้วสร้างการ์ด</h3>
-                <p>
-                  ตั้งแบบการ์ดไว้ครั้งเดียว <span>จะเลือกรูปเอง หรือให้ระบบทำให้อัตโนมัติก็ได้</span>
-                </p>
-              </li>
-              <li>
-                <div className="lp-get">
-                  <Phone kind={KINDS[1]} />
-                </div>
-                <h3>เก็บไว้ หรือส่งต่อได้เลย</h3>
-                <p>
-                  บันทึกลงเครื่อง ส่งรูปเข้า LINE <span>หรือให้แขกสแกน QR โดยไม่ต้องลงแอป</span>
-                </p>
-              </li>
+                </li>
+              ))}
             </ol>
+            <a className="lp-in lp-enter" href={START}>
+              {inside ? "กลับเข้า Studio" : "เข้า Studio ฟรี"}
+            </a>
           </div>
         </section>
 
@@ -313,7 +304,7 @@ export function Landing() {
                       <li key={x}>{x}</li>
                     ))}
                   </ul>
-                  {p.go && <a href={START}>{p.go}</a>}
+                  {p.go && <a href={START}>{inside ? "กลับเข้า Studio" : p.go}</a>}
                 </li>
               ))}
             </ul>
@@ -353,11 +344,11 @@ export function Landing() {
                 <span>โมเมนต์ถัดไป</span> <span>ทำเป็นการ์ดกัน</span>
               </h2>
               <p className="lp-sub">
-                {offer.line ? "มีคำถามหรือเป็นงานบริษัท ทัก LINE ได้เลย" : "ทำการ์ดใบแรกได้ในไม่กี่นาที ไม่ต้องใช้บัตรเครดิต"}
+                {offer.line ? "มีคำถามหรือเป็นงานบริษัท ทัก LINE ได้เลย" : "เปิด Studio บนเว็บ ทำการ์ดใบแรกได้ในไม่กี่นาที"}
               </p>
             </div>
             <div className="lp-both">
-              <Go href={START}>ทำการ์ดใบแรกฟรี</Go>
+              <Go href={START}>{inside ? "กลับเข้า Studio" : "ทำการ์ดใบแรกฟรี"}</Go>
               {offer.line && (
                 <a className="lp-line" href={lineLink(offer.line)}>
                   ทัก LINE {offer.line}

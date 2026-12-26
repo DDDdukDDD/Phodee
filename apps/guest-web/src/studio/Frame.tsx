@@ -66,6 +66,8 @@ function Account(props: { role: Role; studioName: string; asks: number; admin: b
       {owner && <Item onClick={() => props.onGo("settings")}>ชื่อและทีมงาน {props.alert && <em>{props.alert}</em>}</Item>}
       {owner && <Item onClick={() => props.onGo("plans")}>แพ็กเกจและการจ่ายเงิน</Item>}
       <Item onClick={() => window.open("/manual", "_blank", "noopener")}>คู่มือ</Item>
+      {/* In a new tab, so the camera and the card being made stay as they are. */}
+      <Item onClick={() => window.open("/", "_blank", "noopener")}>ดูหน้าเว็บ Phodee</Item>
       <details>
         <summary>หน้าจอของเครื่องนี้</summary>
         <ThemePicker />
@@ -101,9 +103,12 @@ export function Header(props: {
 }) {
   return (
     <header className="s-top">
-      <b className="s-brand">
-        Phodee<i>.</i>
-      </b>
+      {/* Stays inside: leaving the page would let go of a connected camera. */}
+      <div className="s-brand">
+        <button type="button" aria-label="Phodee กลับไปหน้างาน" onClick={() => props.onGo("home")}>
+          Phodee<i>.</i>
+        </button>
+      </div>
       <MainMenu place="top" current={props.current} sentAlert={props.sentAlert} onGo={props.onGo} />
       <div className="s-mine">
         {props.trial && (

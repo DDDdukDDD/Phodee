@@ -269,9 +269,13 @@ export function SignIn({ onDone, again, remembered }: { onDone: (me: Session) =>
       ) : (
         <div>
           <h1>
-            ลองใช้ Phodee <mark>ฟรี</mark>
+            เข้า Phodee <mark>Studio</mark>
           </h1>
-          <p className="mute">มีบัญชีแล้วหรือเพิ่งเริ่ม ใช้หน้านี้หน้าเดียว</p>
+          <p className="mute">
+            ถ่ายรูป แต่งการ์ด และส่งต่อ ในที่เดียว
+            <br />
+            คนใหม่เริ่มฟรี คนเดิมใช้อีเมลเดิม
+          </p>
         </div>
       )}
       {again && <StillHere />}
