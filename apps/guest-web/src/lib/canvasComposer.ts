@@ -28,6 +28,8 @@ export interface CloudBranding {
   logoUrl?: string | null;
   /** A trial event: the card is stamped "ตัวอย่าง" until the event is opened for real. */
   sample?: boolean;
+  /** The free first event: a small "Phodee" at the bottom edge, and nothing across the photos. */
+  mark?: boolean;
 }
 
 export interface ResizedUpload {
@@ -204,6 +206,7 @@ export interface CardInput {
 export async function composeStripInBrowser(params: CardInput): Promise<{ printBlob: Blob; stripBlob: Blob; stripDataUrl: string; printWidth: number; printHeight: number }> {
   const { print, strip } = params.template.plain ? await drawPlain(params) : await drawCard(params);
   if (params.branding.sample) stampSample(print, strip);
+  if (params.branding.mark && params.template.plain) markPlain(print, strip);
   const [printBlob, stripBlob] = await Promise.all([canvasToJpegBlob(print, 0.94), canvasToJpegBlob(strip, 0.92)]);
   return { printBlob, stripBlob, stripDataUrl: strip.toDataURL("image/jpeg", 0.78), printWidth: print.width, printHeight: print.height };
 }
@@ -212,12 +215,30 @@ export async function composeStripInBrowser(params: CardInput): Promise<{ printB
 export async function previewCard(params: CardInput): Promise<string> {
   const { strip } = params.template.plain ? await drawPlain(params, 1400) : await drawCard(params);
   if (params.branding.sample) stampSample(strip);
+  if (params.branding.mark && params.template.plain) markPlain(strip);
   return strip.toDataURL("image/jpeg", 0.78);
 }
 
 /** The same card, small, for choosing between designs. */
 export async function smallCard(params: CardInput, height: number): Promise<HTMLCanvasElement> {
   return drawOne(params, height / params.template.height);
+}
+
+/** A whole photo has no edge to write on, so the small "Phodee" sits in its corner. */
+function markPlain(...canvases: HTMLCanvasElement[]) {
+  for (const canvas of new Set(canvases)) {
+    const ctx = canvas.getContext("2d")!;
+    const size = Math.round(Math.min(canvas.width, canvas.height) / 38);
+    ctx.save();
+    ctx.font = `600 ${size}px "Anuphan", Arial, sans-serif`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "alphabetic";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.55)";
+    ctx.shadowBlur = size / 3;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.fillText("Phodee", canvas.width - size, canvas.height - size);
+    ctx.restore();
+  }
 }
 
 /** Diagonal "ตัวอย่าง · Phodee" across the whole card, faint enough to see the photo, plain enough not to crop out. */
@@ -347,7 +368,7 @@ async function drawOne(params: CardInput, scale = 1): Promise<HTMLCanvasElement>
   const logo = t.logo && branding.logoUrl ? await loadImageUrl(branding.logoUrl).catch(() => null) : null;
   const words = (logo && t.besideLogo) || t.words!;
   const said = { title: branding.title || "", date: branding.subtitle || "", thanks: branding.footerText || "" };
-  const credit = (branding.watermarkText || "").trim();
+  const credit = [(branding.watermarkText || "").trim(), branding.mark && "Phodee"].filter(Boolean).join(" · ");
   const layer = (when: "under" | "over") => (t[when] ? drawing(`${t.id} ${when} ${paper}`, t, t[when]({ paper, ink })) : null);
   // Canvas does not trigger font loading, so ask for the exact faces the card uses.
   const [under, over, ...photos] = await Promise.all([

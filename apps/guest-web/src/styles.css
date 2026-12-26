@@ -519,6 +519,20 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
 .asks.done { gap: 0; }
 .asks.done li { padding: 12px 0; border-width: 1px 0 0; border-radius: 0; background: none; }
 .ask-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; }
+.asks .tag { margin-left: 6px; }
+.tag.stop { background: #FDECEA; color: #7A1D12; }
+.member { flex: 1 1 100%; display: grid; gap: 10px; padding-top: 6px; }
+.wide-table { overflow-x: auto; }
+.wide-table table.paid { min-width: 620px; }
+.wide-table .sum td { font-weight: 700; }
+.wide-table small { font-size: 14px; font-weight: 400; }
+.admin > .kinds-row button { min-height: 44px; }
+.admin .find { max-width: 420px; }
+.admin .offer { display: grid; gap: 14px; max-width: 640px; }
+.admin .check { display: flex; align-items: flex-start; gap: 12px; }
+.admin .check input { flex: none; width: 22px; height: 22px; margin-top: 2px; }
+.admin .check span span { display: block; }
+@media (max-width: 640px) { .admin .two { grid-template-columns: 1fr; } }
 .opened { margin: -4px 0 14px; font-size: 15px; }
 .opened b { color: var(--acc); font-size: 18px; }
 .wallgrid button { position: relative; }

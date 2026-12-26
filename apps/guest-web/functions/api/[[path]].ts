@@ -4,8 +4,10 @@
 //   Phase 2: Hybrid Cloud Print & FTP Bridge (Heartbeat, Atomic Print Queue, Camera Photo Relay)
 //   Phase 3: Commercial Admin (Multi-Studio Profiles, R2 Quota Estimator, Retention Policy & Cleanup)
 
-import { expiryFor } from "../../src/lib/event-date";
+import { daysUntil, expiryFor } from "../../src/lib/event-date";
+import { DAY_EXTRA, type Offer } from "../../src/lib/offer";
 import { cardTitle, guestTitle, UNNAMED } from "../../src/lib/unnamed";
+import { ADMIN_COLUMNS, ADMIN_TABLES, adminRoutes, readOffer } from "../../server/admin";
 import {
   ACCOUNT_COLUMNS,
   ACCOUNT_TABLES,
@@ -167,11 +169,41 @@ function r2Base(env: Env): string {
 
 const MAX_FOLDERS = 16;
 
-// ---- Phodee plans. A new event starts on trial: cards carry "ตัวอย่าง", up to 50 photos, the album lasts 3 days.
-// Paying moves it to one of the others. Events made before plans existed count as paid (Signature).
-export const TRIAL_PHOTOS = 50;
-export const PLAN_DAYS: Record<string, number> = { trial: 3, signature: 30, brand: 90, pack: 30, company: 90 };
-const planOf = (v: unknown) => (typeof v === "string" && v in PLAN_DAYS ? v : "signature");
+// ---- Phodee plans. An account's first event is free and real ("first"): only a small "Phodee" on its cards.
+// Later ones start on trial: cards carry "ตัวอย่าง". How many photos and days either gets is the offer (src/lib/offer.ts).
+// Paying moves an event to one of the others. Events made before plans existed count as paid (Signature).
+export const PLAN_DAYS: Record<string, number> = { signature: 30, brand: 90, pack: 30, company: 90 };
+const FREE = ["trial", "first"];
+const isFree = (plan: string) => FREE.includes(plan);
+const planOf = (v: unknown) => (typeof v === "string" && (Object.hasOwn(PLAN_DAYS, v) || isFree(v)) ? v : "signature");
+
+/** How many photos an event takes: its own number, and the most it takes today. Null when there is no end. */
+function photoLimit(plan: string, dateText: string, offer: Offer): { base: number; most: number } | null {
+  if (!isFree(plan)) return null;
+  const base = plan === "first" ? offer.firstPhotos : offer.trialPhotos;
+  const away = daysUntil(dateText);
+  // The day after counts too: parties go past midnight.
+  return { base, most: base + (away === 0 || away === -1 ? DAY_EXTRA : 0) };
+}
+
+/** Gives the studio's free first event to this one. A studio has one; it may be moved once, while it is hardly used.
+ *  With `fresh` only a studio that never had it gets it. False when there is none to give. */
+async function giveFirst(env: Env, studioId: string, eventId: string, fresh = false): Promise<boolean> {
+  if (studioId === MAIN_STUDIO) return false;
+  const db = env.DB!;
+  const was = await db.prepare(`SELECT first_event_id FROM studios WHERE id = ?`).bind(studioId).first<{ first_event_id: string }>();
+  const given = await db
+    .prepare(
+      `UPDATE studios SET first_moves = CASE WHEN first_event_id = '' THEN 1 ELSE 0 END, first_event_id = ?
+       WHERE id = ? AND first_event_id = ? AND (first_event_id = ''${fresh ? "" : " OR first_moves > 0"})`,
+    )
+    .bind(eventId, studioId, was?.first_event_id || "")
+    .run();
+  if (!given.meta?.changes) return false;
+  if (was?.first_event_id) await db.prepare(`UPDATE events SET plan = 'trial' WHERE id = ? AND studio_id = ? AND plan = 'first'`).bind(was.first_event_id, studioId).run();
+  await db.prepare(`UPDATE events SET plan = 'first' WHERE id = ? AND studio_id = ? AND plan = 'trial'`).bind(eventId, studioId).run();
+  return true;
+}
 export const EVENT_KINDS = ["wedding", "company", "school", "restaurant", "party", "other"];
 const kindOf = (v: unknown) => (typeof v === "string" && EVENT_KINDS.includes(v) ? v : "wedding");
 
@@ -184,6 +216,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ["source_photos", "card_count", "INTEGER NOT NULL DEFAULT 0"],
   ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
   ...ACCOUNT_COLUMNS,
+  ...ADMIN_COLUMNS,
 ];
 // Only "done" is remembered between requests. Workers refuse to let one request wait on a promise
 // another request started, so each request that finds the work unfinished does it itself; running the
@@ -191,10 +224,19 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
 const schemaDone = new WeakSet<object>();
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaDone.has(db)) return;
-  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES]) await db.prepare(sql).run();
+  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES]) await db.prepare(sql).run();
   for (const [table, column, type] of ADDED_COLUMNS) {
     try {
       await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+      // Once, when free albums went from 3 days to 7: the ones still open get the longer time too.
+      if (column === "first_event_id") {
+        await db
+          .prepare(
+            `UPDATE events SET retention_days = 7, expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', expires_at, '+4 days')
+             WHERE plan = 'trial' AND retention_days = 3 AND archived_at IS NULL`,
+          )
+          .run();
+      }
     } catch (err) {
       if (!/duplicate column/i.test(String((err as Error)?.message || err))) throw err;
     }
@@ -306,11 +348,12 @@ async function getSession(req: Request, env: Env): Promise<SessionInfo | null> {
   if (!token || token.length < 20) return null;
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT s.role, s.studio_id, s.expires_at, u.email FROM sessions s LEFT JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+    `SELECT s.role, s.studio_id, s.expires_at, u.email, t.suspended_at FROM sessions s
+     LEFT JOIN users u ON u.id = s.user_id LEFT JOIN studios t ON t.id = s.studio_id WHERE s.token_hash = ?`,
   )
     .bind(hash)
-    .first<{ role: string; studio_id: string; expires_at: number; email: string | null }>();
-  if (!row || row.expires_at < nowSec()) return null;
+    .first<{ role: string; studio_id: string; expires_at: number; email: string | null; suspended_at: string | null }>();
+  if (!row || row.expires_at < nowSec() || row.suspended_at) return null;
   return {
     role: row.role === "owner" ? "owner" : "staff",
     studioId: row.studio_id || "studio-default",
@@ -395,16 +438,23 @@ async function deleteKeys(env: Env, keys: string[]): Promise<void> {
   }
 }
 
-/** A trial event takes TRIAL_PHOTOS photos; after that it answers with a refusal the screens can explain. */
-async function trialFull(env: Env, eventId: string, plan: unknown): Promise<Response | null> {
-  if (planOf(plan) !== "trial") return null;
+/** A free event takes so many photos; after that it answers with a refusal the screens can explain. */
+async function trialFull(env: Env, eventId: string, plan: unknown, dateText: string): Promise<Response | null> {
+  if (!isFree(planOf(plan))) return null;
+  const offer = await readOffer(env.DB!);
+  const limit = photoLimit(planOf(plan), dateText, offer)!;
   const n = await env.DB!.prepare(`SELECT COUNT(*) AS n FROM source_photos WHERE event_id = ?`)
     .bind(eventId)
     .first<{ n: number }>();
-  if (Number(n?.n || 0) < TRIAL_PHOTOS) return null;
+  const have = Number(n?.n || 0);
+  // Past what a trial would take, the free first event is in real use and stays where it is.
+  if (plan === "first" && have >= offer.trialPhotos) {
+    await env.DB!.prepare(`UPDATE studios SET first_moves = 0 WHERE first_event_id = ? AND first_moves > 0`).bind(eventId).run();
+  }
+  if (have < limit.most) return null;
   return json(
     {
-      error: `โหมดทดลองรับได้ ${TRIAL_PHOTOS} รูปต่องาน เปิดงานจริงเพื่อรับรูปไม่จำกัด`,
+      error: `งานนี้ใช้ฟรีได้ ${limit.most} รูป เปิดงานจริงเพื่อรับรูปไม่จำกัด`,
       code: "TRIAL_LIMIT",
     },
     402,
@@ -412,7 +462,7 @@ async function trialFull(env: Env, eventId: string, plan: unknown): Promise<Resp
 }
 
 /** Cards are not in the trial's promise, but each one is a file kept for free: far more than anyone needs to try it. */
-export const TRIAL_CARDS = 300;
+export const FREE_CARDS = 300;
 const EVENTS_PER_DAY = 30;
 
 /** What the guest page shows around one picture. */
@@ -628,7 +678,7 @@ const isLocal = (env: Env, url: URL) => env.LOCAL_DEV === "1" && ["localhost", "
 const studioName = async (env: Env, studioId: string) =>
   (await env.DB!.prepare(`SELECT name FROM studios WHERE id = ?`).bind(studioId).first<{ name: string }>())?.name || "";
 
-/** Every new event starts on trial; its album lasts PLAN_DAYS.trial until the event is paid for. */
+/** Every new event is free, the first one for real; its album lasts the offer's days until the event is paid for. */
 async function createEvent(env: Env, studioId: string, body: Record<string, any>) {
   const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
   const name = text(body.name, 100);
@@ -636,6 +686,7 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
   // Whoever has the id can open the album, so it must be too long to guess.
   const id = `evt-${randomHex(12)}`;
   const dateText = text(body.dateText, 40);
+  const offer = await readOffer(env.DB!);
   const folders = Array.isArray(body.folders)
     ? body.folders.map(folderName).filter(Boolean).slice(0, MAX_FOLDERS)
     : [];
@@ -658,13 +709,14 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
       text(body.footerText ?? "ขอบคุณที่มาร่วมงานของเราสองคน", 100),
       body.watermarkEnabled === false ? 0 : 1,
       body.pdpaEnabled === false ? 0 : 1,
-      PLAN_DAYS.trial,
+      offer.trialDays,
       // With no date to count from, the days start at the first photo: nobody loses an event they have not used yet.
-      dateText ? expiryFor(dateText, PLAN_DAYS.trial) : null,
+      dateText ? expiryFor(dateText, offer.trialDays) : null,
       nowIso(),
       kindOf(body.kind),
     )
     .run();
+  if (offer.firstFree) await giveFirst(env, studioId, id, true);
   await syncAlbumToR2(env, id);
   return mapEvent(await env.DB!.prepare(`SELECT * FROM events WHERE id = ?`).bind(id).first(), env);
 }
@@ -676,13 +728,27 @@ async function openEvent(env: Env, eventId: string, plan: string): Promise<boole
     .first<{ date_text: string; plan: string; retention_days: number }>();
   if (!row || !Object.hasOwn(PAID_PLANS, plan)) return false;
   // An event already paid for never loses days by changing plan; 0 means it is kept with no end.
-  const had = planOf(row.plan) === "trial" ? PLAN_DAYS[plan] : Number(row.retention_days ?? 30);
+  const had = isFree(planOf(row.plan)) ? PLAN_DAYS[plan] : Number(row.retention_days ?? 30);
   const days = had === 0 ? 0 : Math.max(had, PLAN_DAYS[plan]);
   await env.DB!.prepare(`UPDATE events SET plan = ?, retention_days = ?, expires_at = ?, archived_at = NULL WHERE id = ?`)
     .bind(plan, days, expiryFor(row.date_text || "", days), eventId)
     .run();
   await syncAlbumToR2(env, eventId);
   return true;
+}
+
+/** Deletes an event for good, files and all. */
+async function removeEvent(env: Env, id: string): Promise<void> {
+  await purgeEventFiles(env, id);
+  for (const sql of [
+    `DELETE FROM source_photos WHERE event_id = ?`,
+    `DELETE FROM strips WHERE event_id = ?`,
+    `DELETE FROM print_queue WHERE event_id = ?`,
+    `DELETE FROM plan_requests WHERE event_id = ? AND status = 'waiting'`,
+    `DELETE FROM events WHERE id = ?`,
+  ]) {
+    await env.DB!.prepare(sql).bind(id).run();
+  }
 }
 
 /** Who to count tries against. A home or phone on IPv6 owns a whole /64 of addresses, so those count as one. */
@@ -757,6 +823,11 @@ async function answer(context: {
     }
 
     await ensureSchema(env.DB);
+
+    // -------- Public: what is free today, for the home page and the Studio --------
+    if (method === "GET" && subPath === "/public/offer") {
+      return json(await readOffer(env.DB), 200, { "Cache-Control": "public, max-age=60" });
+    }
 
     // -------- Public: which event a guest photo belongs to, and whether it is still open --------
     const publicPhotoMatch = subPath.match(/^\/public\/photo\/([^/]+)$/);
@@ -1035,9 +1106,9 @@ async function answer(context: {
         if (!eventId || !(full instanceof File)) {
           return json({ error: "eventId and file required" }, 400);
         }
-        const evt = await env.DB.prepare(`SELECT folders_json, plan FROM events WHERE id = ? AND studio_id = ?`)
+        const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text FROM events WHERE id = ? AND studio_id = ?`)
           .bind(eventId, MAIN_STUDIO)
-          .first<{ folders_json: string; plan: string }>();
+          .first<{ folders_json: string; plan: string; date_text: string }>();
         if (!evt) return json({ error: "Event not found" }, 404);
         if (full.size > MAX_UPLOAD_BYTES) return json({ error: "File too large" }, 413);
         const fullBytes = new Uint8Array(await full.arrayBuffer());
@@ -1049,7 +1120,7 @@ async function answer(context: {
           .bind(id)
           .first<{ event_id: string }>();
         if (known) return known.event_id === eventId ? json({ ok: true, id }) : json({ error: "Photo id in use" }, 400);
-        const full2 = await trialFull(env, eventId, evt.plan);
+        const full2 = await trialFull(env, eventId, evt.plan, evt.date_text);
         if (full2) return full2;
         const fullKey = `private/events/${eventId}/${id}.jpg`;
         const thumbKey = `private/events/${eventId}/${id}_t.jpg`;
@@ -1148,6 +1219,17 @@ async function answer(context: {
     });
     if (plans) return plans;
 
+    const managed = await adminRoutes({
+      ...accounts,
+      admin: isAdmin(env, session),
+      own: session.studioId,
+      openEvent: (eventId, plan) => openEvent(env, eventId, plan),
+      removeEvent: (eventId) => removeEvent(env, eventId),
+      syncAlbum: (eventId) => syncAlbumToR2(env, eventId),
+      quotaBytes: FREE_R2_QUOTA_BYTES,
+    });
+    if (managed) return managed;
+
     // -------- Authenticated Private Media Proxy --------
     if (method === "GET" && subPath.startsWith("/media/")) {
       const key = decodeURIComponent(subPath.slice("/media/".length));
@@ -1184,8 +1266,14 @@ async function answer(context: {
       )
         .bind(session.studioId)
         .all<any>();
+      const offer = await readOffer(env.DB);
+      const studio = await env.DB.prepare(`SELECT first_event_id, first_moves FROM studios WHERE id = ?`)
+        .bind(session.studioId)
+        .first<{ first_event_id: string; first_moves: number }>();
+      const free = !offer.firstFree || session.studioId === MAIN_STUDIO ? "" : !studio?.first_event_id ? "new" : studio.first_moves > 0 ? "move" : "";
       const events = (res.results || []).map((r) => ({
         ...mapEvent(r, env),
+        photoLimit: photoLimit(planOf(r.plan), r.date_text || "", offer),
         photoCount: Number(r.photo_count || 0),
         stripCount: Number(r.strip_count || 0),
         scannedCount: Number(r.scanned_count || 0),
@@ -1193,7 +1281,24 @@ async function answer(context: {
         cardUrl: publicKeyUrl(r.last_strip, r2Base(env)),
         askedPlan: r.asked_plan || null,
       }));
-      return json({ events });
+      return json({ events, free });
+    }
+
+    // -------- The free first event, given to the one the owner means to use --------
+    const firstMatch = subPath.match(/^\/events\/([^/]+)\/first$/);
+    if (method === "POST" && firstMatch) {
+      if (session.role !== "owner") return json({ error: "เฉพาะเจ้าของที่ใช้สิทธิ์งานฟรีได้" }, 403);
+      const id = sanitizeId(firstMatch[1]);
+      const row = await env.DB.prepare(`SELECT plan, archived_at FROM events WHERE id = ? AND studio_id = ?`)
+        .bind(id, session.studioId)
+        .first<{ plan: string; archived_at: string | null }>();
+      if (!row) return json({ error: "ไม่พบงานนี้" }, 404);
+      if (row.plan !== "trial" || row.archived_at || id.startsWith("evt-demo-")) return json({ error: "ใช้สิทธิ์งานฟรีกับงานนี้ไม่ได้" }, 409);
+      if (!(await readOffer(env.DB)).firstFree || !(await giveFirst(env, session.studioId, id))) {
+        return json({ error: "ใช้สิทธิ์งานฟรีไปแล้ว", code: "FIRST_USED" }, 409);
+      }
+      await syncAlbumToR2(env, id);
+      return json({ ok: true });
     }
 
     if (method === "POST" && subPath === "/events") {
@@ -1228,7 +1333,9 @@ async function answer(context: {
         body.retentionDays !== undefined
           ? Math.max(0, Math.min(3650, Number(body.retentionDays)))
           : Number(existing.retention_days ?? 30);
-      const retentionDays = plan === "trial" ? Math.min(asked, PLAN_DAYS.trial) : asked;
+      // A free album cannot be kept longer by asking, but keeps days it was given.
+      const given = Math.max(Number(existing.retention_days ?? 0), isFree(plan) ? (await readOffer(env.DB)).trialDays : 0);
+      const retentionDays = isFree(plan) ? Math.min(asked || given, given) : asked;
       const dateText =
         body.dateText !== undefined
           ? String(body.dateText).trim().slice(0, 40)
@@ -1314,14 +1421,7 @@ async function answer(context: {
         .bind(id, session.studioId)
         .first<{ id: string }>();
       if (!existing) return json({ error: "ไม่พบงานนี้" }, 404);
-      await purgeEventFiles(env, id);
-      await env.DB.prepare(`DELETE FROM source_photos WHERE event_id = ?`).bind(id).run();
-      await env.DB.prepare(`DELETE FROM strips WHERE event_id = ?`).bind(id).run();
-      await env.DB.prepare(`DELETE FROM print_queue WHERE event_id = ?`).bind(id).run();
-      await env.DB.prepare(`DELETE FROM plan_requests WHERE event_id = ? AND status = 'waiting'`).bind(id).run();
-      await env.DB.prepare(`DELETE FROM events WHERE id = ? AND studio_id = ?`)
-        .bind(id, session.studioId)
-        .run();
+      await removeEvent(env, id);
       return json({ ok: true, deletedId: id });
     }
 
@@ -1607,7 +1707,7 @@ async function answer(context: {
         .bind(eventId, session.studioId)
         .first<{ folders_json: string; plan: string; date_text: string; expires_at: string | null }>();
       if (!evt) return json({ error: "ไม่พบงานนี้" }, 404);
-      const full = await trialFull(env, eventId, evt.plan);
+      const full = await trialFull(env, eventId, evt.plan, evt.date_text);
       if (full) return full;
 
       const form = await request.formData();
@@ -1665,9 +1765,9 @@ async function answer(context: {
           nowIso(),
         )
         .run();
-      if (planOf(evt.plan) === "trial" && !evt.expires_at) {
+      if (isFree(planOf(evt.plan)) && !evt.expires_at) {
         await env.DB.prepare(`UPDATE events SET expires_at = ? WHERE id = ? AND expires_at IS NULL`)
-          .bind(expiryFor(evt.date_text, PLAN_DAYS.trial), eventId)
+          .bind(expiryFor(evt.date_text, (await readOffer(env.DB)).trialDays), eventId)
           .run();
         await syncAlbumToR2(env, eventId);
       }
@@ -1794,10 +1894,12 @@ async function answer(context: {
         .first<any>();
       if (!evtRow) return json({ error: "ไม่พบงานนี้" }, 404);
       const evt = mapEvent(evtRow, env);
-      if (evt.plan === "trial") {
-        const made = await env.DB.prepare(`SELECT COUNT(*) AS n FROM strips WHERE event_id = ?`).bind(eventId).first<{ n: number }>();
-        if (Number(made?.n || 0) >= TRIAL_CARDS) {
-          return json({ error: `โหมดทดลองทำการ์ดได้ ${TRIAL_CARDS} ใบต่องาน เปิดงานจริงเพื่อทำต่อ`, code: "TRIAL_LIMIT" }, 402);
+      const photos = photoLimit(evt.plan, evt.dateText, await readOffer(env.DB));
+      if (photos) {
+        const cards = Math.max(FREE_CARDS, photos.most * 2);
+        const made = await env.DB.prepare(`SELECT COUNT(*) AS n FROM strips WHERE event_id = ? AND id NOT LIKE 'str-ph-%'`).bind(eventId).first<{ n: number }>();
+        if (Number(made?.n || 0) >= cards) {
+          return json({ error: `งานฟรีทำการ์ดได้ ${cards} ใบ เปิดงานจริงเพื่อทำต่อ`, code: "TRIAL_LIMIT" }, 402);
         }
       }
 

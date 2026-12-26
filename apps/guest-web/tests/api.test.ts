@@ -79,12 +79,12 @@ test("photos are kept after the wedding day, not after the day the event was cre
   const inDays = (n: number) => new Date(Date.now() + n * 864e5);
   const day = (d: Date) => `${d.getUTCDate()}.${d.getUTCMonth() + 1}.${d.getUTCFullYear()}`;
   const gap = (iso: string) => Math.round((Date.parse(iso) - Date.now()) / 864e5);
-  // A new event is on trial: its album lasts three days after the wedding, whatever is asked for.
-  const ev = (await owner("POST", "/events", { name: "C", dateText: day(inDays(60)), retentionDays: 7 })).data.event;
-  assert.ok(Math.abs(gap(ev.expiresAt) - 63) <= 1);
+  // A new event is on trial: its album lasts seven days after the wedding, whatever is asked for.
+  const ev = (await owner("POST", "/events", { name: "C", dateText: day(inDays(60)), retentionDays: 30 })).data.event;
+  assert.ok(Math.abs(gap(ev.expiresAt) - 67) <= 1);
 
   const later = (await owner("PATCH", `/events/${ev.id}`, { dateText: day(inDays(90)) })).data.event;
-  assert.ok(Math.abs(gap(later.expiresAt) - 93) <= 1);
+  assert.ok(Math.abs(gap(later.expiresAt) - 97) <= 1);
   const renamed = (await owner("PATCH", `/events/${ev.id}`, { name: "D" })).data.event;
   assert.equal(renamed.expiresAt, later.expiresAt);
 });
@@ -390,9 +390,9 @@ test("more photos than fit in one go are all shared", async () => {
 test("a new event starts on trial, and its owner cannot open it without paying", async () => {
   const { owner, a } = await twoCouples();
   assert.equal(a.plan, "trial");
-  assert.equal(a.retentionDays, 3);
+  assert.equal(a.retentionDays, 7);
   const asked = (await owner("PATCH", `/events/${a.id}`, { retentionDays: 365 })).data.event;
-  assert.equal(asked.retentionDays, 3, "a trial album cannot be kept longer");
+  assert.equal(asked.retentionDays, 7, "a trial album cannot be kept longer");
 
   for (const plan of ["signature", "brand", "pack", "company", "gold", null]) {
     const refused = await owner("PATCH", `/events/${a.id}`, { plan, name: "Changed" });
@@ -402,7 +402,7 @@ test("a new event starts on trial, and its owner cannot open it without paying",
   const made = (await owner("POST", "/events", { name: "Sneaky", plan: "brand" })).data.event;
   assert.equal(made.plan, "trial");
   const now = (await owner("GET", "/events")).data.events.find((e: any) => e.id === a.id);
-  assert.deepEqual([now.plan, now.retentionDays, now.name], ["trial", 3, "Couple A"]);
+  assert.deepEqual([now.plan, now.retentionDays, now.name], ["trial", 7, "Couple A"]);
 });
 
 test("staff cannot change an event's plan", async () => {
@@ -477,8 +477,12 @@ test("a database made before Phodee gets the new columns, and its events stay pa
   cloud.sqlite
     .prepare(`INSERT INTO events (id, name, created_at) VALUES ('evt-old', 'Old couple', '2026-01-01')`)
     .run();
+  cloud.sqlite
+    .prepare(`INSERT INTO events (id, name, created_at, expires_at) VALUES ('evt-kept', 'Kept', '2026-01-01', '2099-01-01T00:00:00.000Z')`)
+    .run();
   const owner = await cloud.login("owner-pin");
   const events = (await owner("GET", "/events")).data.events;
+  assert.equal(events.find((e: any) => e.id === "evt-kept").expiresAt, "2099-01-01T00:00:00.000Z", "a paid album keeps its own days");
   assert.equal(events.find((e: any) => e.id === "evt-old").plan, "signature");
   const fresh = (await owner("POST", "/events", { name: "New couple" })).data.event;
   assert.equal(fresh.plan, "trial");

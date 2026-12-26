@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 import { Item, Menu } from "./Menu";
 import { ThemePicker } from "./ThemePicker";
 
-export type Tab = "home" | "work" | "sent" | "setup" | "guide" | "plans" | "requests" | "settings";
+export type Tab = "home" | "work" | "sent" | "setup" | "guide" | "plans" | "admin" | "settings";
 
 const MAIN = [
   ["home", "calendar", "งาน"],
@@ -59,8 +59,8 @@ function Account(props: { role: Role; studioName: string; asks: number; admin: b
         <span className="mute">{owner ? "เจ้าของ" : props.studioName ? `ผู้ช่วยของ ${props.studioName}` : "ผู้ช่วย"}</span>
       </p>
       {props.admin && (
-        <Item onClick={() => props.onGo("requests")}>
-          คำขอเปิดงาน {props.asks > 0 && <em>{props.asks}</em>}
+        <Item onClick={() => props.onGo("admin")}>
+          ผู้ดูแล Phodee {props.asks > 0 && <em>{props.asks}</em>}
         </Item>
       )}
       {owner && <Item onClick={() => props.onGo("settings")}>ชื่อและทีมงาน {props.alert && <em>{props.alert}</em>}</Item>}

@@ -142,6 +142,9 @@ async function accountFor(db: Db, email: string): Promise<{ id: string; studio_i
   return (await find())!;
 }
 
+const suspended = async (db: Db, studioId: string) =>
+  Boolean((await db.prepare(`SELECT suspended_at FROM studios WHERE id = ?`).bind(studioId).first<{ suspended_at: string }>())?.suspended_at);
+
 /** Sign-in routes, open to everyone. Null when the path is not one of them. */
 export async function accountRoutes(c: AccountContext): Promise<Response | null> {
   const { db, json, method, path } = c;
@@ -205,6 +208,7 @@ export async function accountRoutes(c: AccountContext): Promise<Response | null>
       return json({ error: `รหัสไม่ถูกต้อง ลองได้อีก ${left} ครั้ง ใช้รหัสจากอีเมลฉบับล่าสุด`, code: "CODE_WRONG", left }, 401);
     }
     const user = await accountFor(db, email);
+    if (await suspended(db, user.studio_id)) return json({ error: "บัญชีนี้ถูกระงับ ติดต่อผู้ดูแล Phodee", code: "SUSPENDED" }, 403);
     return json({ ok: true, role: "owner", studioId: user.studio_id }, 200, await startSession(c, "owner", user.studio_id, user.id));
   }
 
@@ -241,6 +245,7 @@ export async function accountRoutes(c: AccountContext): Promise<Response | null>
         401,
       );
     }
+    if (await suspended(db, studio.id)) return json({ error: "สตูดิโอนี้ถูกระงับ ติดต่อเจ้าของสตูดิโอ", code: "SUSPENDED" }, 403);
     await db.prepare(`DELETE FROM auth_attempts WHERE ip IN (?, ?)`).bind(mine, `join:${studio.id}`).run();
     return json({ ok: true, role: "staff", studioId: studio.id }, 200, await startSession(c, "staff", studio.id, null));
   }

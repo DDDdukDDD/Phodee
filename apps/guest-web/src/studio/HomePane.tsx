@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { daysUntil, parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
 import { UNNAMED } from "../lib/unnamed";
+import { useOffer } from "../lib/useOffer";
 import { AddPhotos, handheld } from "./AddPhotos";
-import { api, TRIAL_PHOTOS, TRIAL_WARN, type Role, type StudioEvent } from "./api";
+import { api, isFree, room, type Free, type Role, type StudioEvent } from "./api";
 import type { CameraFolder } from "./CameraFolder";
 import { Dialog } from "./Dialog";
 import { EventForm } from "./EventForm";
@@ -71,6 +72,8 @@ function Checklist({ eventId, steps, onGuide }: { eventId: string; steps: Step[]
 /** The day's event first, then what is left to prepare, then everything else. */
 export function HomePane(props: {
   events: StudioEvent[];
+  /** Whether the free first event can still go to the event on screen. */
+  free: Free;
   event: StudioEvent | null;
   role: Role;
   studioName: string;
@@ -120,11 +123,16 @@ export function HomePane(props: {
   const empty = total === 0 && !event?.photoUrl && !event?.cardUrl && !event?.coverUrl;
   // Straight after signing up: one thing to do, and nothing else to read yet.
   const fresh = empty && event?.name === UNNAMED;
-  const undated = owner && event?.plan === "trial" && !event.dateText;
+  const offer = useOffer();
+  const quota = room(event, total);
+  const first = event?.plan === "first";
+  const undated = owner && isFree(event) && !event!.dateText;
+  const mayBeFirst = owner && Boolean(props.free) && event?.plan === "trial" && !event.id.startsWith("evt-demo-");
+  const had = events.find((e) => e.plan === "first");
   // Opening an event waits for a payment, so it must not be found out in front of the guests.
   const away = event ? daysUntil(event.dateText) : null;
   const near = away !== null && away >= 0 && away <= 3;
-  const short = owner && event?.plan === "trial" && !event.askedPlan && (near || total >= TRIAL_WARN);
+  const short = owner && quota && !event!.askedPlan && !mayBeFirst && ((near && !first) || quota.near || quota.over || quota.full);
   const steps: Step[] = [];
   if (event) {
     if (owner && parseEventDate(event.dateText) === null) {
@@ -300,7 +308,7 @@ export function HomePane(props: {
                       รูปและอัลบั้มจะลบเองวันที่ <b>{thaiDate(event.expiresAt)}</b> เพราะยังไม่ได้ใส่วันที่จัดงาน
                     </>
                   ) : (
-                    `ทดลองฟรี ${TRIAL_PHOTOS} รูป การ์ดมีคำว่า “ตัวอย่าง” และเก็บรูปไว้ 3 วันหลังใส่รูปแรก หรือหลังวันงาน`
+                    `${first ? `งานแรกฟรี ${quota?.base} รูป ใช้กับงานจริงได้เลย` : `ทดลองฟรี ${quota?.base} รูป การ์ดมีคำว่า “ตัวอย่าง”`} เก็บรูปไว้ ${Math.max(event.retentionDays, offer.trialDays)} วันหลังใส่รูปแรก หรือหลังวันงาน`
                   )}
                 </p>
                 {event.expiresAt && (
@@ -315,12 +323,43 @@ export function HomePane(props: {
                 {event.expiresAt && ` · อัลบั้มลบเองวันที่ ${thaiDate(event.expiresAt)}`}
               </p>
             )}
+            {mayBeFirst && (
+              <div className="s-days on">
+                <p>
+                  <b>ใช้สิทธิ์งานแรกฟรีกับงานนี้ได้</b>
+                  <br />
+                  ได้ {offer.firstPhotos} รูป และการ์ดไม่มีคำว่า “ตัวอย่าง”
+                  {props.free === "move" && ` สิทธิ์จะย้ายมาจาก${had ? ` ${had.name}` : "งานแรก"} ย้ายได้ครั้งเดียว`}
+                </p>
+                <button
+                  type="button"
+                  className="s-pill"
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    void run("first", async () => {
+                      await api(`/events/${event.id}/first`, "POST");
+                      notify("งานนี้เป็นงานแรกฟรีแล้ว ใช้กับงานจริงได้เลย");
+                      await props.onChanged();
+                    })
+                  }
+                >
+                  ใช้กับงานนี้
+                </button>
+              </div>
+            )}
             {short && (
               <div className="s-days on" role="status">
                 <p>
-                  {near ? <b>{away === 0 ? "งานวันนี้" : `งาน${whenIs(event.dateText)}`} ยังเป็นแบบทดลอง</b> : <b>รับรูปได้อีก {Math.max(0, TRIAL_PHOTOS - total)} รูป</b>}
+                  {near && !first ? (
+                    <b>{away === 0 ? "งานวันนี้" : `งาน${whenIs(event.dateText)}`} ยังเป็นแบบทดลอง</b>
+                  ) : (
+                    <b>{quota!.left ? `รูปฟรีเหลืออีก ${quota!.left} รูป` : `ครบ ${quota!.base} รูปฟรีแล้ว`}</b>
+                  )}
                   <br />
-                  แบบทดลองรับได้ {TRIAL_PHOTOS} รูป และการ์ดมีคำว่า “ตัวอย่าง” เราเปิดงานจริงให้หลังได้รับเงิน ขอไว้ก่อนจะไม่ติดหน้างาน
+                  {first ? "" : "การ์ดมีคำว่า “ตัวอย่าง” จนกว่าจะเปิดงานจริง "}
+                  {quota!.today
+                    ? "วันงานรับรูปต่อได้แม้เกินจำนวนฟรี ขอเปิดงานจริงแล้วจ่ายหลังจบงานได้"
+                    : `รับได้ ${quota!.base} รูป ในวันงานเราไม่หยุดรับรูป ถ้าต้องใช้มากกว่านี้ก่อนหรือหลังวันงาน ขอเปิดงานจริงไว้ได้`}
                 </p>
                 <button type="button" className="s-pill" onClick={() => props.onGo("plans")}>
                   ขอเปิดงานจริง

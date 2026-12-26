@@ -12,7 +12,7 @@ test("a new email gets its own studio, names it once, and comes back to it", asy
   const set = await mint("POST", "/setup", { studioName: "Mint Studio", eventName: "Mint & Ton", kind: "wedding" });
   assert.equal(set.status, 201);
   assert.equal(set.data.event.studioCredit, "Mint Studio");
-  assert.equal(set.data.event.plan, "trial");
+  assert.equal(set.data.event.plan, "first");
   assert.equal((await mint("POST", "/setup", { studioName: "Again", eventName: "Twice" })).status, 409);
   assert.equal((await mint("GET", "/events")).data.events.length, 1);
 
@@ -263,7 +263,7 @@ test("signing up asks nothing: the first event has no name on cards or guest pag
   await me("POST", `/events/${event.id}/photos`, photoForm(""));
   const first = (await now()).expiresAt;
   const days = (Date.parse(first) - Date.now()) / 864e5;
-  assert.ok(days > 2.9 && days <= 3, String(days));
+  assert.ok(days > 6.9 && days <= 7, String(days));
   await me("POST", `/events/${event.id}/photos`, photoForm(""));
   assert.equal((await now()).expiresAt, first, "later photos do not move it");
 
@@ -331,7 +331,7 @@ test("album addresses are too long to guess, and trials cannot fill the storage"
   const mint = await c.signUp("mint@x.co");
   assert.match(mint.event.id, /^evt-[a-f0-9]{24}$/);
   const add = c.sqlite.prepare(`INSERT INTO strips (id, uuid, event_id, template_id, folder, strip_r2_key, meta_r2_key, strip_bytes, filter, created_at) VALUES (?, ?, ?, 'x', '', 'k', 'm', 1, 'original', '2026-01-01')`);
-  for (let i = 0; i < 300; i++) add.run(`str-${i}`, `u-${i}`, mint.event.id);
+  for (let i = 0; i < 600; i++) add.run(`str-${i}`, `u-${i}`, mint.event.id);
   const full = await mint("POST", `/events/${mint.event.id}/strips`, stripForm({ uuid: "abcd1234-ef56", templateId: "arch-strip" }));
   assert.deepEqual([full.status, full.data.code], [402, "TRIAL_LIMIT"]);
   const made: number[] = [];

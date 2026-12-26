@@ -1,6 +1,7 @@
 // Opening an event for real. An owner can only ask; the person who runs Phodee opens it after being paid.
 // Kept outside functions/ because every file there becomes a public route.
 import { tryCount, type AccountContext } from "./accounts";
+import { note } from "./admin";
 import type { Notice } from "./email";
 
 export const PLAN_TABLES = [
@@ -127,9 +128,9 @@ export async function planRoutes(c: PlanContext): Promise<Response | null> {
   const act = path.match(/^\/plan-requests\/([\w-]+)\/(open|decline)$/);
   if (method === "POST" && act) {
     const row = await db
-      .prepare(`SELECT event_id, plan FROM plan_requests WHERE id = ? AND status = 'waiting'`)
+      .prepare(`SELECT event_id, plan, studio_id FROM plan_requests WHERE id = ? AND status = 'waiting'`)
       .bind(act[1])
-      .first<{ event_id: string; plan: string }>();
+      .first<{ event_id: string; plan: string; studio_id: string }>();
     if (!row) return json({ error: "คำขอนี้จัดการไปแล้ว หรือร้านยกเลิกแล้ว" }, 409);
     // The plan shown on the screen is the one paid for; the shop may have changed it since.
     const body = ((await c.request.json().catch(() => null)) || {}) as Record<string, unknown>;
@@ -142,6 +143,7 @@ export async function planRoutes(c: PlanContext): Promise<Response | null> {
       .prepare(`UPDATE plan_requests SET status = ?, done_at = ? WHERE id = ? AND status = 'waiting'`)
       .bind(act[2] === "open" ? "opened" : "declined", now(), act[1])
       .run();
+    await note(db, act[2] === "open" ? "เปิดงานหลังรับเงิน" : "ไม่เปิดคำขอ", row.studio_id, `${row.event_id} ${row.plan}`);
     return json({ ok: true });
   }
   return json({ error: "Not found" }, 404);

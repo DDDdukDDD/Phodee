@@ -12,7 +12,11 @@ CREATE TABLE IF NOT EXISTS studios (
   booking_url TEXT NOT NULL DEFAULT '',
   -- Helpers join with this link code and PIN. Older databases get these columns from the API itself.
   invite_code TEXT NOT NULL DEFAULT '',
-  staff_pin TEXT NOT NULL DEFAULT ''
+  staff_pin TEXT NOT NULL DEFAULT '',
+  suspended_at TEXT NOT NULL DEFAULT '',
+  -- The free first event: which one it is, and whether it may still be moved to another.
+  first_event_id TEXT NOT NULL DEFAULT '',
+  first_moves INTEGER NOT NULL DEFAULT 0
 );
 
 INSERT OR IGNORE INTO studios (id, name, credit_text, domain_slug, default_retention_days, theme_accent, created_at)
@@ -39,7 +43,7 @@ CREATE TABLE IF NOT EXISTS events (
   expires_at TEXT,
   created_at TEXT NOT NULL,
   archived_at TEXT,
-  -- Phodee: trial | signature | brand | pack | company. Older databases get these from the API itself.
+  -- Phodee: first | trial | signature | brand | pack | company. Older databases get these from the API itself.
   plan TEXT NOT NULL DEFAULT 'signature',
   event_kind TEXT NOT NULL DEFAULT 'wedding',
   -- The look of its cards, shared by every device of the team.
@@ -168,6 +172,16 @@ CREATE TABLE IF NOT EXISTS plan_requests (
   done_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_plan_requests_waiting ON plan_requests (event_id) WHERE status = 'waiting';
+
+-- What is free, as set on the admin page, and what was done there
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admin_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  action TEXT NOT NULL,
+  studio_id TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT ''
+);
 
 CREATE TABLE IF NOT EXISTS auth_attempts (
   ip TEXT PRIMARY KEY,

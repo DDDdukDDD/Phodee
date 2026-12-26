@@ -56,7 +56,7 @@ export function Begin({ onDone }: { onDone: (studioName: string) => void }) {
   );
 }
 
-/** A real card with a working QR from sample photos. It is kept out of the album, the lists and the 50 photos. */
+/** A real card with a working QR from sample photos. It is kept out of the album, the lists and the free photos. */
 export function FirstCard({
   event,
   onStudio,
@@ -149,7 +149,7 @@ export function FirstCard({
         <h1>
           ลองทำ<mark>การ์ดตัวอย่าง</mark>
         </h1>
-        <p className="mute">{need > 1 ? `เลือกไม่เกิน ${need} รูป` : "เลือก 1 รูป"} แล้วกดสร้างการ์ด รูปตัวอย่างไม่นับใน 50 รูปทดลอง</p>
+        <p className="mute">{need > 1 ? `เลือกไม่เกิน ${need} รูป` : "เลือก 1 รูป"} แล้วกดสร้างการ์ด รูปตัวอย่างไม่นับในรูปฟรีของคุณ</p>
       </div>
       <div className={template.pair ? "first-work" : "first-work wide"}>
         <div className="card-seen" style={{ aspectRatio: `${template.width} / ${template.height}` }}>{(made?.image || preview) && <img src={made?.image || preview} alt="ตัวอย่างการ์ด" />}</div>

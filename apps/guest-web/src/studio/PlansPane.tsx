@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
-import { api, TRIAL_PHOTOS, type Plan, type StudioEvent } from "./api";
+import { lineLink } from "../lib/offer";
+import { useOffer } from "../lib/useOffer";
+import { api, isFree, room, type Plan, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 
-type Paid = Exclude<Plan, "trial">;
+type Paid = Exclude<Plan, "trial" | "first">;
 
 export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per: string; days: number; points: string[] }[] = [
   {
@@ -43,11 +45,12 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
 ];
 
 export const baht = (n: number) => `฿${n.toLocaleString("th-TH")}`;
-export const planName = (p?: Plan) => (p === "trial" || !p ? "ทดลองฟรี" : PLANS.find((x) => x.id === p)?.name || p);
+export const planName = (p?: Plan) => p === "first" ? "งานแรกฟรี" : (p === "trial" || !p ? "ทดลองฟรี" : PLANS.find((x) => x.id === p)?.name || p);
 
 export function PlansPane(props: {
   event: StudioEvent | null;
   events: StudioEvent[];
+  total: number;
   onChanged: () => Promise<void>;
   notify: (m: string) => void;
 }) {
@@ -56,8 +59,11 @@ export function PlansPane(props: {
   const [busy, setBusy] = useState(false);
   const [contact, setContact] = useState("");
   const [date, setDate] = useState("");
-  const trial = event?.plan === "trial";
-  const paid = props.events.filter((e) => e.plan && e.plan !== "trial");
+  const offer = useOffer();
+  const free = isFree(event);
+  const first = event?.plan === "first";
+  const quota = room(event, props.total);
+  const paid = props.events.filter((e) => e.plan && !isFree(e));
 
   const asked = event?.askedPlan || null;
 
@@ -95,14 +101,14 @@ export function PlansPane(props: {
       <h1>แพ็กเกจ</h1>
 
       {event && (
-        <section className={trial ? "now trial-now" : "now"}>
+        <section className={free ? "now trial-now" : "now"}>
           <div>
             <p className="small mute">งานที่กำลังทำ</p>
             <h2>{event.name}</h2>
             <p>
               <b className="tag">{planName(event.plan)}</b>{" "}
-              {trial
-                ? `ใช้แล้ว ${Math.min(event.photoCount || 0, TRIAL_PHOTOS)} จาก ${TRIAL_PHOTOS} รูป · การ์ดมีคำว่า “ตัวอย่าง”`
+              {quota
+                ? `ใช้แล้ว ${props.total} จาก ${quota.base} รูป · ${first ? "การ์ดมีชื่อ Phodee เล็กๆ ที่ขอบล่าง" : "การ์ดมีคำว่า “ตัวอย่าง”"}`
                 : `${event.photoCount || 0} รูป · ไม่จำกัด`}
               {event.expiresAt && ` · อัลบั้มถึง ${thaiDate(event.expiresAt)}`}
             </p>
@@ -111,14 +117,15 @@ export function PlansPane(props: {
             <div className="asked" role="status">
               <p>
                 <b>ส่งคำขอ {planName(asked)} แล้ว</b> เราจะติดต่อกลับเรื่องการจ่ายเงิน และเปิดงานให้เมื่อได้รับเงิน
-                {trial && " ระหว่างนี้ยังใช้แบบทดลองต่อได้"}
+                {free && " ระหว่างนี้ยังใช้แบบฟรีต่อได้"}
               </p>
               <button className="txt" disabled={busy} onClick={() => void cancel()}>
                 ยกเลิกคำขอ
               </button>
             </div>
           )}
-          {trial && !asked && <p className="small mute">เลือกแพ็กเกจด้านล่างเพื่อเปิดงานนี้เป็นงานจริง ขอไว้ก่อนวันงาน เพราะเราเปิดให้หลังได้รับเงิน</p>}
+          {first && !asked && <p className="small mute">งานนี้ใช้จริงได้เลยโดยไม่ต้องจ่าย เปิดงานจริงเมื่ออยากได้รูปไม่จำกัด เก็บนานขึ้น หรือไม่มีชื่อ Phodee บนการ์ด</p>}
+          {event.plan === "trial" && !asked && <p className="small mute">เลือกแพ็กเกจด้านล่างเพื่อเปิดงานนี้เป็นงานจริง ขอไว้ก่อนวันงาน เพราะเราเปิดให้หลังได้รับเงิน</p>}
         </section>
       )}
 
@@ -144,14 +151,23 @@ export function PlansPane(props: {
                 disabled={!event || mine || asked === p.id}
                 onClick={() => setBuying(p)}
               >
-                {mine ? "งานนี้ใช้อยู่" : asked === p.id ? "ส่งคำขอแล้ว" : asked ? "เปลี่ยนคำขอเป็นแพ็กนี้" : trial ? "เปิดงานนี้ด้วยแพ็กนี้" : "เปลี่ยนเป็นแพ็กนี้"}
+                {mine ? "งานนี้ใช้อยู่" : asked === p.id ? "ส่งคำขอแล้ว" : asked ? "เปลี่ยนคำขอเป็นแพ็กนี้" : free ? "เปิดงานนี้ด้วยแพ็กนี้" : "เปลี่ยนเป็นแพ็กนี้"}
               </button>
             </li>
           );
         })}
       </ul>
       <p className="small mute">
-        ทดลองฟรีทุกงาน: รับได้ {TRIAL_PHOTOS} รูป การ์ดมีคำว่า “ตัวอย่าง” อัลบั้มเก็บ 3 วัน · จ่ายด้วยพร้อมเพย์หรือโอนเงินหลังส่งคำขอ
+        {offer.firstFree && `งานแรกฟรี ${offer.firstPhotos} รูป ใช้กับงานจริงได้ · `}
+        {offer.firstFree ? "งานต่อไปทดลองฟรี" : "ทดลองฟรีทุกงาน"} {offer.trialPhotos} รูป การ์ดมีคำว่า “ตัวอย่าง” · อัลบั้มงานฟรีเก็บ {offer.trialDays} วัน · จ่ายด้วยพร้อมเพย์หรือโอนเงินหลังส่งคำขอ
+        {offer.line && (
+          <>
+            {" · มีคำถาม "}
+            <a href={lineLink(offer.line)} target="_blank" rel="noreferrer">
+              ทัก LINE {offer.line}
+            </a>
+          </>
+        )}
       </p>
 
       <section>
@@ -213,7 +229,7 @@ export function PlansPane(props: {
               </label>
             )}
             {buying.id === "pack" && <p className="small mute">ถ้าจ่ายแพ็กเหมาไว้แล้วและยังใช้ไม่ครบ 5 งาน ส่งคำขอได้เลย ไม่ต้องจ่ายซ้ำ</p>}
-            {trial && <p className="small mute">การ์ดที่ส่งไปก่อนเปิดงานจริงจะยังมีคำว่า “ตัวอย่าง” การ์ดที่ทำหลังจากนั้นจะไม่มี</p>}
+            {free && <p className="small mute">การ์ดที่ส่งไปก่อนเปิดงานจริงจะยังมี{first ? "ชื่อ Phodee" : "คำว่า “ตัวอย่าง”"} การ์ดที่ทำหลังจากนั้นจะไม่มี</p>}
             <button className="go" disabled={busy}>
               {busy ? "กำลังส่ง" : "ส่งคำขอเปิดงาน"}
             </button>

@@ -56,9 +56,8 @@ export function RequestsPane(props: {
   };
 
   return (
-    <div className="pane plans">
-      <h1>คำขอเปิดงาน</h1>
-      <p className="mute">หน้านี้มีแต่คุณที่เห็น ตรวจว่าเงินเข้าแล้วก่อนกดเปิดงาน</p>
+    <>
+      <p className="mute">ตรวจว่าเงินเข้าแล้วก่อนกดเปิดงาน</p>
 
       {!props.requests ? (
         <p className="mute">กำลังโหลด</p>
@@ -127,10 +126,10 @@ export function RequestsPane(props: {
             {asking.act === "open" ? (
               <p>
                 ได้รับเงินค่า <b>{planName(asking.row.plan)}</b> ({price(asking.row.plan)}) จาก{" "}
-                {asking.row.studio || "ร้านนี้"} แล้วใช่ไหม เปิดแล้วกลับเป็นงานทดลองไม่ได้
+                {asking.row.studio || "ร้านนี้"} แล้วใช่ไหม เปิดแล้วกลับเป็นงานฟรีไม่ได้
               </p>
             ) : (
-              <p>งานนี้จะยังเป็นงานทดลองหรือแพ็กเกจเดิม ร้านส่งคำขอใหม่ได้ ระบบไม่ได้แจ้งร้าน กรุณาบอกร้านเอง</p>
+              <p>งานนี้จะยังเป็นงานฟรีหรือแพ็กเกจเดิม ร้านส่งคำขอใหม่ได้ ระบบไม่ได้แจ้งร้าน กรุณาบอกร้านเอง</p>
             )}
             <button className="go" disabled={busy} onClick={() => void settle()}>
               {busy ? "กำลังบันทึก" : asking.act === "open" ? "ใช่ เปิดงานจริง" : "ปิดคำขอนี้"}
@@ -138,6 +137,6 @@ export function RequestsPane(props: {
           </div>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

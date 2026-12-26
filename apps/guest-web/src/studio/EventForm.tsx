@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { expiryFor, parseEventDate } from "../lib/event-date";
 import { eventColour, thaiDate } from "../lib/guest";
 import { UNNAMED } from "../lib/unnamed";
+import { useOffer } from "../lib/useOffer";
 import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
-import { api, EVENT_KINDS, type EventKind, type StudioEvent } from "./api";
+import { api, EVENT_KINDS, isFree, type EventKind, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 
 const ACCENTS = ["#0c4369", "#86642c", "#141414", "#6e5a4f", "#3b5249", "#4a5568", "#7a4b56"];
@@ -40,8 +41,10 @@ export function EventForm({
     keep: "",
     kind: (event?.kind || "other") as EventKind,
   });
-  // New events start as a trial, whose album is kept 3 days whatever is chosen here.
-  const trial = !event || event.plan === "trial";
+  // New events are free, and a free album is kept for a set number of days whatever is chosen here.
+  const offer = useOffer();
+  const free = !event || isFree(event);
+  const days = Math.max(event?.retentionDays || 0, offer.trialDays);
   // The event made at sign-up may stay without a name, as when only its date is filled in.
   const unnamed = event?.name === UNNAMED;
   const [error, setError] = useState("");
@@ -79,10 +82,10 @@ export function EventForm({
 
   // The same rule the server applies, so the date shown is the date that will be saved.
   const moved = event && !event.archivedAt && event.expiresAt && f.dateText.trim() !== event.dateText;
-  const expires = trial
+  const expires = free
     ? event && !moved
       ? event.expiresAt
-      : expiryFor(f.dateText, 3)
+      : expiryFor(f.dateText, days)
     : f.keep !== ""
       ? expiryFor(f.dateText, Number(f.keep))
       : moved
@@ -99,7 +102,7 @@ export function EventForm({
     if (!event || !event.title || event.title === event.name) body.title = f.name;
     if (!f.name.trim()) body.name = UNNAMED;
     if (!event || event.subtitle === event.dateText) body.subtitle = f.dateText;
-    if (keep !== "" && !trial) body.retentionDays = Number(keep);
+    if (keep !== "" && !free) body.retentionDays = Number(keep);
     try {
       const d = event
         ? await api(`/events/${event.id}`, "PATCH", body)
@@ -142,11 +145,11 @@ export function EventForm({
             วันที่
             <input {...text("dateText", 40)} placeholder="20 ธันวาคม 2026" />
           </label>
-          {trial ? (
+          {free ? (
             <div className="field">
               เก็บรูปไว้
               <span className="small mute" style={{ paddingTop: 10 }}>
-                ทดลองฟรี 3 วันหลังวันงาน ขอเปิดงานจริงเพื่อเก็บนานขึ้น
+                งานฟรีเก็บ {days} วันหลังวันงาน ขอเปิดงานจริงเพื่อเก็บนานขึ้น
               </span>
             </div>
           ) : (

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { TryCard, type Kind } from "./TryCard";
 import { LEGAL_READY } from "./lib/operator";
+import { lineLink, type Offer } from "./lib/offer";
 import { HOME } from "./lib/pages";
+import { useOffer } from "./lib/useOffer";
 import "./landing.css";
 
 const START = "/studio";
 const SAMPLE_CARD = "/p/sample";
-/** Phodee's LINE account, like "@phodee". Empty hides every mention of LINE contact. */
-const LINE_ID: string = "";
 /** Phodee's price for one Signature event, in baht. */
 const FEE = 390;
 
@@ -84,23 +84,41 @@ const PEOPLE = [
   { photo: "/landing/event-3.jpg", who: "ช่างภาพ", gain: "แขกได้การ์ดก่อนกลับบ้าน", how: "ใช้กล้องเดิม ถ่ายตามปกติ รูปขึ้นระบบเอง" },
 ];
 
-export const PLANS = [
-  { name: "ทดลอง", price: "ฟรี", per: "ไม่จำกัดเวลา", points: ["ใช้ได้ทุกเครื่องมือ", "50 รูปต่องาน", "การ์ดมีคำว่า “ตัวอย่าง”", "อัลบั้มเก็บ 3 วัน"], go: "ทำการ์ดใบแรกฟรี" },
-  { name: "Signature", price: baht(FEE), per: "ต่องาน", points: ["รูปและแขกไม่จำกัด", "การ์ดไม่มีคำว่า “ตัวอย่าง”", "ชื่อของคุณหรือร้านบนการ์ด", "อัลบั้มเก็บ 30 วัน"], main: true },
+export const plansOf = (o: Offer) => [
+  o.firstFree
+    ? {
+        name: "งานแรก",
+        price: "ฟรี",
+        per: "ใช้กับงานจริงได้เลย",
+        points: [`${o.firstPhotos} รูป ใช้ได้ทุกเครื่องมือ`, "การ์ดมีแค่ชื่อ Phodee เล็กๆ ที่ขอบล่าง", `อัลบั้มเก็บ ${o.trialDays} วัน`, `งานต่อไปลองฟรีได้ ${o.trialPhotos} รูป`],
+        go: "ทำการ์ดใบแรกฟรี",
+      }
+    : {
+        name: "ทดลอง",
+        price: "ฟรี",
+        per: "ไม่จำกัดเวลา",
+        points: ["ใช้ได้ทุกเครื่องมือ", `${o.trialPhotos} รูปต่องาน`, "การ์ดมีคำว่า “ตัวอย่าง”", `อัลบั้มเก็บ ${o.trialDays} วัน`],
+        go: "ทำการ์ดใบแรกฟรี",
+      },
+  { name: "Signature", price: baht(FEE), per: "ต่องาน", points: ["รูปและแขกไม่จำกัด", "การ์ดมีแค่ชื่อของคุณหรือร้าน", "อัลบั้มเก็บ 30 วัน"], main: true },
   { name: "Brand", price: "฿590", per: "ต่องาน", points: ["ทุกอย่างใน Signature", "ปุ่มให้ติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"] },
 ];
 
-export const FAQ = [
+export const faqOf = (o: Offer) => [
+  ...(o.firstFree
+    ? [["ใช้ฟรีกับงานจริงได้ไหม", `ได้ งานแรกของทุกบัญชีฟรี ${o.firstPhotos} รูป ใช้กับงานจริงได้เลย การ์ดมีแค่ชื่อ Phodee เล็กๆ ที่ขอบล่าง ถ้าวันงานถ่ายเกินก็ไม่หยุดกลางคัน งานต่อไปลองฟรีได้ ${o.trialPhotos} รูป แล้วค่อยเลือกว่าจะเปิดงานจริงไหม`]]
+    : []),
   ["ใช้มือถือถ่ายได้ไหม", "ได้ เข้า Studio ด้วยมือถือแล้วถ่ายได้เลย มีมือถือเครื่องเดียวกับอินเทอร์เน็ตก็เริ่มได้"],
   ["ไม่ใช่ช่างภาพ จะใช้เป็นไหม", "ใช้ได้ ตั้งชื่องาน ถ่ายรูป แตะเลือกรูปที่ชอบ แล้วบันทึกไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR อยากรู้ว่าง่ายแค่ไหน ลองทำการ์ดในหน้านี้ก่อนได้โดยไม่ต้องสมัคร"],
   ["ถ้ามีกล้อง ใช้กับรุ่นไหนได้บ้าง", "กล้องที่ส่งรูปเข้าโฟลเดอร์บนคอมได้ ไม่ว่าจะผ่านสาย Wi-Fi หรือโปรแกรมของกล้อง เปิด Phodee ด้วย Chrome หรือ Edge แล้วรูปใหม่จะขึ้นให้เอง"],
   ["พิมพ์รูปให้แขกได้ไหม", "ตอนนี้ยังสั่งพิมพ์จาก Phodee ไม่ได้ แต่บันทึกการ์ดเป็นรูป แล้วพิมพ์จากเครื่องพิมพ์ที่มีหรือส่งร้านอัดรูปได้"],
   ["ใครเห็นรูปในงานบ้าง", "แขกที่มี QR หรือลิงก์จะเห็นการ์ดของตัวเองและการ์ดในอัลบั้มของงานนั้น คุณเลือกได้ว่าจะให้เห็นรูปทั้งหมดด้วยหรือไม่ Phodee ไม่สแกนใบหน้าแขก"],
-  ["รูปเก็บไว้นานแค่ไหน", "ทดลอง 3 วัน Signature 30 วัน Brand และงานบริษัท 90 วัน เมื่อครบกำหนดรูปจะถูกลบเอง"],
+  ["รูปเก็บไว้นานแค่ไหน", `งานฟรี ${o.trialDays} วัน Signature 30 วัน Brand และงานบริษัท 90 วัน เมื่อครบกำหนดรูปจะถูกลบเอง`],
   ["ใส่โลโก้ของเจ้าภาพได้ไหม", "ได้ ใส่โลโก้และเลือกสีของงานได้ตั้งแต่ตอนทดลอง ถ้าต้องการซ่อนชื่อ Phodee บนหน้าแขกด้วย ให้เลือกแพ็กเกจงานบริษัท"],
 ];
 
 export function Landing() {
+  const offer = useOffer();
   const first = KINDS[0];
   const [kind, setKind] = useState(first);
   useEffect(() => {
@@ -272,9 +290,9 @@ export function Landing() {
         <section id="price" className="lp-white lp-fade">
           <div className="lp-wrap">
             <h2>จ่ายเป็นงาน ไม่มีรายเดือน</h2>
-            <p className="lp-sub">ลองจนพอใจก่อน แล้วค่อยเปิดงานจริง</p>
+            <p className="lp-sub">{offer.firstFree ? "งานแรกฟรี ชอบแล้วค่อยจ่ายตั้งแต่งานที่สอง" : "ลองจนพอใจก่อน แล้วค่อยเปิดงานจริง"}</p>
             <ul className="lp-plans">
-              {PLANS.map((p) => (
+              {plansOf(offer).map((p) => (
                 <li key={p.name} className={p.main ? "main" : undefined}>
                   <h3>
                     {p.name}
@@ -312,7 +330,7 @@ export function Landing() {
         <section id="faq" className="lp-wrap lp-faq">
           <h2>คำถามที่พบบ่อย</h2>
           <div>
-            {FAQ.map(([q, a], i) => (
+            {faqOf(offer).map(([q, a], i) => (
               <details key={q} open={i === 0}>
                 <summary>{q}</summary>
                 <p>{a}</p>
@@ -328,14 +346,14 @@ export function Landing() {
                 <span>โมเมนต์ถัดไป</span> <span>ทำเป็นการ์ดกัน</span>
               </h2>
               <p className="lp-sub">
-                {LINE_ID ? "มีคำถามหรือเป็นงานบริษัท ทัก LINE ได้เลย" : "ทำการ์ดใบแรกได้ในไม่กี่นาที ไม่ต้องใช้บัตรเครดิต"}
+                {offer.line ? "มีคำถามหรือเป็นงานบริษัท ทัก LINE ได้เลย" : "ทำการ์ดใบแรกได้ในไม่กี่นาที ไม่ต้องใช้บัตรเครดิต"}
               </p>
             </div>
             <div className="lp-both">
               <Go href={START}>ทำการ์ดใบแรกฟรี</Go>
-              {LINE_ID && (
-                <a className="lp-line" href={`https://line.me/R/ti/p/${encodeURIComponent(LINE_ID)}`}>
-                  ทัก LINE {LINE_ID}
+              {offer.line && (
+                <a className="lp-line" href={lineLink(offer.line)}>
+                  ทัก LINE {offer.line}
                 </a>
               )}
             </div>

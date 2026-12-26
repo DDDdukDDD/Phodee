@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCard } from "../lib/canvasComposer";
 import { getCloudTemplate } from "../lib/templates";
 import { AddPhotos, handheld } from "./AddPhotos";
-import { api, ApiError, TRIAL_PHOTOS, TRIAL_WARN, type Photo, type Printer, type Role, type StudioEvent, type useLiveList } from "./api";
+import { api, ApiError, room, type Photo, type Printer, type Role, type StudioEvent, type useLiveList } from "./api";
 import { useAuto } from "./auto";
 import type { CameraFolder } from "./CameraFolder";
 import { ownStyle, ownWords, savedStyle, useSharedStyle, type CardStyle } from "./cardStyle";
@@ -155,6 +155,7 @@ export function WorkPane(props: {
         accent: event.themeAccent,
         logoUrl: event.logoCardUrl,
         sample: event.plan === "trial",
+        mark: event.plan === "first",
       },
     }),
     [template, picked, style, event.watermarkEnabled, event.studioCredit, event.themeAccent, event.logoCardUrl, event.plan]
@@ -315,7 +316,8 @@ export function WorkPane(props: {
   // The list knows best whether guests see it; the picked copy may be older.
   const last = picked[picked.length - 1];
   const chosen = last && (photos.items.find((p) => p.id === last.id) ?? last);
-  const full = event.plan === "trial" && props.total >= TRIAL_PHOTOS;
+  const quota = room(event, props.total);
+  const full = Boolean(quota?.full);
   const count = `${props.total.toLocaleString("th-TH")} รูป`;
   const [dot, state] = camera.on
     ? camera.trouble && !full
@@ -402,10 +404,14 @@ export function WorkPane(props: {
             </div>
           </div>
 
-          {event.plan === "trial" && !full && !event.askedPlan && props.total >= TRIAL_WARN && (
+          {quota && !event.askedPlan && (quota.near || quota.over) && (
             <Notice
-              title={`รับรูปได้อีก ${TRIAL_PHOTOS - props.total} รูป`}
-              text={props.onPlans ? "ครบ 50 รูปแล้วรับรูปใหม่ไม่ได้ ขอเปิดงานจริงไว้ก่อน จะได้ไม่ติดหน้างาน" : "ครบ 50 รูปแล้วรับรูปใหม่ไม่ได้ แจ้งเจ้าของให้ขอเปิดงานจริงไว้ก่อน"}
+              title={quota.over ? `เกิน ${quota.base} รูปฟรีแล้ว ถ่ายต่อได้เลย` : `รูปฟรีเหลืออีก ${quota.left} รูป`}
+              text={
+                quota.today
+                  ? `วันงานเราไม่หยุดรับรูป ${props.onPlans ? "ขอเปิดงานจริงไว้ แล้วจ่ายหลังจบงานได้" : "แจ้งเจ้าของให้ขอเปิดงานจริงหลังจบงาน"}`
+                  : `ครบ ${quota.base} รูปแล้วรับรูปใหม่ไม่ได้ ยกเว้นในวันงาน ${props.onPlans ? "ถ้าต้องใช้มากกว่านี้ ขอเปิดงานจริงไว้ก่อน" : "แจ้งเจ้าของถ้าต้องใช้มากกว่านี้"}`
+              }
               action="ขอเปิดงานจริง ฿390"
               onAction={props.onPlans}
             />
@@ -415,7 +421,7 @@ export function WorkPane(props: {
               <Notice title="ส่งคำขอเปิดงานแล้ว" text="เราจะติดต่อกลับเรื่องการจ่ายเงิน ระหว่างนี้ทำการ์ดจากรูปที่มีอยู่ต่อได้" />
             ) : (
               <Notice
-                title="ครบ 50 รูปของแบบทดลองแล้ว"
+                title={`ครบ ${quota!.base} รูปฟรีแล้ว`}
                 text={
                   props.onPlans
                     ? "ทำการ์ดจากรูปที่มีอยู่ต่อได้ แต่รับรูปใหม่ไม่ได้จนกว่าจะเปิดงานจริง"

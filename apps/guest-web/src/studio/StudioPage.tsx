@@ -3,7 +3,9 @@ import {
   api,
   MAIN_STUDIO,
   SIGNED_OUT,
-  TRIAL_PHOTOS,
+  isFree,
+  room,
+  type Free,
   useLiveList,
   type Photo,
   type Printer,
@@ -13,6 +15,7 @@ import {
   type Strip,
   type StudioEvent,
 } from "./api";
+import { AdminPane } from "./AdminPane";
 import { useCameraFolder } from "./CameraFolder";
 import { EventSign } from "./EventSign";
 import { Header, MainMenu, type Tab } from "./Frame";
@@ -21,7 +24,7 @@ import { PlansPane } from "./PlansPane";
 import { prepSteps } from "./prep";
 import { PrepPane } from "./PrepPane";
 import { QrScreen, type Sent } from "./QrScreen";
-import { RequestsPane, type PlanRequest } from "./RequestsPane";
+import { type PlanRequest } from "./RequestsPane";
 import { SentPane } from "./SentPane";
 import { SettingsPane, type Health } from "./SettingsPane";
 import { Setup } from "./Setup";
@@ -109,6 +112,7 @@ function Workspace(props: {
   const [tab, setTab] = useState<Tab>(() => props.startAt ?? readTab());
   useEffect(() => saveTab(tab), [tab]);
   const [events, setEvents] = useState<StudioEvent[] | null>(null);
+  const [free, setFree] = useState<Free>("");
   const [eventId, setEventId] = useState(() => localStorage.getItem(EVENT) || "");
   const [zone, setZone] = useState("");
   const [look, setLook] = useState<Look>({ q: "", oldest: false });
@@ -149,7 +153,9 @@ function Workspace(props: {
 
   const loadEvents = useCallback(async (quiet = false) => {
     try {
-      setEvents((await api("/events")).events);
+      const d = await api("/events");
+      setEvents(d.events);
+      setFree(d.free || "");
     } catch (err) {
       if (!quiet) notify((err as Error).message);
       setEvents((old) => old ?? []);
@@ -217,14 +223,16 @@ function Workspace(props: {
   const [sign, setSign] = useState(false);
   const [trying, setTrying] = useState(false);
   const { refresh: refreshPhotos } = photos;
-  const trialEvent = event?.plan === "trial";
+  const freeEvent = isFree(event);
   const afterUpload = useCallback(async () => {
     await refreshPhotos();
-    if (trialEvent) await loadEvents(true);
-  }, [refreshPhotos, trialEvent, loadEvents]);
+    if (freeEvent) await loadEvents(true);
+  }, [refreshPhotos, freeEvent, loadEvents]);
   const uploads = useUpload({ event, folder: zone || event?.activeFolder || "", notify, onAdded: afterUpload });
   // The list is newer than the event's own count, but only counts everything while nothing is filtered out.
   const total = photos.loaded && !query ? photos.total : event?.photoCount || 0;
+
+  const quota = room(event, total);
 
   // New photos are shared as they arrive; this sends the ones taken before the choice was made, or cut off.
   const shareId = event?.shareAll ? event.id : "";
@@ -277,7 +285,7 @@ function Workspace(props: {
   const owner = role === "owner";
   const attention = jobs.filter((j) => j.status === "failed" || j.status === "check").length;
   const asks = (requests || []).filter((r) => r.status === "waiting").length;
-  const allowed = tab === "requests" ? admin : tab === "plans" || tab === "settings" ? owner : tab === "home" || Boolean(event);
+  const allowed = tab === "admin" ? admin : tab === "plans" || tab === "settings" ? owner : tab === "home" || Boolean(event);
   const view: Tab = allowed ? tab : "home";
   const go = (t: Tab) => {
     setTab(t);
@@ -288,7 +296,7 @@ function Workspace(props: {
       setLook({ q: "", oldest: false });
     }
     // Counts and expiry dates may have moved while this screen was open.
-    if (t === "requests") void loadRequests();
+    if (t === "admin") void loadRequests();
     if (t !== "work" && t !== "setup") void loadEvents(true);
   };
 
@@ -325,7 +333,7 @@ function Workspace(props: {
       <Header
         current={view}
         sentAlert={sentAlert}
-        trial={owner && trialEvent ? (event!.askedPlan ? "ส่งคำขอแล้ว รอเปิดงาน" : `ทดลองฟรี ${Math.min(total, TRIAL_PHOTOS)} จาก ${TRIAL_PHOTOS} รูป`) : undefined}
+        trial={owner && quota ? (event!.askedPlan ? "ส่งคำขอแล้ว รอเปิดงาน" : `${event!.plan === "first" ? "งานแรกฟรี" : "ทดลองฟรี"} ${total} จาก ${quota.base} รูป`) : undefined}
         account={{
           role,
           admin,
@@ -349,6 +357,7 @@ function Workspace(props: {
           <HomePane
             key={event?.id}
             events={events}
+            free={free}
             event={event}
             role={role}
             studioName={props.studioName}
@@ -445,9 +454,10 @@ function Workspace(props: {
             {sign && <EventSign event={event} onClose={() => setSign(false)} />}
           </PrepPane>
         )}
-        {view === "plans" && <PlansPane event={event} events={events} onChanged={loadEvents} notify={notify} />}
-        {view === "requests" && (
-          <RequestsPane
+        {view === "plans" && <PlansPane event={event} events={events} total={total} onChanged={loadEvents} notify={notify} />}
+        {view === "admin" && (
+          <AdminPane
+            asks={asks}
             requests={requests}
             onChanged={async () => {
               await Promise.all([loadRequests(), loadEvents(true)]);

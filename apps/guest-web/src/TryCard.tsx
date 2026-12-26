@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CardCanvas } from "./CardCanvas";
 import { PAPERS } from "./lib/papers";
 import { getCloudTemplate } from "./lib/templates";
+import { useOffer } from "./lib/useOffer";
 import { saveTried, type TriedKind } from "./lib/tried";
 
 export interface Kind {
@@ -46,6 +47,7 @@ async function openPhoto(file: File): Promise<string | null> {
 /** A card to play with before signing up. What was chosen is kept for the first event. */
 export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactNode }) {
   const { kind } = props;
+  const offer = useOffer();
   const [name, setName] = useState("");
   const [style, setStyle] = useState("");
   const [colour, setColour] = useState<string | null>(null);
@@ -141,7 +143,7 @@ export function TryCard(props: { kind: Kind; go: (onClick: () => void) => ReactN
             <CardCanvas {...card} template={template} height={690} />
           </div>
           {props.go(keep)}
-          <p className="lp-note">ใช้แค่อีเมล · ลองฟรี 50 รูป</p>
+          <p className="lp-note">ใช้แค่อีเมล · {offer.firstFree ? `งานแรกฟรี ${offer.firstPhotos} รูป` : `ลองฟรี ${offer.trialPhotos} รูป`}</p>
         </div>
       </div>
     </section>

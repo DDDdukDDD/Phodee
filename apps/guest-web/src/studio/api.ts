@@ -42,8 +42,10 @@ export interface StudioEvent {
   /** Newest photo and newest card, shown when no cover is chosen. */
   photoUrl?: string | null;
   cardUrl?: string | null;
-  /** "trial" until the owner opens the event for real; then the package bought. */
+  /** "first" for the free first event, "trial" for later ones until they are paid for; then the package bought. */
   plan?: Plan;
+  /** How many photos a free event takes, and the most it takes today. Null when there is no end. */
+  photoLimit?: { base: number; most: number } | null;
   /** The package asked for and not opened yet. */
   askedPlan?: Plan | null;
   kind?: EventKind;
@@ -58,7 +60,7 @@ export interface KeptStyle {
   [key: string]: unknown;
 }
 
-export type Plan = "trial" | "signature" | "brand" | "pack" | "company";
+export type Plan = "first" | "trial" | "signature" | "brand" | "pack" | "company";
 export type EventKind = "wedding" | "company" | "school" | "restaurant" | "party" | "other";
 export const EVENT_KINDS: [EventKind, string][] = [
   ["wedding", "งานแต่ง"],
@@ -68,10 +70,26 @@ export const EVENT_KINDS: [EventKind, string][] = [
   ["party", "ปาร์ตี้"],
   ["other", "อื่น ๆ"],
 ];
-/** The same limit the server keeps for trial events. */
-export const TRIAL_PHOTOS = 50;
-/** From here on the Studio says how many are left, while there is still time to do something about it. */
-export const TRIAL_WARN = 40;
+export const isFree = (event?: StudioEvent | null) => event?.plan === "trial" || event?.plan === "first";
+/** Whether the free first event can be this one: never used, or still movable to another. */
+export type Free = "new" | "move" | "";
+
+/** How far a free event is through its photos. Null when there is no limit. */
+export function room(event: StudioEvent | null | undefined, total: number) {
+  const limit = event?.photoLimit;
+  if (!limit) return null;
+  const { base, most } = limit;
+  return {
+    base,
+    left: Math.max(0, base - total),
+    /** Said early, while there is still time to do something about it. */
+    near: total >= base * 0.8 && total < base,
+    /** Past the free number, but still taking photos because the event is on. */
+    over: total >= base && total < most,
+    full: total >= most,
+    today: most > base,
+  };
+}
 
 export interface Photo {
   id: string;

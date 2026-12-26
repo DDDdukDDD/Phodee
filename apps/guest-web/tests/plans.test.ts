@@ -18,7 +18,7 @@ test("asking for a plan changes nothing until the person who runs Phodee opens i
   const { boss, mint, plan, list, path } = await shop();
   assert.equal((await mint("POST", path, { plan: "brand", contact: "081 234 5678" })).status, 201);
   let ev = await plan();
-  assert.deepEqual([ev.plan, ev.retentionDays, ev.askedPlan], ["trial", 3, "brand"]);
+  assert.deepEqual([ev.plan, ev.retentionDays, ev.askedPlan], ["first", 7, "brand"]);
 
   const [row] = await list();
   assert.deepEqual([row.status, row.plan, row.contact, row.studio, row.email], ["waiting", "brand", "081 234 5678", "Mint Studio", "mint@x.co"]);
@@ -56,7 +56,7 @@ test("nobody but the admin's own email can see or open requests", async () => {
   // Without the setting there is no admin at all, not even an account with no email.
   c.env.ADMIN_EMAIL = "";
   for (const as of [c.boss, pin]) assert.equal((await as("GET", "/plan-requests")).status, 404);
-  assert.equal((await c.plan()).plan, "trial");
+  assert.equal((await c.plan()).plan, "first");
 });
 
 test("only the event's own owner may ask, with a real plan and a way to be reached", async () => {
@@ -82,7 +82,7 @@ test("an event has one open request, which can be changed or cancelled, and a ch
   assert.equal((await list()).length, 1);
   const stale = await boss("POST", `/plan-requests/${row.id}/open`, { plan: "signature" });
   assert.deepEqual([stale.status, stale.data.code], [409, "PLAN_CHANGED"]);
-  assert.equal((await plan()).plan, "trial");
+  assert.equal((await plan()).plan, "first");
 
   assert.equal((await mint("DELETE", path)).status, 200);
   assert.equal((await list()).length, 0);
@@ -91,7 +91,7 @@ test("an event has one open request, which can be changed or cancelled, and a ch
   await mint("POST", path, { plan: "pack", contact: "0811111111" });
   const [again] = await list();
   assert.equal((await boss("POST", `/plan-requests/${again.id}/decline`)).status, 200);
-  assert.deepEqual([(await plan()).plan, (await plan()).askedPlan], ["trial", null]);
+  assert.deepEqual([(await plan()).plan, (await plan()).askedPlan], ["first", null]);
 });
 
 test("changing a paid plan never shortens the album, and a pack counts the events it opened", async () => {

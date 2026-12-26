@@ -1,8 +1,12 @@
 // Runs while building, not in the browser: the words of the public pages, so search engines and AI answers can read them without running the site.
 import { renderToStaticMarkup } from "react-dom/server";
-import { FAQ, Landing, PLANS } from "./Landing";
+import { faqOf, Landing, plansOf } from "./Landing";
 import { ManualPage } from "./ManualPage";
+import { OFFER } from "./lib/offer";
 import { HOME, MANUAL, SITE } from "./lib/pages";
+
+const PLANS = plansOf(OFFER);
+const FAQ = faqOf(OFFER);
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const price = (p: string) => (p === "ฟรี" ? "0" : p.replace(/[^\d]/g, ""));
