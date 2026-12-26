@@ -17,6 +17,7 @@ export function SettingsPane(props: {
   onRenamed: (name: string) => void;
   eventId?: string;
   onDemo: () => Promise<void>;
+  onSignOut: () => void;
   notify: (m: string) => void;
 }) {
   const { health } = props;
@@ -117,6 +118,23 @@ export function SettingsPane(props: {
           </button>
           {inviting && <Invite onClose={() => setInviting(false)} />}
         </section>
+        <section>
+          <h3>เครื่องที่เข้าอยู่</h3>
+          <p>เครื่องที่ใช้ประจำจะจำไว้ 90 วันนับจากครั้งล่าสุดที่เข้า มือถือหายหรือเคยเข้าในเครื่องคนอื่น ออกทุกเครื่องได้ที่นี่</p>
+          <button
+            className="txt"
+            disabled={Boolean(busy)}
+            onClick={() =>
+              void run("out", async () => {
+                await api("/auth/logout-all", "POST");
+                props.onSignOut();
+              })
+            }
+          >
+            {busy === "out" ? "กำลังออก" : "ออกจากระบบทุกเครื่อง"}
+          </button>
+          <p className="small mute">รวมเครื่องนี้ด้วย ส่วนผู้ช่วย ให้เปลี่ยน PIN ที่ “ทีมงาน”</p>
+        </section>
         {health && (
           <section>
             <h3>รูปต้นฉบับ</h3>
@@ -149,7 +167,7 @@ export function SettingsPane(props: {
         <section>
           <h3>ช่วยเหลือ</h3>
           <div className="links">
-            <a className="txt" href="/manual" target="_blank" rel="noreferrer">
+            <a className="txt" href={props.main ? "/manual?laptop=1" : "/manual"} target="_blank" rel="noreferrer">
               คู่มือ
             </a>
             <button className="txt" disabled={Boolean(busy)} onClick={() => void run("demo", props.onDemo)}>

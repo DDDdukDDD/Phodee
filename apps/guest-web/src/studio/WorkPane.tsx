@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCard } from "../lib/canvasComposer";
 import { getCloudTemplate } from "../lib/templates";
 import { AddPhotos, handheld } from "./AddPhotos";
-import { api, ApiError, TRIAL_PHOTOS, type Photo, type Printer, type Role, type StudioEvent, type useLiveList } from "./api";
+import { api, ApiError, TRIAL_PHOTOS, TRIAL_WARN, type Photo, type Printer, type Role, type StudioEvent, type useLiveList } from "./api";
 import { useAuto } from "./auto";
 import type { CameraFolder } from "./CameraFolder";
 import { ownStyle, ownWords, savedStyle, useSharedStyle, type CardStyle } from "./cardStyle";
@@ -402,6 +402,14 @@ export function WorkPane(props: {
             </div>
           </div>
 
+          {event.plan === "trial" && !full && !event.askedPlan && props.total >= TRIAL_WARN && (
+            <Notice
+              title={`รับรูปได้อีก ${TRIAL_PHOTOS - props.total} รูป`}
+              text={props.onPlans ? "ครบ 50 รูปแล้วรับรูปใหม่ไม่ได้ ขอเปิดงานจริงไว้ก่อน จะได้ไม่ติดหน้างาน" : "ครบ 50 รูปแล้วรับรูปใหม่ไม่ได้ แจ้งเจ้าของให้ขอเปิดงานจริงไว้ก่อน"}
+              action="ขอเปิดงานจริง ฿390"
+              onAction={props.onPlans}
+            />
+          )}
           {full &&
             (event.askedPlan ? (
               <Notice title="ส่งคำขอเปิดงานแล้ว" text="เราจะติดต่อกลับเรื่องการจ่ายเงิน ระหว่างนี้ทำการ์ดจากรูปที่มีอยู่ต่อได้" />

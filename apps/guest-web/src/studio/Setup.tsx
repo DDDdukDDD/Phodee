@@ -220,7 +220,7 @@ function CameraProgram({ folder }: { folder: ReactNode }) {
           </ol>
         </div>
       ))}
-      <Done>มีไฟล์รูปอยู่ในโฟลเดอร์ ชื่อเมนูอาจต่างกันบ้างตามรุ่นกล้อง ถ้าหาไม่เจอ ส่งชื่อรุ่นมาถามเจ้าของระบบได้</Done>
+      <Done>มีไฟล์รูปอยู่ในโฟลเดอร์ ชื่อเมนูอาจต่างกันบ้างตามรุ่นกล้อง ถ้าหาไม่เจอ ค้นชื่อรุ่นกล้องกับคำว่า tethering หรือเริ่มด้วยมือถือก่อนได้</Done>
     </>
   );
 }
@@ -551,7 +551,8 @@ const STUCK: Record<ModeId, Array<[string, string]>> = {
 };
 
 /** Choose how the event will be shot, then go through it one part at a time. */
-export function Setup({ files = "/manual", live }: { files?: string; live?: SetupLive }) {
+export function Setup({ files = "/manual", live, laptop }: { files?: string; live?: SetupLive; /** The studio with the print laptop; nobody else can print from Phodee yet. */ laptop?: boolean }) {
+  const modes = MODES.filter((m) => laptop || m.id !== "print");
   const [at, setAt] = useState<{ mode: ModeId | null; step: number }>(() => {
     const q = new URLSearchParams(live ? "" : window.location.search);
     let kept: { mode?: string; step?: number } = {};
@@ -559,7 +560,7 @@ export function Setup({ files = "/manual", live }: { files?: string; live?: Setu
       kept = JSON.parse(localStorage.getItem("189_setup") || "{}");
     } catch {}
     const wanted = q.get("mode") || (live ? kept.mode : null);
-    const mode = MODES.find((m) => m.id === wanted)?.id ?? null;
+    const mode = modes.find((m) => m.id === wanted)?.id ?? null;
     const step = Number(q.get("mode") ? q.get("step") : kept.step) || 0;
     return { mode, step: Math.min(Math.max(step, 0), STEPS.length - 1) };
   });
@@ -582,7 +583,7 @@ export function Setup({ files = "/manual", live }: { files?: string; live?: Setu
       <div className="setup" ref={top}>
         <h2>งานนี้จะถ่ายแบบไหน</h2>
         <div className="kinds">
-          {MODES.map((m) => (
+          {modes.map((m) => (
             <button key={m.id} onClick={() => go(m.id)}>
               <Wire parts={WIRES[m.id].filter((p) => typeof p !== "string")} />
               <b>{m.name}</b>
@@ -591,6 +592,7 @@ export function Setup({ files = "/manual", live }: { files?: string; live?: Setu
             </button>
           ))}
         </div>
+        {!laptop && <p className="mute">อยากพิมพ์รูปด้วย ตอนนี้ยังสั่งพิมพ์จาก Phodee ไม่ได้ บันทึกการ์ดลงเครื่อง แล้วพิมพ์จากเครื่องพิมพ์ที่มีหรือส่งร้านอัดรูปได้</p>}
       </div>
     );
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { TryCard, type Kind } from "./TryCard";
 import { LEGAL_READY } from "./lib/operator";
+import { HOME } from "./lib/pages";
 import "./landing.css";
 
 const START = "/studio";
@@ -83,16 +84,17 @@ const PEOPLE = [
   { photo: "/landing/event-3.jpg", who: "ช่างภาพ", gain: "แขกได้การ์ดก่อนกลับบ้าน", how: "ใช้กล้องเดิม ถ่ายตามปกติ รูปขึ้นระบบเอง" },
 ];
 
-const PLANS = [
+export const PLANS = [
   { name: "ทดลอง", price: "ฟรี", per: "ไม่จำกัดเวลา", points: ["ใช้ได้ทุกเครื่องมือ", "50 รูปต่องาน", "การ์ดมีคำว่า “ตัวอย่าง”", "อัลบั้มเก็บ 3 วัน"], go: "ทำการ์ดใบแรกฟรี" },
   { name: "Signature", price: baht(FEE), per: "ต่องาน", points: ["รูปและแขกไม่จำกัด", "การ์ดไม่มีคำว่า “ตัวอย่าง”", "ชื่อของคุณหรือร้านบนการ์ด", "อัลบั้มเก็บ 30 วัน"], main: true },
   { name: "Brand", price: "฿590", per: "ต่องาน", points: ["ทุกอย่างใน Signature", "ปุ่มให้ติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"] },
 ];
 
-const FAQ = [
+export const FAQ = [
   ["ใช้มือถือถ่ายได้ไหม", "ได้ เข้า Studio ด้วยมือถือแล้วถ่ายได้เลย มีมือถือเครื่องเดียวกับอินเทอร์เน็ตก็เริ่มได้"],
   ["ไม่ใช่ช่างภาพ จะใช้เป็นไหม", "ใช้ได้ ตั้งชื่องาน ถ่ายรูป แตะเลือกรูปที่ชอบ แล้วบันทึกไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR อยากรู้ว่าง่ายแค่ไหน ลองทำการ์ดในหน้านี้ก่อนได้โดยไม่ต้องสมัคร"],
   ["ถ้ามีกล้อง ใช้กับรุ่นไหนได้บ้าง", "กล้องที่ส่งรูปเข้าโฟลเดอร์บนคอมได้ ไม่ว่าจะผ่านสาย Wi-Fi หรือโปรแกรมของกล้อง เปิด Phodee ด้วย Chrome หรือ Edge แล้วรูปใหม่จะขึ้นให้เอง"],
+  ["พิมพ์รูปให้แขกได้ไหม", "ตอนนี้ยังสั่งพิมพ์จาก Phodee ไม่ได้ แต่บันทึกการ์ดเป็นรูป แล้วพิมพ์จากเครื่องพิมพ์ที่มีหรือส่งร้านอัดรูปได้"],
   ["ใครเห็นรูปในงานบ้าง", "แขกที่มี QR หรือลิงก์จะเห็นการ์ดของตัวเองและการ์ดในอัลบั้มของงานนั้น คุณเลือกได้ว่าจะให้เห็นรูปทั้งหมดด้วยหรือไม่ Phodee ไม่สแกนใบหน้าแขก"],
   ["รูปเก็บไว้นานแค่ไหน", "ทดลอง 3 วัน Signature 30 วัน Brand และงานบริษัท 90 วัน เมื่อครบกำหนดรูปจะถูกลบเอง"],
   ["ใส่โลโก้ของเจ้าภาพได้ไหม", "ได้ ใส่โลโก้และเลือกสีของงานได้ตั้งแต่ตอนทดลอง ถ้าต้องการซ่อนชื่อ Phodee บนหน้าแขกด้วย ให้เลือกแพ็กเกจงานบริษัท"],
@@ -102,7 +104,7 @@ export function Landing() {
   const first = KINDS[0];
   const [kind, setKind] = useState(first);
   useEffect(() => {
-    document.title = "Phodee · เก็บทุกโมเมนต์ดีๆ เป็นภาพแห่งความทรงจำ";
+    document.title = HOME.title;
     // The page is drawn after the browser looked for the part named in the address, so go there now.
     const part = window.location.hash.slice(1);
     if (part) document.getElementById(part)?.scrollIntoView({ behavior: "instant" });
@@ -138,7 +140,7 @@ export function Landing() {
               <mark>ความทรงจำ</mark>
             </h1>
             <p className="lp-sub">
-              <span>ถ่ายรูป ทำเป็นการ์ดสวยๆ เก็บไว้เอง</span> <span>ส่งให้เพื่อน หรือให้แขกสแกน QR</span>
+              <span>โฟโต้บูธออนไลน์ ถ่ายรูป ทำเป็นการ์ดสวยๆ</span> <span>เก็บไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR</span>
             </p>
             {/* The first thing to do changes this picture, and the card below, without leaving the page. */}
             <div className="lp-start">

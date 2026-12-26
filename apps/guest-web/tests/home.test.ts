@@ -1,28 +1,34 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
-import { onRequest } from "../functions/index.ts";
 import { onRequest as card } from "../functions/p/[id].ts";
 import { localCloud, stripForm } from "./cloud-env.ts";
 
 const file = new URL("../index.html", import.meta.url);
-const serve = (res: Response) => onRequest({ next: async () => res });
+const read = (name: string) => fs.readFileSync(new URL(`../public/${name}`, import.meta.url), "utf8");
 
-test("the home link has a preview, and the page guests share does not", async () => {
+test("the page every guest gets carries none of Phodee's own advert", () => {
   const html = fs.readFileSync(file, "utf8");
   assert.equal(html.includes("og:"), false, "index.html is also every guest's page");
-  const res = await serve(new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "content-length": "9", etag: "x" } }));
-  const out = await res.text();
-  assert.match(out, /og:image" content="https:\/\/www\.phodee\.com\/landing\/share\.jpg"/);
-  assert.match(out, /<title>Phodee · เก็บทุกโมเมนต์ดีๆ เป็นภาพแห่งความทรงจำ<\/title>/);
-  assert.ok(out.includes('<div id="root"></div>'));
-  assert.equal(res.headers.get("content-length"), null);
+  // What vite.config.ts looks for when it writes the public pages.
+  for (const part of ['<html lang="th">', '<div id="root"></div>', '<meta name="description" content="', "</head>"]) assert.ok(html.includes(part), part);
   assert.ok(fs.existsSync(new URL("../public/landing/share.jpg", import.meta.url)));
 });
 
-test("an unchanged or failed page passes through as it is", async () => {
-  assert.equal((await serve(new Response(null, { status: 304 }))).status, 304);
-  assert.equal((await serve(new Response("busy", { status: 503 }))).status, 503);
+test("every address the program answers is served, and no others", () => {
+  const rules = read("_redirects").split("\n").filter((l) => l && !l.startsWith("#")).map((l) => l.split(/\s+/));
+  const served = (path: string) => rules.some(([from, , code]) => code === "200" && new RegExp(`^${from.replace("*", ".*")}$`).test(path));
+  for (const path of ["/get", "/album", "/album/evt-1", "/p/abcd1234-ef56", "/studio", "/admin", "/join/0123456789abcdef", "/phone", "/start"]) assert.ok(served(path), path);
+  for (const path of ["/", "/manual", "/nope", "/wp-login.php"]) assert.equal(served(path), false, path);
+});
+
+test("every page is sent with its safety headers, and private pages stay out of search", () => {
+  const headers = read("_headers");
+  const all = headers.slice(headers.indexOf("/*\n"), headers.indexOf("\n\n", headers.indexOf("/*\n")));
+  for (const name of ["Content-Security-Policy", "Strict-Transport-Security", "X-Frame-Options", "Permissions-Policy"]) assert.ok(all.includes(`  ${name}: `), name);
+  assert.match(all, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/, "no scripts written into a page");
+  for (const path of ["/p/*", "/album/*", "/studio", "/join/*", "/phone", "/app"]) assert.ok(headers.includes(`\n${path}\n  X-Robots-Tag: noindex`), path);
+  for (const [, at] of read("sitemap.xml").matchAll(/<loc>https:\/\/www\.phodee\.com(.*?)<\/loc>/g)) assert.equal(headers.includes(`\n${at}\n`), false, at);
 });
 
 test("a card's link previews that card, never counts as opened, and says nothing once the card is gone", async () => {

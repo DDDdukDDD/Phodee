@@ -70,6 +70,8 @@ export const EVENT_KINDS: [EventKind, string][] = [
 ];
 /** The same limit the server keeps for trial events. */
 export const TRIAL_PHOTOS = 50;
+/** From here on the Studio says how many are left, while there is still time to do something about it. */
+export const TRIAL_WARN = 40;
 
 export interface Photo {
   id: string;

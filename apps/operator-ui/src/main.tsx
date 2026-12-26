@@ -15,9 +15,9 @@ applyTheme(readTheme());
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     {window.location.pathname.startsWith("/start") ? (
-      <StartPage files={`http://${window.location.hostname}:3001/manual`} />
+      <StartPage files={`http://${window.location.hostname}:3001/manual`} laptop />
     ) : window.location.pathname.startsWith("/manual") ? (
-      <ManualPage files={`http://${window.location.hostname}:3001/manual`} studio="/" />
+      <ManualPage files={`http://${window.location.hostname}:3001/manual`} studio="/" laptop />
     ) : (
       <App />
     )}

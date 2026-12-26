@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { parseEventDate } from "../lib/event-date";
+import { daysUntil, parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
 import { UNNAMED } from "../lib/unnamed";
 import { AddPhotos, handheld } from "./AddPhotos";
-import { api, TRIAL_PHOTOS, type Role, type StudioEvent } from "./api";
+import { api, TRIAL_PHOTOS, TRIAL_WARN, type Role, type StudioEvent } from "./api";
 import type { CameraFolder } from "./CameraFolder";
 import { Dialog } from "./Dialog";
 import { EventForm } from "./EventForm";
@@ -121,6 +121,10 @@ export function HomePane(props: {
   // Straight after signing up: one thing to do, and nothing else to read yet.
   const fresh = empty && event?.name === UNNAMED;
   const undated = owner && event?.plan === "trial" && !event.dateText;
+  // Opening an event waits for a payment, so it must not be found out in front of the guests.
+  const away = event ? daysUntil(event.dateText) : null;
+  const near = away !== null && away >= 0 && away <= 3;
+  const short = owner && event?.plan === "trial" && !event.askedPlan && (near || total >= TRIAL_WARN);
   const steps: Step[] = [];
   if (event) {
     if (owner && parseEventDate(event.dateText) === null) {
@@ -310,6 +314,18 @@ export function HomePane(props: {
                 {planName(event.plan)}
                 {event.expiresAt && ` · อัลบั้มลบเองวันที่ ${thaiDate(event.expiresAt)}`}
               </p>
+            )}
+            {short && (
+              <div className="s-days on" role="status">
+                <p>
+                  {near ? <b>{away === 0 ? "งานวันนี้" : `งาน${whenIs(event.dateText)}`} ยังเป็นแบบทดลอง</b> : <b>รับรูปได้อีก {Math.max(0, TRIAL_PHOTOS - total)} รูป</b>}
+                  <br />
+                  แบบทดลองรับได้ {TRIAL_PHOTOS} รูป และการ์ดมีคำว่า “ตัวอย่าง” เราเปิดงานจริงให้หลังได้รับเงิน ขอไว้ก่อนจะไม่ติดหน้างาน
+                </p>
+                <button type="button" className="s-pill" onClick={() => props.onGo("plans")}>
+                  ขอเปิดงานจริง
+                </button>
+              </div>
             )}
           </div>
           {empty ? <SampleCard event={event} /> : <Face event={event} big />}

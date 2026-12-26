@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { onRequest } from "../functions/api/[[path]].ts";
 import { createCloud, JPEG, localCloud, photoForm, stripForm, withResend } from "./cloud-env.ts";
 
 const wrong = (code: string) => (code === "000000" ? "111111" : "000000");
@@ -279,4 +280,61 @@ test("what was tried on the home page becomes the first event", async () => {
   const me = await c.signIn("tried@example.com");
   const { event } = (await me("POST", "/setup", { eventName: "HBD ข้าวหอม", kind: "party", templateId: "pop-strip" })).data;
   assert.deepEqual([event.title, event.kind, event.templateId, event.footerText], ["HBD ข้าวหอม", "party", "pop-strip", "ขอบคุณที่มาร่วมงาน"]);
+});
+
+test("an owner who keeps coming back is not asked again; helpers and PINs keep their short stay", async () => {
+  const c = localCloud();
+  const mint = await c.signUp("mint@x.co");
+  const DAY = 86400;
+  const later = (sec: number) => c.sqlite.prepare(`UPDATE sessions SET expires_at = expires_at - ?`).run(sec);
+  const ends = () => c.sqlite.prepare(`SELECT expires_at FROM sessions WHERE role = 'owner'`).get().expires_at as number;
+  const first = ends();
+  await mint("GET", "/auth/me");
+  assert.equal(ends(), first, "not written again on the same day");
+  for (let i = 0; i < 3; i++) {
+    later(60 * DAY);
+    assert.equal((await mint("GET", "/auth/me")).data.authenticated, true, `visit ${i + 1}`);
+  }
+  later(91 * DAY);
+  assert.equal((await mint("GET", "/auth/me")).data.authenticated, false, "ninety days without a visit");
+});
+
+test("signing out everywhere ends every device of that owner and nobody else's", async () => {
+  const c = localCloud();
+  const phone = await c.signUp("mint@x.co");
+  c.age(120);
+  const laptop = await c.signIn("mint@x.co");
+  const other = await c.signUp("other@x.co");
+  assert.equal((await laptop("POST", "/auth/logout-all")).status, 200);
+  assert.equal((await phone("GET", "/events")).status, 401);
+  assert.equal((await laptop("GET", "/events")).status, 401);
+  assert.equal((await other("GET", "/events")).status, 200);
+});
+
+test("another website cannot make a visitor's browser change anything", async () => {
+  const c = localCloud();
+  const send = (from?: string) =>
+    onRequest({
+      env: c.env,
+      params: { path: ["auth", "code"] },
+      request: new Request("http://localhost/api/auth/code", { method: "POST", headers: from ? { "sec-fetch-site": from } : {}, body: JSON.stringify({ email: "a@x.co" }) }),
+    } as any);
+  assert.equal((await send("cross-site")).status, 403);
+  assert.equal((await send("same-site")).status, 403);
+  const ok = await send("same-origin");
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("x-content-type-options"), "nosniff");
+});
+
+test("album addresses are too long to guess, and trials cannot fill the storage", async () => {
+  const c = localCloud();
+  const mint = await c.signUp("mint@x.co");
+  assert.match(mint.event.id, /^evt-[a-f0-9]{24}$/);
+  const add = c.sqlite.prepare(`INSERT INTO strips (id, uuid, event_id, template_id, folder, strip_r2_key, meta_r2_key, strip_bytes, filter, created_at) VALUES (?, ?, ?, 'x', '', 'k', 'm', 1, 'original', '2026-01-01')`);
+  for (let i = 0; i < 300; i++) add.run(`str-${i}`, `u-${i}`, mint.event.id);
+  const full = await mint("POST", `/events/${mint.event.id}/strips`, stripForm({ uuid: "abcd1234-ef56", templateId: "arch-strip" }));
+  assert.deepEqual([full.status, full.data.code], [402, "TRIAL_LIMIT"]);
+  const made: number[] = [];
+  for (let i = 0; i < 31; i++) made.push((await mint("POST", "/events", { name: `งาน ${i}` })).status);
+  assert.deepEqual([made[29], made[30]], [201, 429]);
 });

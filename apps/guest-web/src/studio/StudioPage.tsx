@@ -424,9 +424,10 @@ function Workspace(props: {
           <PrepPane
             eventId={event.id}
             eventName={event.name}
-            groups={owner ? prepSteps(event, { isPrivate: health?.privateBucketBound !== false, printer, albumLink }, go, () => void copyAlbum()) : []}
+            groups={owner ? prepSteps(event, { isPrivate: health?.privateBucketBound !== false, printer: props.main ? printer : undefined, albumLink }, go, () => void copyAlbum()) : []}
           >
             <Setup
+              laptop={props.main}
               live={{
                 eventId: event.id,
                 eventName: event.name,
@@ -455,7 +456,7 @@ function Workspace(props: {
           />
         )}
         {view === "settings" && (
-          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onDemo={loadDemo} notify={notify} />
+          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onDemo={loadDemo} onSignOut={props.onSignOut} notify={notify} />
         )}
       </div>
       <MainMenu place="bottom" current={view} sentAlert={sentAlert} onGo={go} />

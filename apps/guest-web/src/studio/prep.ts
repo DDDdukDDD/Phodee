@@ -7,7 +7,7 @@ import { printerText } from "./SentPane";
 /** What must be true before guests arrive, when the team works from the website. */
 export function prepSteps(
   event: StudioEvent,
-  now: { isPrivate: boolean; printer: Printer; albumLink: string },
+  now: { isPrivate: boolean; /** Only for the studio with the print laptop. */ printer?: Printer; albumLink: string },
   go: (to: "home" | "settings" | "work") => void,
   onCopyAlbum: () => void
 ): PrepGroup[] {
@@ -42,13 +42,17 @@ export function prepSteps(
           detail: now.isPrivate ? "เปิดได้เฉพาะทีมงาน" : "ใครได้ลิงก์ไฟล์ไปจะเปิดได้ทันที วิธีแก้อยู่ใน “ชื่อและทีมงาน”",
           action: now.isPrivate ? undefined : { label: "ดูวิธีแก้", onClick: () => go("settings") },
         },
-        {
-          id: "printer",
-          title: "เครื่องพิมพ์ที่หน้างาน",
-          optional: true,
-          done: printer.online && printer.state?.printerMode === "hardware",
-          detail: `${printerText(printer)} · งานที่ไม่พิมพ์ข้ามได้`,
-        },
+        ...(printer
+          ? [
+              {
+                id: "printer",
+                title: "เครื่องพิมพ์ที่หน้างาน",
+                optional: true,
+                done: printer.online && printer.state?.printerMode === "hardware",
+                detail: `${printerText(printer)} · งานที่ไม่พิมพ์ข้ามได้`,
+              },
+            ]
+          : []),
       ],
     ],
     [

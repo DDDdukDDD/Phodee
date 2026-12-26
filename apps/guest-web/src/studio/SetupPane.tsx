@@ -213,6 +213,67 @@ export function SetupPane(props: {
     );
   }
 
+  // A phone needs nothing set up, so it comes first, unless this computer has had a camera before.
+  const known = Boolean(camera.before);
+  const byCamera = (
+    <section key="camera" className={known ? "first-way" : undefined}>
+      <Chain parts={[["camera", "กล้อง"], ["folder", "โฟลเดอร์รูป"], ["image", "Phodee"]]} />
+      <div>
+        <h2>กล้องที่ต่อกับคอม</h2>
+        <p className="mute">
+          {canWatch ? "เลือกโฟลเดอร์ที่โปรแกรมของกล้องเก็บรูปอยู่แล้ว" : "เปิดหน้านี้ใน Chrome หรือ Edge บนคอมก่อน เบราว์เซอร์นี้รับรูปจากกล้องเองไม่ได้"}
+        </p>
+      </div>
+      {camera.trouble && (
+        <p className="bad" role="alert">
+          {camera.trouble}
+        </p>
+      )}
+      <div className="s-stack">
+        {!canWatch ? (
+          <AddPhotos uploads={uploads} className="s-line">
+            เลือกรูปจากเครื่องนี้แทน
+          </AddPhotos>
+        ) : camera.before ? (
+          <>
+            <button type="button" className="s-big" onClick={() => void camera.resume()}>
+              ต่อโฟลเดอร์เดิม “{camera.before}”
+            </button>
+            <button type="button" className="s-line" onClick={() => void camera.pick()}>
+              เลือกโฟลเดอร์อื่น
+            </button>
+          </>
+        ) : (
+          <button type="button" className="s-line" onClick={() => void camera.pick()}>
+            เลือกโฟลเดอร์รูป
+          </button>
+        )}
+        {canWatch && <p className="mute small">ถ้าเบราว์เซอร์ถาม กดอนุญาต ครั้งหน้าต่อให้เอง หรือกดแค่ครั้งเดียว</p>}
+      </div>
+    </section>
+  );
+  const byScan = (
+    <section key="phone" className={known ? undefined : "first-way"}>
+      <Chain parts={[["phone", "มือถือ"], ["image", "Phodee"]]} />
+      <div>
+        <h2>มือถือหรือ iPad</h2>
+        <p className="mute">{known ? "" : "ง่ายที่สุด "}สแกน QR ด้วยมือถือ แล้วถ่ายจากเครื่องนั้นได้เลย</p>
+      </div>
+      <div className="s-stack">
+        <button
+          type="button"
+          className={known ? "s-line" : "s-big"}
+          onClick={() => {
+            setStart({ total, added: uploads.added });
+            setByPhone(true);
+          }}
+        >
+          แสดง QR
+        </button>
+        <p className="mute small">ไม่ต้องลงแอป และไม่ต้องใส่รหัส</p>
+      </div>
+    </section>
+  );
   return (
     <main className="s-setup wide">
       <div className="s-mid">
@@ -222,61 +283,7 @@ export function SetupPane(props: {
         <p className="mute">ต่อครั้งเดียว จากนั้นถ่ายแล้วรูปขึ้นเอง</p>
       </div>
       <div className="s-ways">
-        <section className="first-way">
-          <Chain parts={[["camera", "กล้อง"], ["folder", "โฟลเดอร์รูป"], ["image", "Phodee"]]} />
-          <div>
-            <h2>กล้องที่ต่อกับคอม</h2>
-            <p className="mute">
-              {canWatch ? "เลือกโฟลเดอร์ที่โปรแกรมของกล้องเก็บรูปอยู่แล้ว" : "เปิดหน้านี้ใน Chrome หรือ Edge บนคอมก่อน เบราว์เซอร์นี้รับรูปจากกล้องเองไม่ได้"}
-            </p>
-          </div>
-          {camera.trouble && (
-            <p className="bad" role="alert">
-              {camera.trouble}
-            </p>
-          )}
-          <div className="s-stack">
-            {!canWatch ? (
-              <AddPhotos uploads={uploads} className="s-line">
-                เลือกรูปจากเครื่องนี้แทน
-              </AddPhotos>
-            ) : camera.before ? (
-              <>
-                <button type="button" className="s-big" onClick={() => void camera.resume()}>
-                  ต่อโฟลเดอร์เดิม “{camera.before}”
-                </button>
-                <button type="button" className="s-line" onClick={() => void camera.pick()}>
-                  เลือกโฟลเดอร์อื่น
-                </button>
-              </>
-            ) : (
-              <button type="button" className="s-big" onClick={() => void camera.pick()}>
-                เลือกโฟลเดอร์รูป
-              </button>
-            )}
-            {canWatch && <p className="mute small">ถ้าเบราว์เซอร์ถาม กดอนุญาต ครั้งหน้าต่อให้เอง หรือกดแค่ครั้งเดียว</p>}
-          </div>
-        </section>
-        <section>
-          <Chain parts={[["phone", "มือถือ"], ["image", "Phodee"]]} />
-          <div>
-            <h2>มือถือหรือ iPad</h2>
-            <p className="mute">สแกน QR ด้วยมือถือ แล้วถ่ายจากเครื่องนั้นได้เลย</p>
-          </div>
-          <div className="s-stack">
-            <button
-              type="button"
-              className="s-line"
-              onClick={() => {
-                setStart({ total, added: uploads.added });
-                setByPhone(true);
-              }}
-            >
-              แสดง QR
-            </button>
-            <p className="mute small">ไม่ต้องลงแอป และไม่ต้องใส่รหัส</p>
-          </div>
-        </section>
+        {known ? [byCamera, byScan] : [byScan, byCamera]}
       </div>
       <details className="s-help">
         <summary>ไม่รู้ว่ากล้องเก็บรูปไว้โฟลเดอร์ไหน</summary>

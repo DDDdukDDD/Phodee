@@ -43,7 +43,7 @@
    - **Build output directory:** `dist`
 4. เพิ่ม **Environment Variable** (Production & Preview):
    - `VITE_R2_PUBLIC_URL` = `https://cdn.yourdomain.com` *(ไม่ต้องมี `/` ปิดท้าย)*
-5. กด **Save and Deploy** — ระบบจะใช้ไฟล์ `apps/guest-web/public/_redirects` (`/* /index.html 200`) เพื่อให้ลิงก์ `/p/<uuid>` เปิดได้ทันทีไม่ขึ้น 404
+5. กด **Save and Deploy** — ระบบจะใช้ไฟล์ `apps/guest-web/public/_redirects` เพื่อให้ลิงก์ `/p/<uuid>` เปิดได้ทันทีไม่ขึ้น 404 ถ้าเพิ่มหน้าใหม่ ต้องเพิ่มที่อยู่ในไฟล์นี้ด้วย
 6. นำโดเมนที่ได้ (เช่น `https://189wedding.pages.dev` หรือ `https://photo.yourdomain.com`) มาใส่ไฟล์ `.env` บนโน้ตบุ๊ก:
    ```env
    PUBLIC_BASE_URL=https://189wedding.pages.dev

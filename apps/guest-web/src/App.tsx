@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { CloudAlbum } from "./CloudAlbum";
 import { GuestPhoto } from "./GuestPhoto";
 import { Home } from "./Home";
@@ -10,9 +10,7 @@ const StudioPage = lazy(() => import("./studio/StudioPage").then((m) => ({ defau
 const JoinPage = lazy(() => import("./studio/JoinPage").then((m) => ({ default: m.JoinPage })));
 const PhonePage = lazy(() => import("./studio/PhonePage").then((m) => ({ default: m.PhonePage })));
 const StartPage = lazy(() => import("./StartPage").then((m) => ({ default: m.StartPage })));
-const Landing = lazy(() => import("./Landing").then((m) => ({ default: m.Landing })));
 const LegalPage = lazy(() => import("./LegalPage").then((m) => ({ default: m.LegalPage })));
-const ManualPage = lazy(() => import("./ManualPage").then((m) => ({ default: m.ManualPage })));
 
 const R2_PUBLIC_URL = (import.meta.env.VITE_R2_PUBLIC_URL || "").replace(/\/+$/, "");
 
@@ -23,6 +21,20 @@ if (/^\/(studio|admin|join|phone|manual|guide|start)(\/|$)/.test(window.location
 // Everything else has the Phodee look; a card or album adds the colour of its event (lib/guest.ts).
 else document.documentElement.dataset.color = "phodee";
 
+/** The two pages whose words are already in the file the server sends (vite.config.ts). They are fetched before
+    drawing starts, so what the visitor is reading is never blanked. */
+export async function publicPage(path: string): Promise<ReactNode> {
+  if (path === "/" || path === "/index.html") {
+    const { Landing } = await import("./Landing");
+    return <Landing />;
+  }
+  if (/^\/(manual|guide)(\/|$)/.test(path)) {
+    const { ManualPage } = await import("./ManualPage");
+    return <ManualPage laptop={new URLSearchParams(window.location.search).has("laptop")} />;
+  }
+  return null;
+}
+
 export default function App() {
   const path = window.location.pathname;
   if (/^\/(studio|admin)(\/|$)/.test(path)) return <Suspense fallback={null}><StudioPage /></Suspense>;
@@ -30,7 +42,6 @@ export default function App() {
   if (invite) return <Suspense fallback={null}><JoinPage invite={invite} /></Suspense>;
   if (/^\/phone(\/|$)/.test(path)) return <Suspense fallback={null}><PhonePage /></Suspense>;
   if (/^\/start(\/|$)/.test(path)) return <Suspense fallback={null}><StartPage /></Suspense>;
-  if (/^\/(manual|guide)(\/|$)/.test(path)) return <Suspense fallback={null}><ManualPage /></Suspense>;
 
   const legal = path.match(/^\/(privacy|terms)\/?$/)?.[1] as "privacy" | "terms" | undefined;
   if (LEGAL_READY && legal) return <Suspense fallback={null}><LegalPage page={legal} /></Suspense>;
@@ -41,7 +52,6 @@ export default function App() {
   // The card behind the QR on the home page. Its files are part of the site, so it never expires.
   if (photoId === "sample") return <GuestPhoto r2PublicUrl="/sample-card" uuid="sample" sample={SAMPLE_LOOK} />;
   if (photoId) return <GuestPhoto r2PublicUrl={R2_PUBLIC_URL} uuid={photoId} />;
-  // The front door tells studios about Phodee; guests arrive by their card's QR, or type its code at /get.
-  if (path === "/" || path === "/index.html") return <Suspense fallback={null}><Landing /></Suspense>;
+  // The front door ("/") tells people about Phodee; guests arrive by their card's QR, or type its code at /get.
   return <Home fromAlbum={/^\/album\/?$/.test(path)} />;
 }

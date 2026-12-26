@@ -49,7 +49,8 @@ const RESEND_SEC = 60;
 const HOUR = 60 * 60;
 const PIN_TRIES = 5;
 const PIN_WINDOW = 15 * 60;
-const OWNER_SEC = 30 * 24 * HOUR;
+/** Counted again each day the Studio is opened, so someone who uses Phodee is not asked for a code again on that device. */
+const OWNER_SEC = 90 * 24 * HOUR;
 const HELPER_SEC = 24 * HOUR;
 const PHONE_SEC = 5 * 60;
 
@@ -108,6 +109,17 @@ async function startSession(c: AccountContext, role: "owner" | "staff", studioId
     .bind(await sha(token), role, studioId, now() + ttl, iso(), userId)
     .run();
   return { "Set-Cookie": c.sessionCookie(token, ttl) };
+}
+
+/** Adds the days back to an owner's email sign-in, at most once a day. PINs and helpers keep their short stay. */
+export async function keepSignedIn(c: AccountContext): Promise<Record<string, string> | undefined> {
+  const token = c.request.headers.get("cookie")?.match(/(?:^|;\s*)studio189_sess=([a-f0-9]{64})(?:;|$)/)?.[1];
+  if (!token) return undefined;
+  const kept = await c.db
+    .prepare(`UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND role = 'owner' AND user_id IS NOT NULL AND expires_at >= ? AND expires_at < ?`)
+    .bind(now() + OWNER_SEC, await sha(token), now(), now() + OWNER_SEC - 24 * HOUR)
+    .run();
+  return kept.meta?.changes ? { "Set-Cookie": c.sessionCookie(token, OWNER_SEC) } : undefined;
 }
 
 /** Signing in with an email that is new makes its account and its own empty studio. */

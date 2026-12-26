@@ -1,3 +1,10 @@
+# Safety, for every page. Pictures come from img.phodee.com; scripts only from this site (and Cloudflare's visitor counter, if switched on).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' https://img.phodee.com data: blob:; connect-src 'self' https://img.phodee.com https://cloudflareinsights.com data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
 # Guests' photos and the team's screens stay out of search results.
 /p/*
   X-Robots-Tag: noindex
@@ -14,4 +21,14 @@
 /phone
   X-Robots-Tag: noindex
 /phone/*
+  X-Robots-Tag: noindex
+/app
+  X-Robots-Tag: noindex
+/get
+  X-Robots-Tag: noindex
+/album
+  X-Robots-Tag: noindex
+/start
+  X-Robots-Tag: noindex
+/admin
   X-Robots-Tag: noindex

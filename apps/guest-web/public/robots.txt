@@ -1,4 +1,7 @@
+# Search engines and AI assistants are welcome to read the public pages.
+# Guests' photos and the team's screens are kept out with "noindex" (public/_headers), which only works if they may be fetched.
 User-agent: *
 Allow: /
+Disallow: /api/
 
 Sitemap: https://www.phodee.com/sitemap.xml

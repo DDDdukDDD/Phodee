@@ -11,7 +11,10 @@ import {
   ACCOUNT_TABLES,
   accountRoutes,
   MAIN_STUDIO,
-  phoneRoutes, teamRoutes,
+  keepSignedIn,
+  phoneRoutes,
+  teamRoutes,
+  tryCount,
   type AccountContext,
 } from "../../server/accounts";
 import { codeEmail, mailSender } from "../../server/email";
@@ -148,7 +151,12 @@ function parseCookies(req: Request): Record<string, string> {
     if (idx === -1) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (!k) continue;
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      // Another site's cookie on the same domain may be written any way it likes.
+    }
   }
   return out;
 }
@@ -403,6 +411,10 @@ async function trialFull(env: Env, eventId: string, plan: unknown): Promise<Resp
   );
 }
 
+/** Cards are not in the trial's promise, but each one is a file kept for free: far more than anyone needs to try it. */
+export const TRIAL_CARDS = 300;
+const EVENTS_PER_DAY = 30;
+
 /** What the guest page shows around one picture. */
 async function writeMeta(env: Env, evt: ReturnType<typeof mapEvent>, uuid: string, folder: string): Promise<void> {
   const metaJson = JSON.stringify({
@@ -621,7 +633,8 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
   const text = (v: unknown, max: number) => String(v ?? "").trim().slice(0, max);
   const name = text(body.name, 100);
   if (!name) return null;
-  const id = `evt-${randomHex(4)}`;
+  // Whoever has the id can open the album, so it must be too long to guess.
+  const id = `evt-${randomHex(12)}`;
   const dateText = text(body.dateText, 40);
   const folders = Array.isArray(body.folders)
     ? body.folders.map(folderName).filter(Boolean).slice(0, MAX_FOLDERS)
@@ -672,14 +685,32 @@ async function openEvent(env: Env, eventId: string, plan: string): Promise<boole
   return true;
 }
 
+/** Who to count tries against. A home or phone on IPv6 owns a whole /64 of addresses, so those count as one. */
 function getClientIp(req: Request): string {
-  return (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "local")
-    .split(",")[0]
-    .trim()
-    .slice(0, 64);
+  const ip = (req.headers.get("cf-connecting-ip") || "local").trim().slice(0, 64);
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const all = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right];
+  return `${all.slice(0, 4).join(":")}::/64`;
 }
 
-export async function onRequest(context: {
+/** Every answer of the API, with what a browser needs to know to handle it safely. */
+export async function onRequest(context: Parameters<typeof answer>[0]): Promise<Response> {
+  const { request } = context;
+  // A browser says when another website is behind a request. Nothing here may be changed from one.
+  const from = request.headers.get("sec-fetch-site");
+  const res =
+    !["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase()) && from && from !== "same-origin" && from !== "none"
+      ? json({ error: "คำขอนี้มาจากเว็บอื่น" }, 403)
+      : await answer(context);
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  res.headers.set("X-Robots-Tag", "noindex");
+  return res;
+}
+
+async function answer(context: {
   request: Request;
   env: Env;
   params: { path?: string[] };
@@ -778,15 +809,6 @@ export async function onRequest(context: {
     }
 
     // -------- Auth --------
-    if (method === "GET" && subPath === "/auth/me") {
-      const sess = await getSession(request, env);
-      if (!sess) return json({ authenticated: false }, 200);
-      const studio = await env.DB.prepare(`SELECT name, credit_text FROM studios WHERE id = ?`).bind(sess.studioId).first<{ name: string; credit_text: string }>();
-      const name = studio?.name || "";
-      // A studio may go without a name; credit_text is filled once it has been set up.
-      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name && !studio?.credit_text, admin: isAdmin(env, sess) });
-    }
-
     const sessionCookie = (token: string, maxAge: number) =>
       `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${url.protocol === "https:" ? "; Secure" : ""}`;
     const mail = mailSender(env.RESEND_API_KEY);
@@ -802,6 +824,16 @@ export async function onRequest(context: {
       sessionCookie,
       current: () => getSession(request, env),
     };
+    if (method === "GET" && subPath === "/auth/me") {
+      const sess = await getSession(request, env);
+      if (!sess) return json({ authenticated: false }, 200);
+      const studio = await env.DB.prepare(`SELECT name, credit_text FROM studios WHERE id = ?`).bind(sess.studioId).first<{ name: string; credit_text: string }>();
+      const name = studio?.name || "";
+      // A studio may go without a name; credit_text is filled once it has been set up.
+      const kept = await keepSignedIn(accounts);
+      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name && !studio?.credit_text, admin: isAdmin(env, sess) }, 200, kept);
+    }
+
     const signedIn = await accountRoutes(accounts);
     if (signedIn) return signedIn;
 
@@ -820,15 +852,9 @@ export async function onRequest(context: {
 
       const ip = getClientIp(request);
       const t = nowSec();
-      const att = await env.DB.prepare(
-        `SELECT fail_count, window_start FROM auth_attempts WHERE ip = ?`,
-      )
-        .bind(ip)
-        .first<{ fail_count: number; window_start: number }>();
-
-      if (att && t - att.window_start < RATE_WINDOW_SEC && att.fail_count >= RATE_MAX_FAILS) {
-        const waitMin = Math.ceil((RATE_WINDOW_SEC - (t - att.window_start)) / 60);
-        return json({ error: `ใส่รหัสผิดเกินกำหนด กรุณารอ ${waitMin} นาทีแล้วลองใหม่` }, 429);
+      // Counted before the PIN is looked at, so guesses sent at the same moment all count.
+      if ((await tryCount(env.DB, ip, RATE_WINDOW_SEC)) > RATE_MAX_FAILS) {
+        return json({ error: "ใส่รหัสผิดเกินกำหนด กรุณารอ 15 นาทีแล้วลองใหม่" }, 429);
       }
 
       let body: { pin?: string } = {};
@@ -841,17 +867,7 @@ export async function onRequest(context: {
       if (await timingSafeEq(pin, ownerPin)) role = "owner";
       else if (staffPin.length >= 4 && (await timingSafeEq(pin, staffPin))) role = "staff";
 
-      if (!role) {
-        const nextCount = att && t - att.window_start < RATE_WINDOW_SEC ? att.fail_count + 1 : 1;
-        const winStart = att && t - att.window_start < RATE_WINDOW_SEC ? att.window_start : t;
-        await env.DB.prepare(
-          `INSERT INTO auth_attempts (ip, fail_count, window_start) VALUES (?, ?, ?)
-           ON CONFLICT(ip) DO UPDATE SET fail_count=excluded.fail_count, window_start=excluded.window_start`,
-        )
-          .bind(ip, nextCount, winStart)
-          .run();
-        return json({ error: "รหัส PIN ไม่ถูกต้อง" }, 401);
-      }
+      if (!role) return json({ error: "รหัส PIN ไม่ถูกต้อง" }, 401);
 
       await env.DB.prepare(`DELETE FROM auth_attempts WHERE ip = ?`).bind(ip).run();
       const rawToken = randomHex(32);
@@ -874,6 +890,14 @@ export async function onRequest(context: {
         const hash = await sha256Hex(token);
         await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(hash).run();
       }
+      return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+    }
+
+    // Every device of the owner, for a lost phone or a borrowed computer. Helpers are sent out with a new PIN instead.
+    if (method === "POST" && subPath === "/auth/logout-all") {
+      const sess = await getSession(request, env);
+      if (sess?.role !== "owner") return json({ error: "กรุณาเข้าสู่ระบบก่อนใช้งาน" }, 401);
+      await env.DB.prepare(`DELETE FROM sessions WHERE studio_id = ? AND role = 'owner'`).bind(sess.studioId).run();
       return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
     }
 
@@ -1177,6 +1201,10 @@ export async function onRequest(context: {
         return json({ error: "เฉพาะ Owner เท่านั้นที่สร้างงานใหม่ได้" }, 403);
       }
       const body = (await request.json().catch(() => ({}))) as Record<string, any>;
+      if (!String(body.name ?? "").trim()) return json({ error: "กรุณาระบุชื่องาน" }, 400);
+      if ((await tryCount(env.DB, `events:${session.studioId}`, 24 * 60 * 60)) > EVENTS_PER_DAY) {
+        return json({ error: `สร้างได้วันละ ${EVENTS_PER_DAY} งาน กรุณาลองใหม่พรุ่งนี้`, code: "TOO_MANY" }, 429);
+      }
       const event = await createEvent(env, session.studioId, body);
       return event ? json({ event }, 201) : json({ error: "กรุณาระบุชื่องาน" }, 400);
     }
@@ -1609,8 +1637,8 @@ export async function onRequest(context: {
       await privateBucket(env).put(fullKey, bytes, {
         httpMetadata: { contentType: mime, cacheControl: "private, max-age=604800" },
       });
-      if (thumb instanceof File && thumb.size <= 2 * 1024 * 1024) {
-        const tb = new Uint8Array(await thumb.arrayBuffer());
+      const tb = thumb instanceof File && thumb.size <= 2 * 1024 * 1024 ? new Uint8Array(await thumb.arrayBuffer()) : null;
+      if (tb && isValidImageMagic(tb, "image/jpeg")) {
         await privateBucket(env).put(thumbKey, tb, {
           httpMetadata: { contentType: "image/jpeg", cacheControl: "private, max-age=604800" },
         });
@@ -1766,6 +1794,12 @@ export async function onRequest(context: {
         .first<any>();
       if (!evtRow) return json({ error: "ไม่พบงานนี้" }, 404);
       const evt = mapEvent(evtRow, env);
+      if (evt.plan === "trial") {
+        const made = await env.DB.prepare(`SELECT COUNT(*) AS n FROM strips WHERE event_id = ?`).bind(eventId).first<{ n: number }>();
+        if (Number(made?.n || 0) >= TRIAL_CARDS) {
+          return json({ error: `โหมดทดลองทำการ์ดได้ ${TRIAL_CARDS} ใบต่องาน เปิดงานจริงเพื่อทำต่อ`, code: "TRIAL_LIMIT" }, 402);
+        }
+      }
 
       const form = await request.formData();
       const stripFile = form.get("strip");
@@ -2196,6 +2230,7 @@ export async function onRequest(context: {
     return json({ error: "Not found" }, 404);
   } catch (err: any) {
     console.error("[PagesAPI]", err);
-    return json({ error: err?.message || "Internal server error" }, 500);
+    // The details are for the log only: they can name tables, files and settings.
+    return json({ error: "ระบบขัดข้อง กรุณาลองอีกครั้ง" }, 500);
   }
 }

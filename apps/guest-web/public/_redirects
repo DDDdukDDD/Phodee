@@ -1,1 +1,13 @@
-/* /index.html 200
+# Every address that belongs to the program. Anything else is answered with 404.html.
+/guide /manual 301
+/get /app 200
+/album /app 200
+/album/* /app 200
+/p/* /app 200
+/studio /app 200
+/studio/* /app 200
+/admin /app 200
+/admin/* /app 200
+/join/* /app 200
+/phone /app 200
+/start /app 200

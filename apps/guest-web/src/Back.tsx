@@ -2,6 +2,7 @@
     Only a few pages count, so two pages that link to each other never send people in circles. */
 function cameFrom(also?: string): { href: string; label: string } {
   try {
+    // Written into the page file while building, where there is no browser: the catch below answers.
     const from = new URL(document.referrer);
     if (from.origin === window.location.origin && from.pathname !== window.location.pathname) {
       const href = from.pathname + from.search;

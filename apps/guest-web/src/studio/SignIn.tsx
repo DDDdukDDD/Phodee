@@ -254,7 +254,7 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <span>เราจะส่งรหัส 6 หลักให้ ไม่ต้องตั้งรหัสผ่าน</span>
+          <span>เราจะส่งรหัส 6 หลักให้ ไม่ต้องตั้งรหัสผ่าน เครื่องนี้ใส่ครั้งเดียว ใช้ประจำไม่ต้องใส่อีก</span>
         </label>
         {problem}
         {!ready.email && !error && <p className="alert">ยังเปิดเข้าใช้ด้วยอีเมลไม่ได้ กรุณาลองใหม่ภายหลัง</p>}
