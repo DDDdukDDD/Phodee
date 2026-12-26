@@ -167,6 +167,7 @@ export async function adminRoutes(c: AdminContext): Promise<Response | null> {
       const left = await db.prepare(`SELECT COUNT(*) AS n FROM events WHERE studio_id = ?`).bind(user.studio_id).first<{ n: number }>();
       if (Number(left?.n || 0) > 0) return json({ left: Number(left!.n) });
       for (const table of ["plan_requests", "phone_links", "sessions"]) await db.prepare(`DELETE FROM ${table} WHERE studio_id = ?`).bind(user.studio_id).run();
+      await db.prepare(`DELETE FROM devices WHERE user_id = ?`).bind(user.id).run();
       await db.prepare(`DELETE FROM login_codes WHERE email = ?`).bind(user.email).run();
       await db.prepare(`DELETE FROM auth_attempts WHERE ip = ? OR instr(ip, ?) > 0`).bind(`code:${user.email}`, user.studio_id).run();
       await db.prepare(`DELETE FROM studios WHERE id = ?`).bind(user.studio_id).run();

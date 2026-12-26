@@ -338,3 +338,50 @@ test("album addresses are too long to guess, and trials cannot fill the storage"
   for (let i = 0; i < 31; i++) made.push((await mint("POST", "/events", { name: `งาน ${i}` })).status);
   assert.deepEqual([made[29], made[30]], [201, 429]);
 });
+
+test("a device its owner asked to remember comes back without a code, once, and only that device", async () => {
+  const c = localCloud();
+  const { localCode } = (await c.call("POST", "/auth/code", { email: "mint@x.co" })).data;
+  const inside = (await c.call("POST", "/auth/verify", { email: "mint@x.co", code: localCode })).cookie;
+  const raw = (path: string, cookie: string, body?: unknown) =>
+    onRequest({
+      env: c.env,
+      params: { path: path.slice(1).split("/") },
+      request: new Request(`http://localhost/api${path}`, { method: "POST", headers: { cookie }, body: body ? JSON.stringify(body) : undefined }),
+    } as any);
+  const cookies = (res: Response) => res.headers.getSetCookie().map((x) => x.split(";")[0]);
+  const deviceOf = (res: Response) => cookies(res).find((x) => /^phodee_device=[a-f0-9]{64}$/.test(x)) || "";
+
+  const out = await raw("/auth/logout", inside, { remember: true });
+  const device = deviceOf(out);
+  assert.ok(device);
+  assert.match(out.headers.getSetCookie().find((x) => x.startsWith(device))!, /HttpOnly; SameSite=Lax; Max-Age=7776000/);
+  assert.equal((await c.call("GET", "/events", undefined, inside)).status, 401, "signed out");
+  assert.equal((await c.call("GET", "/events", undefined, device)).status, 401, "remembered is not signed in");
+  assert.equal((await c.call("GET", "/auth/me", undefined, device)).data.remembered, "mint@x.co");
+  assert.equal((await c.call("GET", "/auth/me")).data.remembered, undefined);
+
+  const both = await Promise.all([raw("/auth/resume", device), raw("/auth/resume", device)]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 401]);
+  const back = cookies(both.find((r) => r.status === 200)!).find((x) => x.startsWith("studio189_sess="))!;
+  assert.equal((await c.call("GET", "/auth/me", undefined, back)).data.role, "owner");
+
+  // Forgetting, signing out everywhere and a suspension all end it.
+  assert.equal(deviceOf(await raw("/auth/logout", back, { remember: false })), "");
+  c.age(120);
+  const again = async () => {
+    c.age(120);
+    const code = (await c.call("POST", "/auth/code", { email: "mint@x.co" })).data.localCode;
+    return (await c.call("POST", "/auth/verify", { email: "mint@x.co", code })).cookie;
+  };
+  const left = deviceOf(await raw("/auth/logout", await again(), { remember: true }));
+  await raw("/auth/logout-all", await again());
+  assert.equal((await raw("/auth/resume", left)).status, 401);
+  const held = deviceOf(await raw("/auth/logout", await again(), { remember: true }));
+  c.sqlite.prepare(`UPDATE studios SET suspended_at = 'x' WHERE id = (SELECT studio_id FROM users)`).run();
+  assert.equal((await raw("/auth/resume", held)).status, 401);
+
+  // A helper, who has no email of their own, is never remembered.
+  const pin = await createCloud().login("staff-pin");
+  assert.equal((await pin("POST", "/auth/logout", { remember: true })).status, 200);
+});

@@ -14,6 +14,8 @@ import {
   accountRoutes,
   MAIN_STUDIO,
   keepSignedIn,
+  rememberedEmail,
+  signOut,
   phoneRoutes,
   teamRoutes,
   tryCount,
@@ -880,8 +882,8 @@ async function answer(context: {
     }
 
     // -------- Auth --------
-    const sessionCookie = (token: string, maxAge: number) =>
-      `${COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${url.protocol === "https:" ? "; Secure" : ""}`;
+    const sessionCookie = (token: string, maxAge: number, name = COOKIE_NAME) =>
+      `${name}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${url.protocol === "https:" ? "; Secure" : ""}`;
     const mail = mailSender(env.RESEND_API_KEY);
     const accounts: AccountContext = {
       db: env.DB,
@@ -897,7 +899,7 @@ async function answer(context: {
     };
     if (method === "GET" && subPath === "/auth/me") {
       const sess = await getSession(request, env);
-      if (!sess) return json({ authenticated: false }, 200);
+      if (!sess) return json({ authenticated: false, remembered: await rememberedEmail(accounts) }, 200);
       const studio = await env.DB.prepare(`SELECT name, credit_text FROM studios WHERE id = ?`).bind(sess.studioId).first<{ name: string; credit_text: string }>();
       const name = studio?.name || "";
       // A studio may go without a name; credit_text is filled once it has been set up.
@@ -956,12 +958,8 @@ async function answer(context: {
     }
 
     if (method === "POST" && subPath === "/auth/logout") {
-      const token = parseCookies(request)[COOKIE_NAME] || "";
-      if (token) {
-        const hash = await sha256Hex(token);
-        await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(hash).run();
-      }
-      return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+      const body = (await request.json().catch(() => null)) as { remember?: unknown } | null;
+      return signOut(accounts, body?.remember === true);
     }
 
     // Every device of the owner, for a lost phone or a borrowed computer. Helpers are sent out with a new PIN instead.
@@ -969,7 +967,8 @@ async function answer(context: {
       const sess = await getSession(request, env);
       if (sess?.role !== "owner") return json({ error: "กรุณาเข้าสู่ระบบก่อนใช้งาน" }, 401);
       await env.DB.prepare(`DELETE FROM sessions WHERE studio_id = ? AND role = 'owner'`).bind(sess.studioId).run();
-      return json({ ok: true }, 200, { "Set-Cookie": sessionCookie("", 0) });
+      await env.DB.prepare(`DELETE FROM devices WHERE user_id IN (SELECT id FROM users WHERE studio_id = ?)`).bind(sess.studioId).run();
+      return signOut(accounts, false);
     }
 
     // -------- Phase 2: Hybrid Bridge Endpoints (x-bridge-key OR owner session) --------

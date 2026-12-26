@@ -36,6 +36,12 @@ export const ACCOUNT_TABLES = [
     used INTEGER NOT NULL DEFAULT 0,
     expires_at INTEGER NOT NULL
   )`,
+  // A device its owner signed out of but asked to be remembered on: it comes back without a new code, once.
+  `CREATE TABLE IF NOT EXISTS devices (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
 ];
 export const ACCOUNT_COLUMNS: Array<[string, string, string]> = [
   ["studios", "invite_code", "TEXT NOT NULL DEFAULT ''"],
@@ -96,7 +102,7 @@ export interface AccountContext {
   /** Sends the code; absent until an email service is connected. */
   sendCode?: (email: string, code: string) => Promise<void>;
   json: (data: unknown, status?: number, headers?: Record<string, string>) => Response;
-  sessionCookie: (token: string, maxAge: number) => string;
+  sessionCookie: (token: string, maxAge: number, name?: string) => string;
   /** Who is signed in on this device now, if anyone. */
   current: () => Promise<{ studioId: string } | null>;
 }
@@ -109,6 +115,46 @@ async function startSession(c: AccountContext, role: "owner" | "staff", studioId
     .bind(await sha(token), role, studioId, now() + ttl, iso(), userId)
     .run();
   return { "Set-Cookie": c.sessionCookie(token, ttl) };
+}
+
+const DEVICE = "phodee_device";
+const cookieOf = (c: AccountContext, name: string) => c.request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${name}=([a-f0-9]{64})(?:;|$)`))?.[1] || "";
+
+async function deviceOwner(c: AccountContext) {
+  const token = cookieOf(c, DEVICE);
+  if (!token) return null;
+  return c.db
+    .prepare(
+      `SELECT d.token_hash, u.id, u.email, u.studio_id FROM devices d JOIN users u ON u.id = d.user_id JOIN studios s ON s.id = u.studio_id
+       WHERE d.token_hash = ? AND d.expires_at >= ? AND s.suspended_at = ''`,
+    )
+    .bind(await sha(token), now())
+    .first<{ token_hash: string; id: string; email: string; studio_id: string }>();
+}
+/** The email a signed-out device may come back to without a code. */
+export const rememberedEmail = async (c: AccountContext) => (await deviceOwner(c))?.email;
+
+/** Ends the sign-in on this device. An owner who signed in by email may leave the device remembered. */
+export async function signOut(c: AccountContext, remember: boolean): Promise<Response> {
+  const { db } = c;
+  const token = cookieOf(c, "studio189_sess");
+  const old = cookieOf(c, DEVICE);
+  const session = token
+    ? await db
+        .prepare(`SELECT user_id FROM sessions WHERE token_hash = ? AND role = 'owner' AND user_id IS NOT NULL AND expires_at >= ?`)
+        .bind(await sha(token), now())
+        .first<{ user_id: string }>()
+    : null;
+  if (token) await db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha(token)).run();
+  if (old) await db.prepare(`DELETE FROM devices WHERE token_hash = ?`).bind(await sha(old)).run();
+  const res = c.json({ ok: true }, 200, { "Set-Cookie": c.sessionCookie("", 0) });
+  if (remember && session) {
+    const device = hex(32);
+    await db.prepare(`DELETE FROM devices WHERE expires_at < ?`).bind(now()).run();
+    await db.prepare(`INSERT INTO devices (token_hash, user_id, expires_at) VALUES (?, ?, ?)`).bind(await sha(device), session.user_id, now() + OWNER_SEC).run();
+    res.headers.append("Set-Cookie", c.sessionCookie(device, OWNER_SEC, DEVICE));
+  } else res.headers.append("Set-Cookie", c.sessionCookie("", 0, DEVICE));
+  return res;
 }
 
 /** Adds the days back to an owner's email sign-in, at most once a day. PINs and helpers keep their short stay. */
@@ -210,6 +256,16 @@ export async function accountRoutes(c: AccountContext): Promise<Response | null>
     const user = await accountFor(db, email);
     if (await suspended(db, user.studio_id)) return json({ error: "บัญชีนี้ถูกระงับ ติดต่อผู้ดูแล Phodee", code: "SUSPENDED" }, 403);
     return json({ ok: true, role: "owner", studioId: user.studio_id }, 200, await startSession(c, "owner", user.studio_id, user.id));
+  }
+
+  if (method === "POST" && path === "/auth/resume") {
+    const owner = await deviceOwner(c);
+    // Good for one return only; signing out again leaves a new one.
+    const mine = owner && (await db.prepare(`DELETE FROM devices WHERE token_hash = ?`).bind(owner.token_hash).run());
+    if (!owner || !mine?.meta?.changes) return json({ error: "เครื่องนี้ต้องยืนยันอีเมลอีกครั้ง", code: "NOT_REMEMBERED" }, 401);
+    const res = json({ ok: true, role: "owner", studioId: owner.studio_id }, 200, await startSession(c, "owner", owner.studio_id, owner.id));
+    res.headers.append("Set-Cookie", c.sessionCookie("", 0, DEVICE));
+    return res;
   }
 
   const invited = path.match(/^\/auth\/join\/([a-f0-9]{16})$/);

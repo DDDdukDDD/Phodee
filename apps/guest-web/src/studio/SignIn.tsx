@@ -67,8 +67,8 @@ const StillHere = () => (
 );
 
 /** `again`: the sign-in ran out while the Studio was open; it waits behind this screen. */
-export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again?: boolean }) {
-  const [step, setStep] = useState<"email" | "code" | "expired" | "pin">("email");
+export function SignIn({ onDone, again, remembered }: { onDone: (me: Session) => void; again?: boolean; remembered?: string }) {
+  const [step, setStep] = useState<"back" | "email" | "code" | "expired" | "pin">(remembered && !again ? "back" : "email");
   const [email, setEmail] = useState(() => readSaved(EMAIL));
   const [code, setCode] = useState("");
   const [pin, setPin] = useState("");
@@ -108,6 +108,17 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
   };
   const finish = async () => onDone(await api<Session>("/auth/me"));
 
+  const resume = () =>
+    run(async () => {
+      try {
+        await api("/auth/resume", "POST");
+      } catch (err) {
+        if (err instanceof ApiError && err.code === "NOT_REMEMBERED") setStep("email");
+        throw err;
+      }
+      await finish();
+    });
+
   const sendCode = () =>
     run(async () => {
       const d = await api("/auth/code", "POST", { email });
@@ -146,6 +157,28 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
       ← ย้อนกลับ
     </button>
   );
+
+  if (step === "back") {
+    return (
+      <Door back={<a className="door-back" href="/">← หน้าแรก</a>}>
+        <div>
+          <h1>
+            ยินดี<mark>ต้อนรับกลับ</mark>
+          </h1>
+          <p className="mute">
+            เครื่องนี้ยืนยัน <b>{remembered}</b> ไว้แล้ว ไม่ต้องขอรหัสอีก
+          </p>
+        </div>
+        {problem}
+        <button className="go next" disabled={busy} onClick={() => void resume()}>
+          {busy ? "กำลังเข้า" : "เข้า Studio"}
+        </button>
+        <button type="button" className="txt center" onClick={() => go("email")}>
+          ใช้อีเมลอื่น
+        </button>
+      </Door>
+    );
+  }
 
   if (step === "code") {
     return (
@@ -254,12 +287,12 @@ export function SignIn({ onDone, again }: { onDone: (me: Session) => void; again
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <span>เราจะส่งรหัส 6 หลักให้ ไม่ต้องตั้งรหัสผ่าน เครื่องนี้ใส่ครั้งเดียว ใช้ประจำไม่ต้องใส่อีก</span>
+          <span>ครั้งแรกบนเครื่องนี้ เราจะส่งรหัส 6 หลักไปที่อีเมล ครั้งต่อไปเข้าได้เลย ไม่ต้องตั้งรหัสผ่าน</span>
         </label>
         {problem}
         {!ready.email && !error && <p className="alert">ยังเปิดเข้าใช้ด้วยอีเมลไม่ได้ กรุณาลองใหม่ภายหลัง</p>}
         <button className="go next" disabled={busy || !ready.email || !email.trim()}>
-          {busy ? "กำลังส่ง" : "ส่งรหัสให้ฉัน"}
+          {busy ? "กำลังส่ง" : "ไปต่อ"}
         </button>
         {LEGAL_READY && !again && (
           <p className="small mute agree">

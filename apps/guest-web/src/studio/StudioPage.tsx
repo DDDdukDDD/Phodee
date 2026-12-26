@@ -29,7 +29,9 @@ import { SentPane } from "./SentPane";
 import { SettingsPane, type Health } from "./SettingsPane";
 import { Setup } from "./Setup";
 import { SetupPane } from "./SetupPane";
-import { INVITE, Join, readSaved, SignIn } from "./SignIn";
+import { SIGNED_IN } from "../lib/signed-in";
+import { Dialog } from "./Dialog";
+import { Door, INVITE, Join, readSaved, save, SignIn } from "./SignIn";
 import "./studio.css";
 import { EVENT, readTab, saveTab } from "./tab";
 import { ToneFilters } from "./ToneFilters";
@@ -43,18 +45,62 @@ export function StudioPage() {
   // When the sign-in runs out mid-event, it is asked for again over the Studio rather than in its place,
   // so the camera keeps its folder and the card keeps its frame. Signing out on purpose clears it.
   const [expired, setExpired] = useState(false);
+  const [remembered, setRemembered] = useState("");
+  // Not reaching the server is not the same as being signed out, so it must not ask for an email.
+  const [lost, setLost] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const check = useCallback(async () => {
+    setLost(false);
+    for (let i = 0; ; i++) {
+      try {
+        const d = await api("/auth/me");
+        setRemembered(d.remembered || "");
+        return setMe(d.authenticated ? d : null);
+      } catch {
+        if (i === 2) return setLost(true);
+        await new Promise((r) => window.setTimeout(r, 700 * (i + 1)));
+      }
+    }
+  }, []);
+  // The home page says "เข้า Studio" where someone is already signed in.
+  useEffect(() => {
+    if (me !== undefined) save(SIGNED_IN, me ? "1" : "");
+  }, [me]);
+  const leave = (remember: boolean) =>
+    void api("/auth/logout", "POST", { remember })
+      .catch(() => {})
+      .finally(() => {
+        setLeaving(false);
+        setExpired(false);
+        setStartAt(null);
+        saveTab("home");
+        setMe(undefined);
+        void check();
+      });
   useEffect(() => {
     document.title = "Phodee Studio";
-    api("/auth/me")
-      .then((d) => setMe(d.authenticated ? d : null))
-      .catch(() => setMe(null));
+    void check();
     const out = () => setExpired(true);
     window.addEventListener(SIGNED_OUT, out);
     return () => window.removeEventListener(SIGNED_OUT, out);
   }, []);
 
-  if (me === undefined) return null;
-  if (!me) return <SignIn onDone={setMe} />;
+  if (me === undefined) {
+    return lost ? (
+      <Door>
+        <div>
+          <h1>
+            ต่อเน็ต<mark>ไม่ได้</mark>
+          </h1>
+          <p className="mute">คุณยังไม่ได้ออกจากระบบ ตรวจอินเทอร์เน็ตแล้วลองใหม่</p>
+        </div>
+        <button className="go next" onClick={() => void check()}>
+          ลองใหม่
+        </button>
+      </Door>
+    ) : null;
+  }
+  if (!me) return <SignIn key={remembered} remembered={remembered} onDone={setMe} />;
   if (me.needsSetup && me.role === "owner") {
     return (
       <Begin
@@ -81,18 +127,23 @@ export function StudioPage() {
           studioName={me.studioName}
           onRenamed={(studioName) => setMe({ ...me, studioName })}
           startAt={startAt}
-          onSignOut={() =>
-            void api("/auth/logout", "POST")
-              .catch(() => {})
-              .finally(() => {
-                setExpired(false);
-                setStartAt(null);
-                saveTab("home");
-                setMe(null);
-              })
-          }
+          onSignOut={() => (me.role === "owner" && me.studioId !== MAIN_STUDIO ? setLeaving(true) : leave(false))}
+          onSignedOut={() => leave(false)}
         />
       </div>
+      {leaving && (
+        <Dialog title="ออกจากระบบ" onClose={() => setLeaving(false)}>
+          <div className="stack">
+            <p>ถ้าเป็นเครื่องของคุณเอง ให้จำไว้ ครั้งหน้ากดเข้าได้เลยโดยไม่ต้องขอรหัส คนอื่นที่ใช้เครื่องนี้ก็กดเข้าได้เช่นกัน</p>
+            <button type="button" className="go" onClick={() => leave(true)}>
+              ออก และจำเครื่องนี้ไว้
+            </button>
+            <button type="button" className="go quiet" onClick={() => leave(false)}>
+              ออก และลืมเครื่องนี้
+            </button>
+          </div>
+        </Dialog>
+      )}
       {expired && (invite ? <Join again invite={invite} onDone={back} /> : <SignIn again onDone={back} />)}
     </>
   );
@@ -107,6 +158,8 @@ function Workspace(props: {
   /** Where to begin, when it is not where this browser tab was last. */
   startAt: Tab | null;
   onSignOut: () => void;
+  /** Every device was signed out, this one included. */
+  onSignedOut: () => void;
 }) {
   const { role, admin } = props;
   const [tab, setTab] = useState<Tab>(() => props.startAt ?? readTab());
@@ -466,7 +519,7 @@ function Workspace(props: {
           />
         )}
         {view === "settings" && (
-          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onDemo={loadDemo} onSignOut={props.onSignOut} notify={notify} />
+          <SettingsPane health={health} main={props.main} onRenamed={props.onRenamed} eventId={event?.id} onDemo={loadDemo} onSignOut={props.onSignedOut} notify={notify} />
         )}
       </div>
       <MainMenu place="bottom" current={view} sentAlert={sentAlert} onGo={go} />

@@ -3,6 +3,7 @@ import { TryCard, type Kind } from "./TryCard";
 import { LEGAL_READY } from "./lib/operator";
 import { lineLink, type Offer } from "./lib/offer";
 import { HOME } from "./lib/pages";
+import { SIGNED_IN } from "./lib/signed-in";
 import { useOffer } from "./lib/useOffer";
 import "./landing.css";
 
@@ -119,6 +120,12 @@ export const faqOf = (o: Offer) => [
 
 export function Landing() {
   const offer = useOffer();
+  const [inside, setInside] = useState(false);
+  useEffect(() => {
+    try {
+      setInside(localStorage.getItem(SIGNED_IN) === "1");
+    } catch {}
+  }, []);
   const first = KINDS[0];
   const [kind, setKind] = useState(first);
   useEffect(() => {
@@ -143,7 +150,7 @@ export function Landing() {
           <a className="wide" href="#try">ลองสแกน QR</a>
           <a href="#price">ราคา</a>
           <a className="wide" href="#faq">คำถาม</a>
-          <a className="lp-in" href={START}>เข้าสู่ระบบ</a>
+          <a className="lp-in" href={START}>{inside ? "เข้า Studio" : "เข้าสู่ระบบ"}</a>
         </nav>
       </header>
 

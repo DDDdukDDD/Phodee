@@ -151,6 +151,12 @@ CREATE TABLE IF NOT EXISTS login_codes (
 );
 
 -- A QR on the computer that signs one phone in, once, within a few minutes
+CREATE TABLE IF NOT EXISTS devices (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS phone_links (
   code_hash TEXT PRIMARY KEY,
   studio_id TEXT NOT NULL,

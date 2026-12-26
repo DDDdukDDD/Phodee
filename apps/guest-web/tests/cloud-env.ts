@@ -35,7 +35,7 @@ export class MemoryBucket {
 function beforePhodee(sql: string) {
   return sql
     .replace(/CREATE TABLE IF NOT EXISTS plan_requests [\s\S]*?idx_plan_requests_waiting[^;]*;/, "")
-    .replace(/CREATE TABLE IF NOT EXISTS phone_links [\s\S]*?;/, "")
+    .replace(/CREATE TABLE IF NOT EXISTS (phone_links|devices) [\s\S]*?;/g, "")
     .split("\n")
     .filter((l) => !/^\s*(booking_url|plan|event_kind|card_style|scan_count|card_count|invite_code|staff_pin|user_id|suspended_at|first_event_id|first_moves) |^\s*--/.test(l))
     .join("\n")
