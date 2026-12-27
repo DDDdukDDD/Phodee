@@ -7,8 +7,8 @@ import { CardChoices } from "./CardChoices";
 import { Icon } from "./Icon";
 import { TonePicker } from "./Tools";
 
-/** Room beside the card for the tools used most. The same line is drawn in studio.css. */
-const ROOM = "(min-width: 1000px) and (min-height: 600px) and (orientation: landscape)";
+/** Room beside the card for the tools used most: a wide screen, or a tablet held upright. The same line is drawn in studio.css. */
+const ROOM = "(min-width: 1000px) and (min-height: 600px) and (orientation: landscape), (min-width: 700px) and (min-height: 900px) and (orientation: portrait)";
 export function useRoomBeside() {
   const [room, setRoom] = useState(() => window.matchMedia(ROOM).matches);
   useEffect(() => {

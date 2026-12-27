@@ -144,7 +144,7 @@ export function SetupPane(props: {
             {uploads.progress ? "กำลังส่งรูป" : "ถ่ายรูปแรก"}
           </AddPhotos>
           <AddPhotos uploads={uploads} className="s-line">
-            เลือกรูปที่มีอยู่
+            เลือกจากแกลเลอรี
           </AddPhotos>
           {uploads.failed.length > 0 && (
             <p className="bad" role="alert">

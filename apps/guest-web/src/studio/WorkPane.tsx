@@ -410,9 +410,9 @@ export function WorkPane(props: {
                     <span className="s-word">ถ่ายรูป</span>
                   </AddPhotos>
                 )}
-                <AddPhotos uploads={uploads} className="s-pill" label="เพิ่มรูป">
-                  <Icon name="plus" />
-                  <span className="s-word">เพิ่มรูป</span>
+                <AddPhotos uploads={uploads} className="s-pill" label={hand ? "เลือกจากแกลเลอรี" : "เพิ่มรูป"}>
+                  <Icon name={hand ? "image" : "plus"} />
+                  <span className="s-word">{hand ? "แกลเลอรี" : "เพิ่มรูป"}</span>
                 </AddPhotos>
                 <Menu
                   label="เพิ่มเติม"
@@ -552,7 +552,7 @@ export function WorkPane(props: {
                       )
                     )}
                   </header>
-                  <PhotoRows items={g.items} perRow={hand && window.innerWidth < 700 ? 3 : few ? 3 : fresh ? 4 : 6}>
+                  <PhotoRows items={g.items} perRow={hand && window.innerWidth < 700 ? 3 : few ? 3 : fresh ? 4 : 6} upright={5}>
                     {tile}
                   </PhotoRows>
                 </section>

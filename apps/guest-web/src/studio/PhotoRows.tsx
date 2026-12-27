@@ -12,6 +12,8 @@ export function PhotoRows<T extends { id: string; width?: number; height?: numbe
   items: T[];
   /** How many side by side; by default three, or four on an upright tablet. */
   perRow?: number;
+  /** Instead of `perRow` on an upright tablet, where the photos lie in a low, wide strip. */
+  upright?: number;
   children: (item: T, onLoad: (e: React.SyntheticEvent<HTMLImageElement>) => void) => ReactNode;
 }) {
   const [, redraw] = useState(0);
@@ -22,7 +24,7 @@ export function PhotoRows<T extends { id: string; width?: number; height?: numbe
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
   }, []);
-  const perRow = props.perRow ?? (tablet ? 4 : 3);
+  const perRow = (tablet && props.upright) || (props.perRow ?? (tablet ? 4 : 3));
 
   const shape = (p: T) => {
     const r = shapes.get(p.id) ?? (p.width && p.height ? p.width / p.height : 1.5);

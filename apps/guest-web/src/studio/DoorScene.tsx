@@ -22,9 +22,9 @@ const Example = ({ card }: { card: (typeof CARDS)[number] }) => (
   </div>
 );
 
-/** Beside the sign-in form: what Phodee makes, and how. Not drawn at all where there is no room for it. */
+/** Beside the sign-in form, or above it on an upright tablet: what Phodee makes, and how. Not drawn at all where there is no room for it. */
 export function DoorScene() {
-  const [room] = useState(() => window.matchMedia("(min-width: 861px) and (orientation: landscape)"));
+  const [room] = useState(() => window.matchMedia("(min-width: 861px) and (orientation: landscape), (min-width: 700px) and (min-height: 900px) and (orientation: portrait)"));
   const [on, setOn] = useState(room.matches);
   useEffect(() => {
     const look = () => setOn(room.matches);

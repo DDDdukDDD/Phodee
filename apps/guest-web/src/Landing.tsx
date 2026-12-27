@@ -209,7 +209,7 @@ export function Landing() {
             </p>
             <div className="lp-studio">
               <picture>
-                <source media="(max-width: 860px)" srcSet="/landing/studio-phone.webp" width={720} height={1403} />
+                <source media="(max-width: 699px)" srcSet="/landing/studio-phone.webp" width={720} height={1403} />
                 <img src="/landing/studio.webp" width={1600} height={925} alt="หน้าจอ Phodee Studio มีรูปจากงานให้เลือก การ์ดที่กำลังแต่ง และปุ่มสร้างการ์ด" loading="lazy" />
               </picture>
               {STEPS.map((s, i) => (

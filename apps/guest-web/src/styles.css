@@ -399,6 +399,7 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .manual li::marker { color: var(--acc); }
 .manual code { font-size: 14px; background: var(--wall); padding: 1px 6px; overflow-wrap: anywhere; }
 .manual .flow { list-style: none; padding: 0; counter-reset: s; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 24px; }
+@media (min-width: 640px) and (max-width: 899px) { .manual .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .manual .flow li { counter-increment: s; border-top: 1px solid var(--line); padding-top: 10px; }
 .manual .flow li::before { content: counter(s); font: 400 32px/1.2 var(--serif); font-variant-numeric: lining-nums; color: var(--acc); display: block; }
 .manual .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
@@ -432,6 +433,7 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .prep:has(> .setup .stepper) > section { display: none; }
 .setup h3, .setup p, .setup ol, .setup dl { margin: 0; }
 .kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(280px, 40%)), 1fr)); gap: 14px; }
+@media (min-width: 700px) { .kinds:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .kinds button { display: grid; gap: 8px; align-content: start; justify-items: start; text-align: left; padding: 18px; border: 1px solid var(--line); white-space: normal; line-height: 1.6; }
 .kinds button:hover { border-color: var(--acc); }
 .kinds button > b { font: 400 26px/1.3 var(--serif); }
@@ -494,7 +496,7 @@ dialog form, dialog .stack { display: grid; gap: 14px; }
 .plans > section { display: grid; gap: 10px; }
 .plans h1 { margin: 0; }
 .plans h2 { margin: 0; }
-.plans .now { grid-template-columns: 1fr auto; align-items: end; padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
+.plans .now { padding: 18px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--in); }
 .plans .now p { margin: 4px 0 0; }
 .plans .trial-now { border-color: var(--acc); }
 .tag { display: inline-block; padding: 1px 10px; border-radius: 999px; background: var(--soft, var(--wall)); color: var(--acc); font-size: 14px; font-weight: 700; }
@@ -661,3 +663,13 @@ table.paid td { border-bottom: 1px solid var(--line); padding: 10px 6px; }
   .door-scene { display: none; }
   .door-form { margin: 0 auto; padding: 20px 0 28px; align-content: start; }
 }
+/* A tablet held upright has the room for the cards too: above the form instead of beside it. */
+@media (min-width: 700px) and (min-height: 900px) and (orientation: portrait) {
+  .door { grid-template-rows: auto minmax(0, 1fr); }
+  .door-scene { --h: min(31dvh, 55vw); position: relative; display: flex; height: auto; padding: 40px 40px 60px; gap: 32px; border-radius: 0 0 50% 50% / 0 0 44px 44px; }
+  .page .door-say { font-size: clamp(34px, 4.6vw, 44px); }
+  .door-form { width: min(460px, 100% - 48px); padding: 24px 0 32px; }
+}
+/* The email and its button come before the three steps when there is no room for both. */
+@media (max-height: 1199px) and (orientation: portrait) { .door-scene ol { display: none; } }
+@media (min-width: 700px) and (max-width: 999px) { .plan-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -260,12 +260,13 @@ export function HomePane(props: {
             </p>
             {empty && !camera.on ? (
               <div className="s-begin">
-                <AddPhotos uploads={uploads} camera={hand} className="s-big navy">
-                  {uploads.progress ? `กำลังส่งรูป ${uploads.progress.done + 1} จาก ${uploads.progress.total}` : hand ? "ถ่ายรูป" : "เลือกรูปจากเครื่อง"}
+                {/* On a phone or tablet the pictures people want are mostly taken already, and its own gallery opens at once. */}
+                <AddPhotos uploads={uploads} className="s-big navy">
+                  {uploads.progress ? `กำลังส่งรูป ${uploads.progress.done + 1} จาก ${uploads.progress.total}` : hand ? "เลือกจากแกลเลอรี" : "เลือกรูปจากเครื่อง"}
                 </AddPhotos>
                 {hand ? (
-                  <AddPhotos uploads={uploads} className="s-line">
-                    เลือกรูปจากเครื่อง
+                  <AddPhotos uploads={uploads} camera className="s-line">
+                    ถ่ายรูป
                   </AddPhotos>
                 ) : (
                   <button type="button" className="s-line" onClick={() => props.onGo("setup")}>
