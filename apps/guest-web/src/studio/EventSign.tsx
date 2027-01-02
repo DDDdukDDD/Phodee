@@ -87,7 +87,7 @@ export function EventSign({ event, onClose }: { event: StudioEvent; onClose: () 
         {image ? <img src={image} alt={`ป้าย QR อัลบั้มของ ${event.name}`} /> : <span />}
         <div className="stack">
           <p>
-            {event.shareAll
+            {event.shareAll || event.duties?.some((d) => d !== "booth")
               ? "ตั้งป้ายนี้ไว้ที่โต๊ะ แขกสแกนครั้งเดียว เห็นทุกรูปที่ถ่าย รูปใหม่ขึ้นในอัลบั้มเองภายในราวหนึ่งนาที"
               : "ตอนนี้แขกที่สแกนจะเห็นเฉพาะรูปที่กดสร้าง QR แล้ว อยากให้เห็นทุกรูปที่ถ่าย ให้เจ้าของแก้งานนี้ แล้วเลือก “ทุกรูปที่ถ่าย”"}
           </p>

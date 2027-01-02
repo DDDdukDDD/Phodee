@@ -77,7 +77,7 @@ const allowed = async (dir: Dir) => (dir.queryPermission ? (await dir.queryPermi
 const aliveKey = (eventId: string) => `189_cam_alive_${eventId}`;
 
 /** Watches the folder where the camera program saves, and adds each new photo to the event. */
-export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => Promise<unknown>) {
+export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => Promise<unknown>, duty = "") {
   const [on, setOn] = useState<{ name: string } | null>(null);
   const [sent, setSent] = useState(0);
   const [trouble, setTrouble] = useState("");
@@ -92,8 +92,8 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
   /** The page opened again while this event's camera was on, and the browser wants a tap to carry on. */
   const [cutOff, setCutOff] = useState(false);
   const stopRef = useRef<() => void>(() => {});
-  const latest = useRef({ into: "", onAdded });
-  latest.current = { into: event?.activeFolder || "", onAdded };
+  const latest = useRef({ into: "", duty, onAdded });
+  latest.current = { into: event?.activeFolder || "", duty, onAdded };
   const eventId = event?.id;
   // Counts each event switch, so an answer that arrives late never starts watching for the wrong event.
   const turn = useRef(0);
@@ -192,7 +192,7 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
           }
           if (over) return;
           try {
-            await uploadPhoto(eventId, ready, latest.current.into);
+            await uploadPhoto(eventId, ready, latest.current.into, latest.current.duty);
           } catch (err) {
             const full = err instanceof ApiError && err.code === "TRIAL_LIMIT";
             if (full) fullUntil = Date.now() + 30_000;
@@ -257,17 +257,21 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
     void look();
   };
 
-  const start = async (dir: Dir, at: number) => {
+  /** Says whether the camera is being watched now. */
+  const start = async (dir: Dir, at: number): Promise<boolean> => {
     if (!(await claim())) {
-      if (at !== turn.current) return;
+      if (at !== turn.current) return false;
       setBefore(dir);
       setTrouble("กล้องต่ออยู่ในอีกแท็บหนึ่งแล้ว ใช้แท็บนั้น หรือปิดแท็บนั้นก่อนแล้วกดต่อที่นี่");
-      return;
+      return false;
     }
     setOpening(dir.name);
     try {
       const found = await list(dir);
-      if (at !== turn.current) return letGo();
+      if (at !== turn.current) {
+        letGo();
+        return false;
+      }
       const old = localStorage.getItem(`189_cam_${eventId}_${dir.name}`);
       // Joined before: photos taken while this page was closed are still new.
       if (old) watch(dir, new Set(JSON.parse(old)), found.raws);
@@ -276,11 +280,13 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
         const older = found.pictures.map((p) => p.key);
         watch(dir, new Set(older), found.raws, older);
       }
+      return true;
     } catch {
       letGo();
-      if (at !== turn.current) return;
+      if (at !== turn.current) return false;
       setBefore(dir);
       setTrouble("เปิดโฟลเดอร์นี้ไม่ได้ ดูว่าโปรแกรมกล้องยังเปิดอยู่ หรือเลือกโฟลเดอร์ใหม่");
+      return false;
     } finally {
       setOpening("");
     }
@@ -321,27 +327,27 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
         startIn: "pictures",
       });
     } catch {
-      return; // Closed without choosing.
+      return false; // Closed without choosing.
     }
-    await start(dir, turn.current);
+    return start(dir, turn.current);
   };
 
   /** Carries on with the folder used last time, asking the browser again if it needs to. */
   const resume = async () => {
     const dir = before;
-    if (!dir) return;
+    if (!dir) return false;
     const at = turn.current;
     try {
       const ok = (await allowed(dir)) || (dir.requestPermission && (await dir.requestPermission({ mode: "read" })) === "granted");
       if (!ok) {
         setTrouble("ยังไม่ได้อนุญาต กดอีกครั้งแล้วเลือก “อนุญาต”");
-        return;
+        return false;
       }
     } catch {
       setTrouble("หาโฟลเดอร์เดิมไม่เจอ กดเลือกโฟลเดอร์ใหม่");
-      return;
+      return false;
     }
-    await start(dir, at);
+    return start(dir, at);
   };
 
   return {

@@ -20,8 +20,10 @@ import {
   teamRoutes,
   tryCount,
   type AccountContext,
+  crewSession,
 } from "../../server/accounts";
 import { codeEmail, mailSender } from "../../server/email";
+import { cleanContact, cleanCoverText, cleanDuties, cleanLinks, isDuty, joinRoutes, type Member, memberMay, memberOf, readCoverText, readDuties, readLinks, startsReleased, takenAt, WORK_COLUMNS, WORK_TABLES, workRoutes } from "../../server/work";
 import { adminEmail, isAdmin, PAID_PLANS, PLAN_TABLES, planRoutes } from "../../server/plans";
 
 interface D1Result<T = any> {
@@ -80,6 +82,8 @@ interface SessionInfo {
   studioId: string;
   /** Empty for PINs and helpers. */
   email: string;
+  /** A team photographer who scanned an event's QR: one event, one duty. */
+  member: Member | null;
 }
 
 const COOKIE_NAME = "studio189_sess";
@@ -219,6 +223,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ["studios", "booking_url", "TEXT NOT NULL DEFAULT ''"],
   ...ACCOUNT_COLUMNS,
   ...ADMIN_COLUMNS,
+  ...WORK_COLUMNS,
 ];
 // Only "done" is remembered between requests. Workers refuse to let one request wait on a promise
 // another request started, so each request that finds the work unfinished does it itself; running the
@@ -226,7 +231,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
 const schemaDone = new WeakSet<object>();
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaDone.has(db)) return;
-  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES]) await db.prepare(sql).run();
+  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES, ...WORK_TABLES]) await db.prepare(sql).run();
   for (const [table, column, type] of ADDED_COLUMNS) {
     try {
       await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
@@ -248,7 +253,8 @@ async function ensureSchema(db: D1Database): Promise<void> {
 
 // folders_json is a plain list, or { list, into, all } once new photos have been pointed at one part of the
 // day (into) or every photo taken goes to the guest album (all).
-function readFolders(jsonStr: string | null | undefined): { list: string[]; into: string; all: boolean } {
+// "times" says when each part starts, like {"พิธีเช้า": "07:00"}: photos are then filed by the time they were taken.
+function readFolders(jsonStr: string | null | undefined): { list: string[]; into: string; all: boolean; times: Record<string, string> } {
   try {
     const raw = JSON.parse(jsonStr || "[]");
     const list = (Array.isArray(raw) ? raw : raw?.list || [])
@@ -256,13 +262,24 @@ function readFolders(jsonStr: string | null | undefined): { list: string[]; into
       .filter(Boolean)
       .slice(0, 20) as string[];
     const into = Array.isArray(raw) ? "" : String(raw?.into || "");
-    return { list, into: list.includes(into) ? into : "", all: raw?.all === true };
+    const times = Object.fromEntries(Object.entries(raw?.times || {}).filter(([k, v]) => list.includes(k) && /^\d\d:\d\d$/.test(String(v)))) as Record<string, string>;
+    return { list, into: list.includes(into) ? into : "", all: raw?.all === true, times };
   } catch {}
-  return { list: [], into: "", all: false };
+  return { list: [], into: "", all: false, times: {} };
 }
 
-const writeFolders = (list: string[], into: string, all: boolean) =>
-  JSON.stringify(into || all ? { list, into, all } : list);
+const writeFolders = (list: string[], into: string, all: boolean, times: Record<string, string> = {}) =>
+  JSON.stringify(into || all || Object.keys(times).length ? { list, into, all, ...(Object.keys(times).length && { times }) } : list);
+
+/** The part of the day a photo belongs to: the last one that had begun. Before the first one it still counts as the first,
+ *  and small hours belong to the night before. */
+function partAt(times: Record<string, string>, taken: string): string {
+  const parts = Object.entries(times).sort((a, b) => a[1].localeCompare(b[1]));
+  if (!parts.length) return "";
+  const clock = new Date(Date.parse(taken) + 7 * 36e5).toISOString().slice(11, 16);
+  if (clock < "04:00") return parts[parts.length - 1][0];
+  return (parts.filter(([, from]) => from <= clock).pop() || parts[0])[0];
+}
 
 const folderName = (value: unknown) => String(value ?? "").trim().slice(0, 40);
 
@@ -321,6 +338,7 @@ function mapEvent(row: any, env: Env) {
     templateId: row.template_id || "postcard-signature",
     folders: readFolders(row.folders_json).list,
     activeFolder: readFolders(row.folders_json).into,
+    folderTimes: readFolders(row.folders_json).times,
     shareAll: readFolders(row.folders_json).all,
     showCustomText: Boolean(row.show_custom_text),
     title: cardTitle(row.name, row.title),
@@ -337,6 +355,12 @@ function mapEvent(row: any, env: Env) {
     plan: planOf(row.plan),
     kind: kindOf(row.event_kind),
     cardStyle: readStyle(row.card_style),
+    duties: readDuties(row.duties),
+    roamAuto: Boolean(row.roam_auto),
+    deliveredAt: row.delivered_at || null,
+    coverText: readCoverText(row.cover_text),
+    links: readLinks(row.links),
+    kindName: kindOf(row.event_kind) === "other" ? String(row.kind_name || "") : "",
     createdAt: row.created_at,
     archivedAt: row.archived_at || null,
   };
@@ -350,16 +374,20 @@ async function getSession(req: Request, env: Env): Promise<SessionInfo | null> {
   if (!token || token.length < 20) return null;
   const hash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT s.role, s.studio_id, s.expires_at, u.email, t.suspended_at FROM sessions s
+    `SELECT s.role, s.studio_id, s.expires_at, s.person_id, u.email, t.suspended_at FROM sessions s
      LEFT JOIN users u ON u.id = s.user_id LEFT JOIN studios t ON t.id = s.studio_id WHERE s.token_hash = ?`,
   )
     .bind(hash)
-    .first<{ role: string; studio_id: string; expires_at: number; email: string | null; suspended_at: string | null }>();
+    .first<{ role: string; studio_id: string; expires_at: number; person_id: string; email: string | null; suspended_at: string | null }>();
   if (!row || row.expires_at < nowSec() || row.suspended_at) return null;
+  const member = row.person_id ? await memberOf(env.DB, row.person_id) : null;
+  // Taken off the team: the sign-in must not turn into one for the whole studio.
+  if (row.person_id && !member) return null;
   return {
     role: row.role === "owner" ? "owner" : "staff",
     studioId: row.studio_id || "studio-default",
     email: row.email || "",
+    member,
   };
 }
 
@@ -377,18 +405,22 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
   const pub = r2Base(env);
 
   const stripsRes = await env.DB.prepare(
-    `SELECT id, uuid, folder, created_at FROM strips WHERE event_id = ? AND deleted_at IS NULL AND id NOT LIKE 'str-try-%' ORDER BY created_at DESC LIMIT ${MAX_ALBUM_ITEMS}`,
+    `SELECT s.id, s.uuid, s.folder, s.created_at, p.duty, p.taken_at FROM strips s LEFT JOIN source_photos p ON p.id = substr(s.id, 5) AND s.id LIKE 'str-ph-%'
+     WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC LIMIT ${MAX_ALBUM_ITEMS}`,
   )
     .bind(eventId)
-    .all<{ id: string; uuid: string; folder: string; created_at: string }>();
+    .all<{ id: string; uuid: string; folder: string; created_at: string; duty: string | null; taken_at: string | null }>();
   const rows = stripsRes.results || [];
 
   const folders = Array.from(
     new Set([...evt.folders, ...rows.map((r) => r.folder || "").filter(Boolean)]),
   );
 
+  const studio = await env.DB.prepare(`SELECT name, photographer, phone, line_id, contact_on, mark_key FROM studios WHERE id = ?`).bind(evt.studioId).first<any>();
   const payload = JSON.stringify({
     id: evt.id,
+    ...(studio?.contact_on && studio.name && { contact: { name: studio.name, logoUrl: publicKeyUrl(studio.mark_key || null, pub), photographer: studio.photographer, phone: studio.phone, lineId: studio.line_id } }),
+    duties: evt.duties,
     title: guestTitle(evt.name, evt.showCustomText ? evt.title : "", "อัลบั้มรูป"),
     dateText: evt.dateText,
     studioCredit: evt.studioCredit,
@@ -397,6 +429,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
     expiresAt: evt.expiresAt,
     plan: evt.plan,
     coverUrl: evt.coverUrl,
+    coverText: evt.coverText,
     logoUrl: evt.logoUrl,
     folders,
     updatedAt: nowIso(),
@@ -407,6 +440,8 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
       ...(isSharedPhoto(r.id) && { thumb: true }),
       folder: r.folder || "",
       createdAt: r.created_at,
+      ...(r.duty && { duty: r.duty }),
+      ...(r.taken_at && { takenAt: r.taken_at }),
     })),
   });
 
@@ -416,6 +451,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
       cacheControl: "public, max-age=30",
     },
   });
+  await env.DB.prepare(`UPDATE events SET album_at = ?, album_due = 0 WHERE id = ?`).bind(Date.now(), eventId).run();
   // "latest" used to expose whichever couple synced last to every guest. Remove any old copy.
   await env.R2.delete("albums/latest.json");
 }
@@ -497,6 +533,8 @@ const sharedId = (photoId: string) => `str-${photoId}`;
 const isSharedPhoto = (stripId: string) => stripId.startsWith("str-ph-");
 const sharedKeys = (uuid: string) => [`strips/${uuid}.jpg`, `strips/${uuid}_t.jpg`, `meta/${uuid}.json`];
 const SHARE_BATCH = 12;
+export const ALBUM_BIG = 200;
+const ALBUM_EVERY_MS = 15_000;
 
 async function readPhoto(env: Env, key: string, origin: string) {
   if (key.startsWith("static:")) {
@@ -563,11 +601,15 @@ async function sharePhoto(env: Env, evt: ReturnType<typeof mapEvent>, photo: any
 async function shareNewPhoto(env: Env, eventId: string, photoId: string, origin: string): Promise<void> {
   try {
     const evt = await env.DB!.prepare(`SELECT * FROM events WHERE id = ?`).bind(eventId).first<any>();
-    if (!evt || evt.archived_at || !readFolders(evt.folders_json).all) return;
+    if (!evt || evt.archived_at) return;
     const photo = await env.DB!.prepare(`SELECT * FROM source_photos WHERE id = ?`).bind(photoId).first<any>();
-    if (!photo) return;
+    if (!photo || !(photo.duty ? photo.released === 1 : readFolders(evt.folders_json).all)) return;
     await sharePhoto(env, mapEvent(evt, env), photo, origin);
-    await syncAlbumToR2(env, eventId);
+    // Writing the whole list for every photo of a 3,000-photo event would be slow and costly.
+    const n = await env.DB!.prepare(`SELECT COUNT(*) AS n FROM strips WHERE event_id = ?`).bind(eventId).first<{ n: number }>();
+    if (Number(n?.n || 0) > ALBUM_BIG && Date.now() - Number(evt.album_at || 0) < ALBUM_EVERY_MS) {
+      await env.DB!.prepare(`UPDATE events SET album_due = 1 WHERE id = ?`).bind(eventId).run();
+    } else await syncAlbumToR2(env, eventId);
   } catch (err) {
     console.error("[PagesAPI] share", err);
   }
@@ -692,6 +734,7 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
   const folders = Array.isArray(body.folders)
     ? body.folders.map(folderName).filter(Boolean).slice(0, MAX_FOLDERS)
     : [];
+  const duties = cleanDuties(body.duties);
   await env.DB!.prepare(
     `INSERT INTO events (id, studio_id, name, date_text, studio_credit, theme_accent, template_id, folders_json, show_custom_text, title, subtitle, footer_text, watermark_enabled, pdpa_enabled, retention_days, expires_at, created_at, plan, event_kind)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'trial', ?)`,
@@ -718,6 +761,11 @@ async function createEvent(env: Env, studioId: string, body: Record<string, any>
       kindOf(body.kind),
     )
     .run();
+  if (duties || body.coverText || body.kindName) {
+    await env.DB!.prepare(`UPDATE events SET duties = ?, cover_text = ?, kind_name = ? WHERE id = ?`)
+      .bind((duties || []).join(","), body.coverText ? JSON.stringify(cleanCoverText(body.coverText)) : "", text(body.kindName, 40), id)
+      .run();
+  }
   if (offer.firstFree) await giveFirst(env, studioId, id, true);
   await syncAlbumToR2(env, id);
   return mapEvent(await env.DB!.prepare(`SELECT * FROM events WHERE id = ?`).bind(id).first(), env);
@@ -747,6 +795,9 @@ async function removeEvent(env: Env, id: string): Promise<void> {
     `DELETE FROM strips WHERE event_id = ?`,
     `DELETE FROM print_queue WHERE event_id = ?`,
     `DELETE FROM plan_requests WHERE event_id = ? AND status = 'waiting'`,
+    `DELETE FROM sessions WHERE person_id IN (SELECT id FROM event_people WHERE event_id = ?)`,
+    `DELETE FROM event_people WHERE event_id = ?`,
+    `DELETE FROM event_invites WHERE event_id = ?`,
     `DELETE FROM events WHERE id = ?`,
   ]) {
     await env.DB!.prepare(sql).bind(id).run();
@@ -900,15 +951,17 @@ async function answer(context: {
     if (method === "GET" && subPath === "/auth/me") {
       const sess = await getSession(request, env);
       if (!sess) return json({ authenticated: false, remembered: await rememberedEmail(accounts) }, 200);
-      const studio = await env.DB.prepare(`SELECT name, credit_text FROM studios WHERE id = ?`).bind(sess.studioId).first<{ name: string; credit_text: string }>();
+      const studio = await env.DB.prepare(`SELECT name, credit_text, mark_key FROM studios WHERE id = ?`).bind(sess.studioId).first<{ name: string; credit_text: string; mark_key: string }>();
       const name = studio?.name || "";
       // A studio may go without a name; credit_text is filled once it has been set up.
       const kept = await keepSignedIn(accounts);
-      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name && !studio?.credit_text, admin: isAdmin(env, sess) }, 200, kept);
+      return json({ authenticated: true, role: sess.role, studioId: sess.studioId, studioName: name, needsSetup: !name && !studio?.credit_text, admin: isAdmin(env, sess), member: sess.member, logoUrl: publicKeyUrl(studio?.mark_key || null, r2Base(env)) }, 200, kept);
     }
 
     const signedIn = await accountRoutes(accounts);
     if (signedIn) return signedIn;
+    const joined = await joinRoutes(accounts, (studioId, personId) => crewSession(accounts, studioId, personId));
+    if (joined) return joined;
 
     if (method === "POST" && subPath === "/auth/login") {
       const ownerPin = (env.OWNER_PIN || "").trim();
@@ -978,6 +1031,7 @@ async function answer(context: {
       if (!bridgeOk && !sess) {
         return json({ error: "Unauthorized" }, 401);
       }
+      if (sess?.member && !memberMay(sess.member, method, subPath)) return json({ error: "Not found" }, 404);
 
       // There is one print laptop and one key, and both belong to the main studio.
       if (sess && sess.studioId !== MAIN_STUDIO) {
@@ -1105,9 +1159,9 @@ async function answer(context: {
         if (!eventId || !(full instanceof File)) {
           return json({ error: "eventId and file required" }, 400);
         }
-        const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text FROM events WHERE id = ? AND studio_id = ?`)
+        const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text, duties, roam_auto FROM events WHERE id = ? AND studio_id = ?`)
           .bind(eventId, MAIN_STUDIO)
-          .first<{ folders_json: string; plan: string; date_text: string }>();
+          .first<{ folders_json: string; plan: string; date_text: string; duties: string; roam_auto: number }>();
         if (!evt) return json({ error: "Event not found" }, 404);
         if (full.size > MAX_UPLOAD_BYTES) return json({ error: "File too large" }, 413);
         const fullBytes = new Uint8Array(await full.arrayBuffer());
@@ -1141,15 +1195,15 @@ async function answer(context: {
         if (folder && !parts.list.includes(folder)) {
           if (parts.list.length < MAX_FOLDERS) {
             await env.DB.prepare(`UPDATE events SET folders_json = ? WHERE id = ?`)
-              .bind(writeFolders([...parts.list, folder], parts.into, parts.all), eventId)
+              .bind(writeFolders([...parts.list, folder], parts.into, parts.all, parts.times), eventId)
               .run();
           } else folder = "";
         }
         await env.DB.prepare(
-          `INSERT INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, origin, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'bridge', ?)`,
+          `INSERT INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, origin, created_at, duty, released)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'bridge', ?, ?, ?)`,
         )
-          .bind(id, eventId, folder, fullKey, thumbKey, filename, fullBytes.length, nowIso())
+          .bind(id, eventId, folder, fullKey, thumbKey, filename, fullBytes.length, nowIso(), readDuties(evt.duties)[0] || "", startsReleased(readDuties(evt.duties)[0] || "", Boolean(evt.roam_auto)))
           .run();
         await shareNewPhoto(env, eventId, id, url.origin);
         return json({ ok: true, id });
@@ -1163,6 +1217,8 @@ async function answer(context: {
     if (!session) {
       return json({ error: "กรุณาเข้าสู่ระบบก่อนใช้งาน" }, 401);
     }
+    const { member } = session;
+    if (member && !memberMay(member, method, decodeURIComponent(subPath))) return json({ error: "ส่วนนี้สำหรับช่างหลัก", code: "NOT_YOURS" }, 403);
 
     const ownsEvent = async (eventId: string) =>
       Boolean(
@@ -1183,11 +1239,18 @@ async function answer(context: {
         .bind(name, name || "-", session.studioId)
         .run();
       if (!named.meta?.changes) return json({ error: "ตั้งค่าไว้แล้ว ลองโหลดหน้านี้ใหม่", code: "SETUP_DONE" }, 409);
+      const contact = cleanContact(body);
+      await env.DB.prepare(`UPDATE studios SET photographer = ?, phone = ?, line_id = ?, contact_on = ? WHERE id = ?`)
+        .bind(contact.photographer, contact.phone, contact.lineId, contact.contactOn ? 1 : 0, session.studioId)
+        .run();
+      // The Studio's own first page asks for no event; one tried on the home page still comes along.
+      if (body.only === "studio") return json({ event: null, studioName: name }, 201);
       const event = await createEvent(env, session.studioId, {
         name: eventName || UNNAMED,
         dateText: body.dateText,
         kind: body.kind || "other",
         templateId: body.templateId || "arch-strip",
+        duties: body.duties,
         // Nothing the person did not write goes on a card that has no name yet.
         footerText: !eventName ? "" : body.kind === "wedding" ? undefined : "ขอบคุณที่มาร่วมงาน",
       });
@@ -1204,6 +1267,24 @@ async function answer(context: {
       const team = await teamRoutes(accounts, session.studioId);
       if (team) return team;
     }
+
+    const work = await workRoutes({
+      ...accounts,
+      session,
+      syncAlbum: (eventId) => syncAlbumToR2(env, eventId),
+      unshare: async (eventId, ids) => {
+        const res = await env.DB!.prepare(`SELECT uuid FROM strips WHERE event_id = ? AND id IN (SELECT 'str-' || value FROM json_each(?))`)
+          .bind(eventId, JSON.stringify(ids))
+          .all<{ uuid: string }>();
+        const uuids = (res.results || []).map((r) => r.uuid);
+        if (!uuids.length) return;
+        // The row goes, so the photo can be released again later with a new address.
+        await env.DB!.prepare(`DELETE FROM strips WHERE event_id = ? AND id IN (SELECT 'str-' || value FROM json_each(?))`).bind(eventId, JSON.stringify(ids)).run();
+        await deleteKeys(env, uuids.flatMap(sharedKeys));
+        await syncAlbumToR2(env, eventId);
+      },
+    });
+    if (work) return work;
 
     // -------- Paid plans: owners ask, the person who runs Phodee opens --------
     const plans = await planRoutes({
@@ -1224,6 +1305,7 @@ async function answer(context: {
       own: session.studioId,
       openEvent: (eventId, plan) => openEvent(env, eventId, plan),
       removeEvent: (eventId) => removeEvent(env, eventId),
+      removeFile: (key) => env.R2!.delete(key),
       syncAlbum: (eventId) => syncAlbumToR2(env, eventId),
       quotaBytes: FREE_R2_QUOTA_BYTES,
     });
@@ -1238,6 +1320,10 @@ async function answer(context: {
       // Being signed in is not enough: the photo must be from this studio's own event.
       const eventId = key.match(/^private\/events\/([\w-]+)\//)?.[1];
       if (!eventId || !(await ownsEvent(eventId))) return json({ error: "Not found" }, 404);
+      if (member) {
+        const mine = await env.DB.prepare(`SELECT id FROM source_photos WHERE event_id = ? AND duty = ? AND (r2_key = ? OR thumb_key = ?)`).bind(eventId, member.duty, key, key).first();
+        if (!mine) return json({ error: "Not found" }, 404);
+      }
       const obj = await getPrivate(env, key);
       if (!obj || !obj.body) return json({ error: "Not found" }, 404);
       return new Response(obj.body, {
@@ -1261,10 +1347,10 @@ async function answer(context: {
            (SELECT s.strip_r2_key FROM strips s WHERE s.event_id = e.id AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS last_strip,
            (SELECT r.plan FROM plan_requests r WHERE r.event_id = e.id AND r.status = 'waiting') AS asked_plan
          FROM events e
-         WHERE e.studio_id = ?
+         WHERE e.studio_id = ?${member ? " AND e.id = ?" : ""}
          ORDER BY e.archived_at IS NOT NULL ASC, e.created_at DESC`,
       )
-        .bind(session.studioId)
+        .bind(session.studioId, ...(member ? [member.eventId] : []))
         .all<any>();
       const offer = await readOffer(env.DB);
       const studio = await env.DB.prepare(`SELECT first_event_id, first_moves FROM studios WHERE id = ?`)
@@ -1281,8 +1367,9 @@ async function answer(context: {
         photoFullUrl: privateKeyUrl(r.last_photo),
         cardUrl: publicKeyUrl(r.last_strip, r2Base(env)),
         askedPlan: r.asked_plan || null,
+        ...(member && { links: undefined }),
       }));
-      return json({ events, free });
+      return json({ events, free: member ? "" : free });
     }
 
     // -------- The free first event, given to the one the owner means to use --------
@@ -1383,11 +1470,23 @@ async function answer(context: {
           body.pdpaEnabled !== undefined ? (body.pdpaEnabled ? 1 : 0) : existing.pdpa_enabled,
           retentionDays,
           expiresAt,
-          typeof body.shareAll === "boolean" ? writeFolders(parts.list, parts.into, body.shareAll) : existing.folders_json,
+          typeof body.shareAll === "boolean" ? writeFolders(parts.list, parts.into, body.shareAll, parts.times) : existing.folders_json,
           body.kind !== undefined ? kindOf(body.kind) : kindOf(existing.event_kind),
           keep ? 1 : 0,
           id,
           session.studioId,
+        )
+        .run();
+      const duties = cleanDuties(body.duties);
+      if (body.duties !== undefined && !duties) return json({ error: "เลือกอย่างน้อย 1 อย่าง" }, 400);
+      await env.DB.prepare(`UPDATE events SET duties = ?, roam_auto = ?, cover_text = ?, links = ?, kind_name = ? WHERE id = ?`)
+        .bind(
+          duties ? duties.join(",") : existing.duties || "",
+          typeof body.roamAuto === "boolean" ? Number(body.roamAuto) : Number(existing.roam_auto || 0),
+          body.coverText !== undefined ? JSON.stringify(cleanCoverText(body.coverText)) : existing.cover_text || "",
+          body.links !== undefined ? JSON.stringify(cleanLinks(body.links)) : existing.links || "",
+          body.kindName !== undefined ? String(body.kindName ?? "").trim().slice(0, 40) : existing.kind_name || "",
+          id,
         )
         .run();
       await syncAlbumToR2(env, id);
@@ -1477,6 +1576,20 @@ async function answer(context: {
     if (method === "POST" && coverMatch) {
       if (session.role !== "owner") return json({ error: "เฉพาะ Owner เท่านั้นที่ตั้งภาพปกได้" }, 403);
       const eventId = sanitizeId(coverMatch[1]);
+      if ((request.headers.get("content-type") || "").includes("multipart/form-data")) {
+        const had = await env.DB.prepare(`SELECT cover_key FROM events WHERE id = ? AND studio_id = ? AND archived_at IS NULL`).bind(eventId, session.studioId).first<{ cover_key: string | null }>();
+        if (!had) return json({ error: "ไม่พบงานนี้" }, 404);
+        const file = (await request.formData().catch(() => null))?.get("file");
+        if (!(file instanceof File) || file.size > MAX_UPLOAD_BYTES) return json({ error: "เลือกรูปปกก่อน ไม่เกิน 12 MB" }, 400);
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!isValidImageMagic(bytes, "image/jpeg")) return json({ error: "ไฟล์นี้ไม่ใช่รูปภาพ" }, 415);
+        const key = `events/${eventId}/cover_${randomHex(6)}.jpg`;
+        await env.R2.put(key, bytes, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=86400" } });
+        await env.DB.prepare(`UPDATE events SET cover_key = ? WHERE id = ?`).bind(key, eventId).run();
+        if (had.cover_key?.startsWith(`events/${eventId}/`)) await env.R2.delete(had.cover_key);
+        await syncAlbumToR2(env, eventId);
+        return json({ ok: true, coverUrl: publicKeyUrl(key, r2Base(env)) });
+      }
       const body = (await request.json().catch(() => ({}))) as { photoId?: string };
       const row = await env.DB.prepare(
         `SELECT p.r2_key, e.cover_key FROM source_photos p JOIN events e ON e.id = p.event_id
@@ -1524,7 +1637,30 @@ async function answer(context: {
       const action = String(body.action || "");
       const name = folderName(body.name);
       const to = folderName(body.to);
-      let { list, into, all } = readFolders(row.folders_json);
+      let { list, into, all, times } = readFolders(row.folders_json);
+
+      // The whole day at once, with times. Every photo is filed again, and so is what guests see.
+      if (action === "plan") {
+        if (session.role !== "owner") return json({ error: "เฉพาะช่างหลักที่แบ่งช่วงได้" }, 403);
+        const plan = (Array.isArray(body.parts) ? body.parts : []).slice(0, MAX_FOLDERS).map((x: any) => [folderName(x?.name), String(x?.start || "")] as const);
+        if (plan.some(([n, at]) => !n || n === "ทั้งหมด" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(at))) return json({ error: "ใส่ชื่อและเวลาเริ่มให้ครบทุกช่วง" }, 400);
+        if (new Set(plan.map(([n]) => n)).size !== plan.length) return json({ error: "ชื่อช่วงซ้ำกัน" }, 409);
+        times = Object.fromEntries(plan);
+        list = [...plan].sort((a, b) => a[1].localeCompare(b[1])).map(([n]) => n);
+        await env.DB.prepare(`UPDATE events SET folders_json = ? WHERE id = ?`).bind(writeFolders(list, "", all, times), eventId).run();
+        const all1 = await env.DB.prepare(`SELECT id, folder, taken_at, created_at FROM source_photos WHERE event_id = ?`).bind(eventId).all<any>();
+        const moves = new Map<string, string[]>();
+        for (const p of all1.results || []) {
+          const to = partAt(times, p.taken_at || p.created_at);
+          if (to !== p.folder) moves.set(to, [...(moves.get(to) || []), p.id]);
+        }
+        for (const [to, ids] of moves) {
+          await env.DB.prepare(`UPDATE source_photos SET folder = ? WHERE event_id = ? AND id IN (SELECT value FROM json_each(?))`).bind(to, eventId, JSON.stringify(ids)).run();
+          await env.DB.prepare(`UPDATE strips SET folder = ? WHERE event_id = ? AND id IN (SELECT 'str-' || value FROM json_each(?))`).bind(to, eventId, JSON.stringify(ids)).run();
+        }
+        await syncAlbumToR2(env, eventId);
+        return json({ folders: list, folderTimes: times, activeFolder: "" });
+      }
 
       if ((action === "rename" || action === "remove") && session.role !== "owner") {
         return json({ error: "เฉพาะเจ้าของที่เปลี่ยนชื่อหรือลบช่วงได้" }, 403);
@@ -1547,11 +1683,12 @@ async function answer(context: {
       } else if ((action === "rename" || action === "remove") && name) {
         list = action === "rename" ? list.map((x) => (x === name ? to : x)) : list.filter((x) => x !== name);
         if (into === name) into = to;
+        times = Object.fromEntries(Object.entries(times).flatMap(([k, v]) => (k !== name ? [[k, v]] : action === "rename" ? [[to, v]] : [])));
       } else {
         return json({ error: "คำสั่งไม่ถูกต้อง" }, 400);
       }
       await env.DB.prepare(`UPDATE events SET folders_json = ? WHERE id = ?`)
-        .bind(writeFolders(list, into, all), eventId)
+        .bind(writeFolders(list, into, all, times), eventId)
         .run();
       if (action === "rename" || action === "remove") {
         const next = action === "rename" ? to : "";
@@ -1601,12 +1738,12 @@ async function answer(context: {
         .first<any>();
       if (!row) return json({ error: "ไม่พบงานนี้" }, 404);
       const evt = mapEvent(row, env);
-      if (!evt.shareAll || evt.archivedAt) return json({ shared: 0, left: 0 });
+      if (evt.archivedAt) return json({ shared: 0, left: 0 });
       // Oldest first; a photo whose file cannot be read is stepped over with "after".
       const after = parseBefore(url.searchParams.get("after"));
       const res = await env.DB.prepare(
         `SELECT p.* FROM source_photos p LEFT JOIN strips s ON s.id = 'str-' || p.id
-         WHERE p.event_id = ? AND (s.id IS NULL OR s.deleted_at = 'pending')${
+         WHERE p.event_id = ? AND ((p.duty != '' AND p.released = 1)${evt.shareAll ? " OR p.duty = ''" : ""}) AND (s.id IS NULL OR s.deleted_at = 'pending')${
            after ? " AND (p.created_at > ? OR (p.created_at = ? AND p.id > ?))" : ""
          } ORDER BY p.created_at, p.id LIMIT ${SHARE_BATCH}`,
       )
@@ -1634,6 +1771,7 @@ async function answer(context: {
       const strip = await env.DB.prepare(`SELECT uuid FROM strips WHERE id = ?`)
         .bind(sharedId(id))
         .first<{ uuid: string }>();
+      await env.DB.prepare(`UPDATE source_photos SET released = ? WHERE id = ? AND duty != ''`).bind(on === true ? 1 : -1, id).run();
       if (on === true) {
         if (strip) {
           await env.DB.prepare(`UPDATE strips SET deleted_at = 'pending' WHERE id = ? AND deleted_at IS NOT NULL`)
@@ -1663,8 +1801,11 @@ async function answer(context: {
       const before = parseBefore(url.searchParams.get("before"));
       const find = (url.searchParams.get("q") || "").trim().slice(0, 80);
       const oldest = url.searchParams.get("sort") === "old";
-      const where = `event_id = ?${folder ? " AND folder = ?" : ""}${find ? " AND instr(lower(filename), lower(?)) > 0" : ""}`;
-      const args = [eventId, ...(folder ? [folder] : []), ...(find ? [find] : [])];
+      const duty = member ? member.duty : url.searchParams.get("duty") || "";
+      const state = { wait: 0, out: 1, hidden: -1 }[url.searchParams.get("state") || ""];
+      const by = url.searchParams.get("by");
+      const where = `event_id = ?${isDuty(duty) || duty === "device" ? " AND duty = ?" : ""}${state !== undefined ? " AND released = ?" : ""}${by !== null ? " AND person_id = ?" : ""}${folder ? " AND folder = ?" : ""}${find ? " AND instr(lower(filename), lower(?)) > 0" : ""}`;
+      const args = [eventId, ...(isDuty(duty) || duty === "device" ? [duty] : []), ...(state !== undefined ? [state] : []), ...(by !== null ? [by] : []), ...(folder ? [folder] : []), ...(find ? [find] : [])];
       const [past, way] = oldest ? [">", "ASC"] : ["<", "DESC"];
       const count = await env.DB.prepare(`SELECT COUNT(*) AS n FROM source_photos WHERE ${where}`)
         .bind(...args)
@@ -1693,6 +1834,10 @@ async function answer(context: {
         createdAt: r.created_at,
         /** Already on a card someone made. */
         made: Number(r.card_count || 0) > 0,
+        duty: r.duty || "",
+        by: r.person_id || "",
+        state: Number(r.released) < 0 ? "hidden" : Number(r.released) ? "out" : "wait",
+        takenAt: r.taken_at || r.created_at,
         share: !r.share || r.share === "pending" ? "" : r.share === "shown" ? "shown" : "hidden",
       }));
       return json({
@@ -1704,19 +1849,28 @@ async function answer(context: {
 
     if (method === "POST" && evtPhotosMatch) {
       const eventId = sanitizeId(evtPhotosMatch[1]);
-      const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text, expires_at FROM events WHERE id = ? AND studio_id = ?`)
+      const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text, expires_at, duties, roam_auto FROM events WHERE id = ? AND studio_id = ?`)
         .bind(eventId, session.studioId)
-        .first<{ folders_json: string; plan: string; date_text: string; expires_at: string | null }>();
+        .first<{ folders_json: string; plan: string; date_text: string; expires_at: string | null; duties: string; roam_auto: number }>();
       if (!evt) return json({ error: "ไม่พบงานนี้" }, 404);
+      const form = await request.formData();
+      // A lost answer makes the sender try again with the same code; the photo must not appear twice.
+      const source = String(form.get("sourceId") || "");
+      const id = /^[a-f0-9]{20}$/.test(source) ? `ph-${source}` : `ph-${randomHex(6)}`;
+      const known = await env.DB.prepare(`SELECT event_id FROM source_photos WHERE id = ?`).bind(id).first<{ event_id: string }>();
+      if (known) return known.event_id === eventId ? json({ photo: { id, eventId }, again: true }) : json({ error: "รหัสรูปนี้ใช้ไปแล้ว" }, 409);
       const full = await trialFull(env, eventId, evt.plan, evt.date_text);
       if (full) return full;
-
-      const form = await request.formData();
+      const wanted = String(form.get("duty") || "");
+      const duties = readDuties(evt.duties);
+      const duty = member ? member.duty : !duties.length ? "" : wanted === "device" ? "device" : isDuty(wanted) && duties.includes(wanted) ? wanted : duties[0];
       const file = form.get("file");
       const thumb = form.get("thumb");
       // Another device may have renamed the part of the day a moment ago.
       const asked = folderName(form.get("folder"));
-      const folder = readFolders(evt.folders_json).list.includes(asked) ? asked : "";
+      const taken = takenAt(form.get("takenAt"));
+      const parts = readFolders(evt.folders_json);
+      const folder = Object.keys(parts.times).length ? partAt(parts.times, taken) : parts.list.includes(asked) ? asked : "";
       const filename = String(
         form.get("filename") || (file instanceof File ? file.name : "photo.jpg"),
       ).slice(0, 120);
@@ -1731,7 +1885,6 @@ async function answer(context: {
         return json({ error: "รองรับเฉพาะไฟล์ JPG หรือ PNG เท่านั้น" }, 400);
       }
 
-      const id = `ph-${randomHex(6)}`;
       const ext = mime === "image/png" ? "png" : "jpg";
       const fullKey = `private/events/${eventId}/${id}.${ext}`;
       const thumbKey = `private/events/${eventId}/${id}_t.jpg`;
@@ -1750,8 +1903,8 @@ async function answer(context: {
       }
 
       await env.DB.prepare(
-        `INSERT INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, width, height, origin, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'cloud', ?)`,
+        `INSERT INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, width, height, origin, created_at, duty, person_id, taken_at, released)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'cloud', ?, ?, ?, ?, ?)`,
       )
         .bind(
           id,
@@ -1764,6 +1917,10 @@ async function answer(context: {
           width,
           height,
           nowIso(),
+          duty,
+          member?.id || "",
+          taken,
+          startsReleased(duty, Boolean(evt.roam_auto)),
         )
         .run();
       if (isFree(planOf(evt.plan)) && !evt.expires_at) {
@@ -1824,8 +1981,10 @@ async function answer(context: {
       if (!(await ownsEvent(eventId))) return json({ error: "ไม่พบงานนี้" }, 404);
       const pub = r2Base(env);
       const before = parseBefore(url.searchParams.get("before"));
+      // "made": cards somebody made, without the photos guests see as taken.
+      const kind = `s.id NOT LIKE 'str-try-%'${url.searchParams.has("made") ? " AND s.id NOT LIKE 'str-ph-%'" : ""}`;
       const count = await env.DB.prepare(
-        `SELECT COUNT(*) AS n, SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS opened FROM strips s WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%'`,
+        `SELECT COUNT(*) AS n, SUM(CASE WHEN scan_count > 0 THEN 1 ELSE 0 END) AS opened FROM strips s WHERE s.event_id = ? AND s.deleted_at IS NULL AND ${kind}`,
       )
         .bind(eventId)
         .first<{ n: number; opened: number | null }>();
@@ -1833,7 +1992,7 @@ async function answer(context: {
         `SELECT s.*,
            (SELECT status FROM print_queue q WHERE q.strip_uuid = s.uuid ORDER BY q.created_at DESC LIMIT 1) AS print_status
          FROM strips s
-         WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%'${
+         WHERE s.event_id = ? AND s.deleted_at IS NULL AND ${kind}${
            before ? " AND (s.created_at < ? OR (s.created_at = ? AND s.id < ?))" : ""
          }
          ORDER BY s.created_at DESC, s.id DESC LIMIT ${PAGE_SIZE}`,
@@ -2282,14 +2441,39 @@ async function answer(context: {
           if (name !== undefined) {
             await env.DB.prepare(`UPDATE studios SET name = ? WHERE id = ?`).bind(name, session.studioId).run();
           }
+          if (body.phone !== undefined || body.lineId !== undefined || body.photographer !== undefined || body.contactOn !== undefined) {
+            const was = await env.DB.prepare(`SELECT photographer, phone, line_id AS lineId, contact_on FROM studios WHERE id = ?`).bind(session.studioId).first<any>();
+            const k = cleanContact({ ...was, contactOn: Boolean(was?.contact_on), ...body });
+            await env.DB.prepare(`UPDATE studios SET photographer = ?, phone = ?, line_id = ?, contact_on = ? WHERE id = ?`)
+              .bind(k.photographer, k.phone, k.lineId, k.contactOn ? 1 : 0, session.studioId)
+              .run();
+            // Guests of events still open see the change the next time their album is written.
+            await env.DB.prepare(`UPDATE events SET album_due = 1 WHERE studio_id = ? AND archived_at IS NULL`).bind(session.studioId).run();
+          }
           if (link !== undefined) {
             await env.DB.prepare(`UPDATE studios SET booking_url = ? WHERE id = ?`).bind(link, session.studioId).run();
           }
         }
-        const row = await env.DB.prepare(`SELECT name, booking_url FROM studios WHERE id = ?`)
+        const row = await env.DB.prepare(`SELECT name, booking_url, photographer, phone, line_id, contact_on FROM studios WHERE id = ?`)
           .bind(session.studioId)
-          .first<{ name: string; booking_url: string }>();
-        return json({ name: row?.name || "", bookingUrl: row?.booking_url || "" });
+          .first<any>();
+        return json({ name: row?.name || "", bookingUrl: row?.booking_url || "", photographer: row?.photographer || "", phone: row?.phone || "", lineId: row?.line_id || "", contactOn: Boolean(row?.contact_on) });
+      }
+
+      // ---- The studio's own logo, beside its name in the Studio and at the foot of the guests' album
+      if (method === "POST" && subPath === "/admin/studio/logo") {
+        const file = (await request.formData().catch(() => null))?.get("file");
+        if (!(file instanceof File) || file.size > 2 * 1024 * 1024) return json({ error: "เลือกไฟล์โลโก้ ไม่เกิน 2 MB" }, 400);
+        const ext = ({ "image/png": "png", "image/jpeg": "jpg" } as Record<string, string>)[file.type];
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!ext || !isValidImageMagic(bytes, file.type)) return json({ error: "ใช้ไฟล์ PNG หรือ JPG" }, 415);
+        const was = await env.DB.prepare(`SELECT mark_key FROM studios WHERE id = ?`).bind(session.studioId).first<{ mark_key: string }>();
+        const key = `studios/${session.studioId}/logo_${randomHex(6)}.${ext}`;
+        await env.R2.put(key, bytes, { httpMetadata: { contentType: file.type, cacheControl: "public, max-age=86400" } });
+        await env.DB.prepare(`UPDATE studios SET mark_key = ? WHERE id = ?`).bind(key, session.studioId).run();
+        await env.DB.prepare(`UPDATE events SET album_due = 1 WHERE studio_id = ? AND archived_at IS NULL`).bind(session.studioId).run();
+        if (was?.mark_key) await env.R2.delete(was.mark_key);
+        return json({ logoUrl: publicKeyUrl(key, r2Base(env)) });
       }
 
       if (method === "GET" && subPath === "/admin/studios") {

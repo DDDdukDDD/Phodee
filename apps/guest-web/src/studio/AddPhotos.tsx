@@ -5,7 +5,7 @@ import type { Uploads } from "./useUpload";
 export const handheld = () => window.matchMedia("(pointer: coarse)").matches;
 
 /** A button that opens the camera, or this device's photos. */
-export function AddPhotos(props: { uploads: Uploads; camera?: boolean; className: string; label?: string; children: ReactNode }) {
+export function AddPhotos(props: { uploads: Pick<Uploads, "fromInput">; camera?: boolean; className: string; label?: string; children: ReactNode }) {
   const box = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -14,7 +14,6 @@ export function AddPhotos(props: { uploads: Uploads; camera?: boolean; className
         className={props.className}
         aria-label={props.label}
         title={props.label}
-        disabled={Boolean(props.uploads.progress)}
         onClick={() => box.current?.click()}
       >
         {props.children}

@@ -16,7 +16,12 @@ CREATE TABLE IF NOT EXISTS studios (
   suspended_at TEXT NOT NULL DEFAULT '',
   -- The free first event: which one it is, and whether it may still be moved to another.
   first_event_id TEXT NOT NULL DEFAULT '',
-  first_moves INTEGER NOT NULL DEFAULT 0
+  first_moves INTEGER NOT NULL DEFAULT 0,
+  photographer TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  line_id TEXT NOT NULL DEFAULT '',
+  contact_on INTEGER NOT NULL DEFAULT 1,
+  mark_key TEXT NOT NULL DEFAULT ''
 );
 
 INSERT OR IGNORE INTO studios (id, name, credit_text, domain_slug, default_retention_days, theme_accent, created_at)
@@ -47,7 +52,17 @@ CREATE TABLE IF NOT EXISTS events (
   plan TEXT NOT NULL DEFAULT 'signature',
   event_kind TEXT NOT NULL DEFAULT 'wedding',
   -- The look of its cards, shared by every device of the team.
-  card_style TEXT NOT NULL DEFAULT ''
+  card_style TEXT NOT NULL DEFAULT '',
+  -- backdrop, roam, booth. Empty for events made before duties existed.
+  duties TEXT NOT NULL DEFAULT '',
+  roam_auto INTEGER NOT NULL DEFAULT 0,
+  delivered_at TEXT NOT NULL DEFAULT '',
+  cover_text TEXT NOT NULL DEFAULT '',
+  practice TEXT NOT NULL DEFAULT '',
+  links TEXT NOT NULL DEFAULT '',
+  kind_name TEXT NOT NULL DEFAULT '',
+  album_at INTEGER NOT NULL DEFAULT 0,
+  album_due INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_studio ON events(studio_id, created_at DESC);
@@ -64,7 +79,11 @@ CREATE TABLE IF NOT EXISTS source_photos (
   height INTEGER NOT NULL DEFAULT 0,
   origin TEXT NOT NULL DEFAULT 'cloud',
   card_count INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  duty TEXT NOT NULL DEFAULT '',
+  person_id TEXT NOT NULL DEFAULT '',
+  taken_at TEXT NOT NULL DEFAULT '',
+  released INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_photos_event ON source_photos(event_id, created_at DESC);
@@ -130,8 +149,29 @@ CREATE TABLE IF NOT EXISTS sessions (
   studio_id TEXT NOT NULL DEFAULT 'studio-default',
   expires_at INTEGER NOT NULL,
   created_at TEXT NOT NULL,
-  user_id TEXT
+  user_id TEXT,
+  person_id TEXT NOT NULL DEFAULT ''
 );
+
+-- Team photographers join one event for one duty
+CREATE TABLE IF NOT EXISTS event_invites (
+  code TEXT PRIMARY KEY,
+  studio_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  duty TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_event_invites_duty ON event_invites (event_id, duty);
+CREATE TABLE IF NOT EXISTS event_people (
+  id TEXT PRIMARY KEY,
+  studio_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  duty TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  left_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_event_people_event ON event_people (event_id);
 
 -- Accounts: one email, one studio
 CREATE TABLE IF NOT EXISTS users (

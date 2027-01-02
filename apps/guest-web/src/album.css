@@ -1,0 +1,94 @@
+/* The guests' album. Always light; the event's own colour is in --acc and --btn (lib/guest.ts). */
+.alb { min-height: calc(100*var(--dvh)); display: flex; flex-direction: column; background: #fff; color: #0B1B2B; font: 16px/1.5 Anuphan, "Leelawadee UI", Tahoma, sans-serif; }
+.alb *, .alv * { box-sizing: border-box; min-width: 0; }
+.alb p, .alb h1, .alb h2 { margin: 0; font-family: inherit; }
+.alb button, .alv button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+.alb :focus-visible, .alv :focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.alb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.alb .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.alb .alc { position: relative; overflow: hidden; display: grid; justify-items: center; background: #24364A; }
+.alb .abl { display: none; position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); filter: blur(30px) brightness(.8); }
+.alb .cvr { position: relative; width: 100%; aspect-ratio: 16/10; overflow: hidden; color: #fff; container-type: inline-size; }
+.alb .cvr > img { position: absolute; inset: 0; }
+.alb .cvr::after { content: ""; position: absolute; inset: 0; background: var(--sh); }
+.alb .cvr.flat { background: linear-gradient(135deg, #2B4A66, #152230); }
+.alb .cvr.flat::after { display: none; }
+.alb .ct2 { position: absolute; z-index: 1; left: 50%; top: 80%; transform: translate(-50%, -50%); width: max-content; max-width: 92%; padding: 4px 0; text-align: center; overflow-wrap: anywhere; color: var(--ink2, #fff); }
+.alb .cvr:not(.dk) .ct2 p { text-shadow: 0 1px 10px rgba(0, 0, 0, .4); }
+.alb .t1 { font-size: calc(var(--k, 1) * clamp(24px, 9cqw, 54px)); line-height: 1.35; font-weight: 600; }
+.alb .t2 { font-size: calc(var(--k, 1) * clamp(14px, 3.5cqw, 21px)); }
+.alb .f-script .t1 { font-family: Charm, Anuphan, cursive; font-weight: 700; }
+.alb .f-display .t1 { font-family: Chonburi, Anuphan, serif; font-weight: 400; font-size: calc(var(--k, 1) * clamp(21px, 7.6cqw, 46px)); }
+.alb .f-serif .t1 { font-family: "Noto Serif Thai", Anuphan, serif; font-size: calc(var(--k, 1) * clamp(21px, 7.6cqw, 46px)); }
+.alb .f-mali .t1 { font-family: Mali, Anuphan, sans-serif; font-size: calc(var(--k, 1) * clamp(22px, 8cqw, 48px)); }
+
+.alb .ain { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; padding: 4px 16px; font-size: 14px; border-bottom: 1px solid #E3E9EF; }
+.alb .ain > div { display: flex; gap: 16px; margin-left: auto; }
+.alb .ain button, .alb .ain a { min-height: 44px; display: inline-flex; align-items: center; padding: 0; font-weight: 600; font-size: 15px; color: var(--acc); text-decoration: underline; text-underline-offset: 4px; white-space: nowrap; }
+.alb .atb { display: flex; gap: 2px; overflow-x: auto; padding: 4px 10px; scrollbar-width: none; background: #fff; }
+.alb .atb button { flex: none; min-height: 46px; padding: 0 10px; font-weight: 600; font-size: 15px; color: #4B5B6B; border-bottom: 3px solid transparent; }
+.alb .atb span { font-weight: 400; }
+.alb .atb [aria-pressed="true"] { color: var(--acc); border-color: var(--acc); }
+.alb .ach { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; }
+.alb .ach button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid #BBC7D3; font-size: 15px; font-weight: 600; }
+.alb .ach [aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); }
+.alb .asv { padding: 10px 16px; background: var(--wall); font-size: 15px; }
+.alb .asv button { min-height: 32px; text-decoration: underline; color: var(--acc); font-weight: 600; }
+
+.alb main { flex: 1; }
+.alb h2 { padding: 14px 12px 6px; font-size: 17px; font-weight: 600; }
+.alb h2 span { font-weight: 400; font-size: 14px; color: #53626F; }
+.alb .agr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.alb .agi { position: relative; aspect-ratio: 3/2; background: #EEF2F6; }
+.alb .agi > button:first-child { position: absolute; inset: 0; padding: 0; }
+.alb .agi img { object-position: 50% 30%; }
+.alb .agi.cd img { object-fit: contain; padding: 6px 0; object-position: 50% 50%; }
+.alb .atk { position: absolute; right: 0; top: 0; width: 48px; height: 48px; display: grid; place-items: center; font-size: 15px; font-weight: 700; color: transparent !important; isolation: isolate; }
+.alb .atk::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; border: 2px solid #fff; background: rgba(11, 27, 43, .5); box-shadow: 0 0 0 1.5px rgba(11, 27, 43, .55); z-index: -1; }
+.alb .atk[aria-pressed="true"] { color: var(--btn-ink) !important; }
+.alb .atk[aria-pressed="true"]::before { background: var(--btn); }
+.alb .agi:has([aria-pressed="true"]) { outline: 4px solid var(--btn); outline-offset: -4px; }
+.alb .agi:has([aria-pressed="true"]) img { opacity: .82; }
+.alb .anone { padding: 48px 24px; text-align: center; color: #53626F; }
+.alb .amk { display: grid; padding: 8px 16px 20px; background: #fff; }
+
+.alb .aft { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; min-height: 72px; padding: 10px 16px max(10px, env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid #D9E2EC; line-height: 1.35; }
+.alb .aft > img { width: 44px; height: 44px; flex: none; border-radius: 9px; object-fit: contain; background: #fff; }
+.alb .aft > div, .alb .aft > b { flex: 1; overflow-wrap: anywhere; }
+.alb .aft p { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 14px; }
+.alb .aft a { color: var(--acc); min-height: 44px; display: inline-flex; align-items: center; margin-block: -10px; }
+.alb .aln { min-height: 44px; color: var(--acc) !important; font-weight: 600 !important; font-size: 15px !important; }
+.alb .alg, .alv .alg { min-height: 48px; padding: 4px 24px; border-radius: 10px; background: var(--btn, #0C4369); color: var(--btn-ink, #fff); font-weight: 700; }
+.alb .alg:disabled, .alv .alg:disabled { opacity: .55; cursor: default; }
+
+.alv { width: min(1100px, calc(100% - 16px)); max-width: none; max-height: calc(96*var(--dvh)); padding: 12px; border: 0; border-radius: 14px; background: #05080C; color: #fff; font: 16px/1.5 Anuphan, "Leelawadee UI", Tahoma, sans-serif; }
+.alv::backdrop { background: rgba(3, 8, 14, .85); }
+.alv > img { display: block; width: 100%; height: min(calc(76*var(--dvh)), 760px); object-fit: contain; background: center / contain no-repeat; }
+.alv > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 10px; }
+.alv .alp { min-height: 46px; padding: 4px 16px; border: 1px solid #465A6E; border-radius: 10px; font-weight: 600; font-size: 15px; }
+.alv button { flex: none; white-space: nowrap; }
+.alv .alp:disabled { opacity: .5; }
+.alv span { color: #A9B7C5; font-size: 15px; margin-right: auto; }
+.alv p { margin: 0; font-size: 15px; }
+.alv p:not(:empty) { padding-top: 8px; }
+
+@media (min-width: 700px) {
+  .alb .abl { display: block; }
+  /* Never larger than the picture itself; its own colours fill the sides. */
+  .alb .alc .cvr { width: min(100%, calc(clamp(240px, calc(46*var(--dvh)), 520px) * 1.6)); }
+  .alb .cvr > img, .alb .cvr::after { -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+  .alb .alc .cvr.flat { width: 100%; aspect-ratio: auto; height: clamp(200px, calc(34*var(--dvh)), 320px); }
+  .alb .alt { position: sticky; top: 0; z-index: 4; display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid #E3E9EF; }
+  .alb .ain { border: 0; gap: 2px 22px; }
+  .alb .alt > .ain:only-child { flex: 1; }
+  .alb .atb, .alb .ain, .alb .ach, .alb h2, .alb .aft, .alb .asv { padding-inline: 28px; }
+  .alb .agr { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+}
+@media (max-width: 699px) {
+  .alb .atb { position: sticky; top: 0; z-index: 4; }
+  .alb .alt { display: contents; }
+  .alv { padding: 8px; }
+  .alv > img { height: auto; min-height: calc(40*var(--dvh)); max-height: calc(70*var(--dvh)); }
+  .alv .als ~ button { flex: 1 1 40%; }
+}

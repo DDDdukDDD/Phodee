@@ -1,0 +1,207 @@
+/* What the working Studio needs beyond the drawing it came from. */
+.flv { min-height: calc(100*var(--dvh)); background: var(--bg); color: var(--ink); --sun: var(--btn); --sun-ink: var(--onb); }
+.flv.old { height: calc(100*var(--dvh)); display: flex; flex-direction: column; overflow: hidden; }
+.flv.old > .fl:first-child { flex: none; }
+.flv .emb { flex: 1; min-height: 0; height: auto; background: var(--bg); }
+.flv .emb0 { display: contents; }
+.fl.flb { height: 0; background: none; }
+.fl.flin { background: none; overflow: visible; }
+.fl { min-height: 0; }
+.fl .jsl { justify-self: start; }
+.fl a.go, .fl a.pill { text-decoration: none; }
+.fl .go.sm1 { min-height: 44px; padding: 4px 16px; font-size: 15px; }
+.fl .hb { gap: 8px; padding: 4px 14px; background: none; }
+.fl .hb i { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--mark); color: var(--inv); font-style: normal; font-size: 14px; font-weight: 700; }
+.fl .mnx { position: fixed; inset: 0; z-index: -1; cursor: default; }
+.fl .mn { z-index: 1; }
+.fl .mbox em { font-style: normal; }
+.fl .stt, .fl .rw .dt { white-space: nowrap; }
+.fl .rw .pic, .fl .ev .pic { background: var(--hero); }
+.fl .cvw { display: grid; }
+.fl .mt1 { display: grid; gap: 12px; justify-items: center; padding: clamp(24px, calc(8*var(--vh)), 80px) 16px; text-align: center; color: var(--mute); border: 1px dashed var(--edge); border-radius: 10px; }
+.fl .mt1 .mt { border: 0; padding: 0; }
+.fl.flin .wb { margin-bottom: 10px; }
+.fl.flin .ub { min-height: 0; margin-bottom: 10px; }
+.fl .up1 { margin-top: 10px; }
+.fl .dot.off0::before { background: var(--edge2); }
+.fl .dot { overflow-wrap: anywhere; }
+.fl .qr0 { display: block; aspect-ratio: 1; }
+.fl .big img, .fl .pg .one img { background: center / cover no-repeat; }
+.fl .gvw .big img { background-size: contain; }
+.fl .rvr .nn { white-space: nowrap; }
+.fl .warnb { padding: 12px 16px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 16%, var(--wall)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--wall)); }
+.fl .ntc { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; margin: 10px max(clamp(16px, calc(3*var(--vw)), 40px), calc((calc(100*var(--vw)) - 1920px) / 2 + 40px)) 0; padding: 8px 8px 8px 16px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 14%, var(--wall)); font-size: 15px; }
+.fl .ntc .go { min-height: 44px; padding: 4px 18px; font-size: 15px; }
+
+/* Connecting a camera, one brand at a time */
+.fl .brh { display: grid; gap: 10px; }
+.fl .brh .seg { flex-wrap: wrap; justify-self: start; }
+
+.fl .brh .seg button { flex: 1 0 auto; }
+.fl .stp { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fl .stp li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.fl .stp li:first-child { border-top: 0; }
+.fl .stp h3 { line-height: 28px; font-size: 17px; }
+.fl .stp .go { min-height: 48px; margin-bottom: 6px; }
+.fl .again { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 18px; border-color: var(--mark); }
+.fl .cc.hand { grid-template-columns: 1fr 1fr; }
+.fl .cn .pc, .fl .cc .box { align-content: start; }
+.fl .chk { text-align: left; margin: 0; padding: 16px 20px 16px 36px; display: grid; gap: 6px; }
+
+/* Practice */
+.fl main.prc { max-width: 1200px; padding-block: clamp(14px, calc(3*var(--vh)), 34px) 28px; }
+.fl .prs { list-style: none; margin: 18px 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.fl .prs li { display: grid; gap: 10px; align-content: start; grid-template-rows: auto 1fr auto; }
+.fl .prs li > .go, .fl .prs li > .pill { align-self: end; }
+.fl .prs li { display: flex; flex-direction: column; }
+.fl .prs li > .go, .fl .prs li > .pill { margin-top: auto; }
+.fl .prs h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; }
+.fl .prs .ok1 { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+.fl .prs .ok1 .no { background: var(--ok); }
+.fl .prs .qr { max-width: 190px; margin: 0 auto; }
+.fl .thm { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fl .thm img { aspect-ratio: 1; border-radius: 6px; }
+.fl .prf { gap: 10px 20px; }
+
+/* Help */
+.fl .hlp h3 { margin: 6px 0 2px; }
+.fl .hlp details { border-top: 1px solid var(--line); }
+.fl .hlp summary { min-height: 46px; display: flex; align-items: center; cursor: pointer; font-weight: 500; list-style: none; }
+.fl .hlp summary::after { content: "+"; margin-left: auto; padding-left: 12px; color: var(--acc); font-size: 20px; }
+.fl .hlp details[open] summary::after { content: "−"; }
+.fl .hlp details p { padding-bottom: 12px; color: var(--mute); }
+
+/* The guests' QR, turned towards them */
+.fl dialog.fq { width: calc(100*var(--vw)); max-width: none; height: calc(100*var(--dvh)); max-height: none; margin: 0; border: 0; border-radius: 0; background: #0C4369; color: #fff; text-align: center; }
+.fl dialog.fq[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 14px; justify-items: center; align-items: center; padding: clamp(16px, calc(4*var(--vh)), 44px); }
+.fl .fq h1 { font-size: clamp(26px, calc(5*var(--vh)), 52px); }
+.fl .fq .qr { max-width: none; width: auto; height: 100%; aspect-ratio: 1; max-width: calc(88*var(--vw)); max-height: calc(88*var(--vw)); padding: 14px; }
+.fl .fq p { font-size: clamp(18px, calc(3*var(--vh)), 28px); font-weight: 600; }
+.fl .fq .pill { border-color: rgba(255, 255, 255, .5); }
+
+.fl .fnk { margin-top: 10px; }
+.fl .todo .lnk { font-size: 14px; }
+.flv .bkc { justify-self: start; align-self: flex-start; flex: none !important; margin: 6px 16px 0; }
+
+@media (max-width: 1000px) {
+  .fl .new .mkb { position: fixed; left: clamp(12px, calc(3*var(--vw)), 40px); right: clamp(12px, calc(3*var(--vw)), 40px); bottom: 12px; width: auto; z-index: 9; box-shadow: 0 0 0 12px var(--bg); }
+  .fl .prs { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 699px) {
+  .fl .cc.hand { grid-template-columns: minmax(0, 1fr); }
+  .fl .hb { padding: 4px 11px; }
+  .fl .hb span { display: none; }
+  .fl .me .nm { max-width: calc(30*var(--vw)); white-space: nowrap; }
+  .flv.old:has(.top.in .tabs button:nth-child(2)) { padding-bottom: 57px; }
+  .fl .stp .go { width: 100%; }
+}
+
+.fl .go:disabled { opacity: 1; background: color-mix(in srgb, var(--ink) 13%, var(--wall)); color: var(--mute); }
+.fl .bar2 .tabs { overflow-y: hidden; scrollbar-width: none; }
+.fl .prc .lnk { white-space: nowrap; flex: none; }
+.fl .guest .cvr { border-radius: 0; }
+
+.fl .top.sub .dn { flex: none; white-space: nowrap; }
+.fl .sr1 { flex: 1 1 100%; }
+.fl .sr1 button { flex: 1 0 auto; padding: 0 9px; }
+.flv .bkc { min-height: 44px; }
+.flv:has(.new) .tst0, .flv:has(.dv) .tst0, .flv:has(.ab) .tst0 { bottom: 150px; }
+/* The main button of a card is always in sight, however low the screen. */
+.flv .s-card-foot .s-big { position: sticky; bottom: 0; z-index: 2; }
+.flv .s-card .s-big:disabled { background: color-mix(in srgb, #fff 16%, var(--panel)); }
+@media (max-width: 699px) {
+  .flv:has(.ab) .tst0 { bottom: 210px; }
+  .fl .sr1 button { padding: 0 7px; font-size: 14px; }
+}
+
+/* A way back on the screens that belong to no event. */
+.fl .top.sub.only { min-height: 46px; }
+.fl .top.sub.only .back { min-height: 44px; }
+
+/* The card screens keep their dark stage in both grounds, and take the button colour chosen for the Studio. */
+.flv { --lit: #FFD54A; --press: #FFD54A; --press-ink: #0B1B2B; }
+.flv[data-btn=blue] { --lit: #8CC0EA; --press: #1B669E; --press-ink: #fff; }
+.flv[data-btn=green] { --lit: #7FD6A4; --press: #23775A; --press-ink: #fff; }
+.flv[data-btn=wine] { --lit: #F0A3B4; --press: #A03A54; --press-ink: #fff; }
+.flv .emb, .flv .emb0 { --sun: var(--lit); --sun-ink: #0B1B2B; --btn-ink: var(--onb); --panel: #0F2B42; }
+.flv .emb .s-big { background: var(--press); color: var(--press-ink); box-shadow: 0 0 0 1px rgba(255, 255, 255, .22); }
+.flv .emb .s-big::after { background: var(--press-ink); color: var(--press); }
+
+/* Older pop-ups inside the new Studio */
+.flv .emb0 .dots .pick, .flv .emb .dots .pick { container-type: normal; overflow: hidden; padding: 0; }
+.flv .emb0 dialog > .row, .flv .emb dialog > .row, .flv dialog > .row:has(> .txt) { flex-wrap: nowrap; align-items: flex-start; }
+.flv :is(.emb, .emb0) dialog > .row > .txt { flex: none; justify-content: center; min-width: 64px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 10px; font-weight: 600; text-decoration: none; }
+.flv .plan-cards > li > i { background: var(--btn); color: var(--onb); }
+/* On a wide screen the preview stays about the size a customer meets it. */
+.fl .pvw { width: 100%; max-width: 620px; justify-self: end; }
+@media (max-width: 1000px) { .fl .pvw { justify-self: stretch; } }
+/* The sign-out box sits outside the Studio's frame, so it takes the chosen colour from the page itself. */
+[data-press="blue"] dialog { --press-o: #1B669E; }
+[data-press="green"] dialog { --press-o: #23775A; }
+[data-press="wine"] dialog { --press-o: #A03A54; }
+:root:not([data-press=""])[data-press] dialog:not(.flv dialog) .go:not(.quiet) { background: var(--press-o); color: #fff; }
+dialog > .row:first-child > .txt { flex: none; justify-content: center; min-width: 64px; padding: 0 16px; border: 1px solid var(--edge, var(--line)); border-radius: 10px; font-weight: 600; text-decoration: none; }
+
+/* Making an event: the kind in one's own words, and a cover as large as the screen has room for. */
+.fl .kd2 { align-items: center; }
+.fl input.kdn[type=text] { width: auto; flex: 1 1 190px; max-width: 300px; min-height: 44px; padding: 0 13px; }
+.fl .new .pick { min-height: 44px; padding: 0; background: none; font-size: 14px; }
+.fl .new .pick, .fl .new .pick:hover { background: none; }
+.fl .new .pick { right: 4px; top: 0; isolation: isolate; padding: 0 12px; }
+.fl .new .pick::before { content: ""; position: absolute; inset: 7px 2px; z-index: -1; border-radius: 7px; background: rgba(9, 14, 20, .78); }
+.fl .new .pick:hover::before { background: #0B1118; }
+@media (min-width: 1001px) {
+  .fl .new .cs { align-self: start; }
+  .fl .new .cvr { width: min(100%, calc((calc(100*var(--dvh)) - 330px) * 1.6), 760px); }
+}
+@media (min-width: 1001px) and (max-height: 760px) {
+  /* The cover starts beside the way back instead of under it. */
+  .fl .new .cs { margin-top: -40px; }
+}
+
+/* Small phones. */
+.fl .hb i { flex: none; }
+@media (max-width: 359px) {
+  .fl .me .nm { display: none; }
+  .fl .bar2 .tabs button { margin-right: 8px; font-size: 14px; }
+}
+@media (max-width: 699px) { .flv .emb .bkc { margin-left: 16px; padding-left: 0; } }
+/* Brands stay on one line on a tablet. */
+@media (min-width: 700px) and (max-width: 1000px) { .fl .brh .seg { justify-self: stretch; } .fl .brh .seg button { padding: 0 6px; text-align: center; } }
+/* A phone on its side: nothing floats over the form, and the picture of the result is not squeezed in. */
+@media (max-width: 1000px) and (max-height: 500px) {
+  .fl .door .scene { display: none; }
+  .fl .new .mkb { position: static; width: 100%; box-shadow: none; }
+  .fl main.new { padding-bottom: 24px; }
+  .fl .snd { position: static; }
+}
+/* A phone with little height (a small one, or any with the browser's bars showing): the card's tray is kept low so the photos to choose from are seen. */
+@media (max-width: 699px) and (max-height: 760px) {
+  .flv .s-photos { padding-top: 8px; gap: 4px; }
+  .flv .s-groups header { margin-bottom: 2px; }
+  .flv .s-work:not(.styling) .s-card { grid-template-columns: 72px minmax(0, 1fr); gap: 8px 12px; padding: 10px 16px; border-radius: 18px 18px 0 0; }
+  .flv .s-work:not(.styling) .s-sheet { min-height: 0; }
+  .flv .s-card-head { font-size: 14px; }
+  .flv .s-card-head > span { white-space: nowrap; }
+  .flv .s-auto > div { padding: 4px 0 8px; font-size: 14px; }
+  .flv .s-work.styling { grid-template-rows: calc(26*var(--dvh)) minmax(0, 1fr); }
+  .flv .styling .s-card { padding: 8px; }
+  .flv .s-card-head .s-pill:not(.s-only) { padding: 0 9px; }
+  .flv .s-card-foot { grid-template-columns: auto minmax(0, 1fr); grid-auto-flow: dense; gap: 8px; }
+  .flv .s-card-foot > * { grid-column: 1 / -1; }
+  .flv .s-card .s-big { min-height: 50px; }
+  /* While automatic is off, its switch stands beside the button for the card's design. */
+  .flv .s-card-foot:has(#auto-cards:not(:checked)) > .s-frame:first-child { grid-column: 1; }
+  .flv .s-card-foot:has(#auto-cards:not(:checked)) > .s-frame:first-child > b,
+  .flv .s-card-foot:has(#auto-cards:not(:checked)) > .s-frame:first-child .icon { display: none; }
+  .flv .s-card-foot > .s-frame:first-child .s-pill { padding: 0 9px; }
+  .flv .s-card-foot > .s-auto:has(:not(:checked):is(input)) { grid-column: 2; padding: 0 9px; border-radius: 14px; }
+  .flv .s-auto small { display: none; }
+  .flv .s-auto { padding-block: 0; }
+  .flv .s-auto label { min-height: 44px; gap: 6px; font-size: 15px; }
+  .flv .stu .s-auto input { width: 42px; height: 28px; }
+  .flv .stu .s-auto input::after { top: 2px; left: 2px; }
+  .flv .stu .s-auto input:checked::after { translate: 14px 0; }
+  /* Automatic needs no button until there is something to press. */
+  .flv .s-card-foot:has(#auto-cards:checked) > .s-big:disabled { display: none; }
+}

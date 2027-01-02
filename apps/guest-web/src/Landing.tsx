@@ -50,6 +50,27 @@ const Phone = ({ kind }: { kind: Kind }) => (
   </div>
 );
 
+/** The album of the whole event as guests see it: the cover on top, the photos under it. */
+const Album = ({ kind }: { kind: Kind }) => {
+  const [a, b, c, cover] = photosOf(kind.id, [2, 3, 1, 4]);
+  return (
+    <div className="lp-phone lp-album" aria-hidden="true">
+      <div>
+        <p>
+          <img src={cover} alt="" />
+          <b>{kind.title}</b>
+          <small>{kind.date}</small>
+        </p>
+        <div>
+          {[a, b, c, cover].map((src) => (
+            <img key={src} src={src} alt="" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const Go = ({ href, onClick, children }: { href: string; onClick?: () => void; children: string }) => (
   <a className="lp-go" href={href} onClick={onClick}>
     {children}
@@ -69,11 +90,11 @@ function ScanMe() {
   return <canvas ref={canvas} role="img" aria-label="QR เปิดการ์ดตัวอย่าง" />;
 }
 
-/** What the numbers on the picture of the Studio point at. */
+/** The three ways to work. The numbers stand beside their tabs in the picture of the Studio. */
 const STEPS = [
-  { what: "รูปเข้ามาเอง", how: "ต่อกล้องหรือมือถือครั้งเดียว ถ่ายแล้วรูปขึ้นให้เลือก หรือใช้รูปที่มีอยู่ก็ได้" },
-  { what: "แต่งแล้วเห็นผลทันที", how: "เปลี่ยนแบบ สี โทน และข้อความข้างการ์ด หรือเปิดอัตโนมัติให้ทำเองทั้งงาน" },
-  { what: "กดสร้าง แล้วส่งได้เลย", how: "บันทึกลงเครื่อง ส่งรูปเข้า LINE หรือให้แขกสแกน QR โดยไม่ต้องลงแอป" },
+  { what: "Backdrop", how: "ถ่ายแล้วรูปขึ้นอัลบั้มทันที แขกเลือกเก็บเอง" },
+  { what: "บรรยากาศ", how: "ถ่ายไปเรื่อยๆ แล้วเลือกรูปที่จะปล่อยให้แขกเห็น" },
+  { what: "Photobooth", how: "เลือกรูปมาแต่งเป็นการ์ด หรือเปิดอัตโนมัติให้ทำเอง แล้วให้แขกสแกน QR" },
 ];
 
 const baht = (n: number) => `฿${n.toLocaleString("en-US")}`;
@@ -113,7 +134,7 @@ export const faqOf = (o: Offer) => [
   ["ไม่ใช่ช่างภาพ จะใช้เป็นไหม", "ใช้ได้ ตั้งชื่องาน ถ่ายรูป แตะเลือกรูปที่ชอบ แล้วบันทึกไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR อยากรู้ว่าง่ายแค่ไหน ลองทำการ์ดในหน้านี้ก่อนได้โดยไม่ต้องสมัคร"],
   ["ถ้ามีกล้อง ใช้กับรุ่นไหนได้บ้าง", "กล้องที่ส่งรูปเข้าโฟลเดอร์บนคอมได้ ไม่ว่าจะผ่านสาย Wi-Fi หรือโปรแกรมของกล้อง เปิด Phodee ด้วย Chrome หรือ Edge แล้วรูปใหม่จะขึ้นให้เอง"],
   ["พิมพ์รูปให้แขกได้ไหม", "ตอนนี้ยังสั่งพิมพ์จาก Phodee ไม่ได้ แต่บันทึกการ์ดเป็นรูป แล้วพิมพ์จากเครื่องพิมพ์ที่มีหรือส่งร้านอัดรูปได้"],
-  ["ใครเห็นรูปในงานบ้าง", "แขกที่มี QR หรือลิงก์จะเห็นการ์ดของตัวเองและการ์ดในอัลบั้มของงานนั้น คุณเลือกได้ว่าจะให้เห็นรูปทั้งหมดด้วยหรือไม่ Phodee ไม่สแกนใบหน้าแขก"],
+  ["ใครเห็นรูปในงานบ้าง", "แขกที่มี QR หรือลิงก์ของงานจะเห็นอัลบั้มของงานนั้น รูป Backdrop ขึ้นให้เห็นทันทีที่ถ่าย รูปบรรยากาศเห็นเฉพาะรูปที่คุณปล่อย เว้นแต่คุณเปิดปล่อยอัตโนมัติ ส่วน Photobooth เห็นเฉพาะการ์ดที่ทำแล้ว รูปไหนไม่อยากให้เห็น ซ่อนได้ Phodee ไม่สแกนใบหน้าแขก"],
   ["รูปเก็บไว้นานแค่ไหน", `งานฟรี ${o.trialDays} วัน Signature 30 วัน Brand และงานบริษัท 90 วัน เมื่อครบกำหนดรูปจะถูกลบเอง`],
   ["ใส่โลโก้ของเจ้าภาพได้ไหม", "ได้ ใส่โลโก้และเลือกสีของงานได้ตั้งแต่ตอนทดลอง ถ้าต้องการซ่อนชื่อ Phodee บนหน้าแขกด้วย ให้เลือกแพ็กเกจงานบริษัท"],
 ];
@@ -183,7 +204,7 @@ export function Landing() {
             <div className="lp-scene">
               <img src={`/landing/${kind.id}-1.jpg`} alt={`ภาพประกอบ ${kind.name}`} />
               <Card kind={kind} />
-              <Phone kind={kind} />
+              <Album kind={kind} />
             </div>
           </div>
         </section>
@@ -209,8 +230,8 @@ export function Landing() {
             </p>
             <div className="lp-studio">
               <picture>
-                <source media="(max-width: 699px)" srcSet="/landing/studio-phone.webp" width={720} height={1403} />
-                <img src="/landing/studio.webp" width={1600} height={925} alt="หน้าจอ Phodee Studio มีรูปจากงานให้เลือก การ์ดที่กำลังแต่ง และปุ่มสร้างการ์ด" loading="lazy" />
+                <source media="(max-width: 699px)" srcSet="/landing/studio-phone.webp" width={720} height={1440} />
+                <img src="/landing/studio.webp" width={1600} height={925} alt="หน้าจอ Phodee Studio สีเข้ม มีแท็บ Backdrop บรรยากาศ และ Photobooth รูปจากงานให้เลือก และการ์ดที่กำลังแต่ง" loading="lazy" />
               </picture>
               {STEPS.map((s, i) => (
                 <b key={s.what} aria-hidden="true">
@@ -229,6 +250,9 @@ export function Landing() {
                 </li>
               ))}
             </ol>
+            <p className="lp-team">
+              <span>เลือกแบบเดียวหรือทั้งสามแบบในงานเดียวก็ได้</span> <span>มีผู้ช่วยก็ให้สแกน QR เข้างานได้เลย ไม่ต้องสมัคร</span>
+            </p>
             <a className="lp-in lp-enter" href={START}>
               {inside ? "กลับเข้า Studio" : "เข้า Studio ฟรี"}
             </a>

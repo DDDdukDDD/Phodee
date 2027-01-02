@@ -465,7 +465,7 @@ test("the owner sets the studio name and booking link, and guests see the link",
   assert.equal((await owner("PATCH", "/admin/studio", { bookingUrl: "javascript:alert(1)" })).status, 400);
   assert.equal((await owner("PATCH", "/admin/studio", { name: "  " })).status, 400);
   const saved = (await owner("PATCH", "/admin/studio", { name: "Mint Studio", bookingUrl: "https://lin.ee/mint" })).data;
-  assert.deepEqual(saved, { name: "Mint Studio", bookingUrl: "https://lin.ee/mint" });
+  assert.deepEqual([saved.name, saved.bookingUrl], ["Mint Studio", "https://lin.ee/mint"]);
 
   await owner("POST", `/events/${a.id}/photos`, photoForm());
   const strip = (await owner("POST", `/events/${a.id}/strips`, stripForm())).data;

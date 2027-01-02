@@ -1,9 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { inkOn, PAPERS } from "../lib/papers";
-import { CLOUD_TEMPLATES, coloursOf, getCloudTemplate } from "../lib/templates";
+import { CLOUD_TEMPLATES, coloursOf, getCloudTemplate, type CloudTemplate } from "../lib/templates";
 import type { Photo } from "./api";
 import type { CardStyle } from "./cardStyle";
 import { CardChoices } from "./CardChoices";
+import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
 import { TonePicker } from "./Tools";
 
@@ -46,6 +47,11 @@ const KINDS = [
   ["tone", "โทนรูป"],
 ] as const;
 type Kind = (typeof KINDS)[number][0];
+const SHAPES: [string, (t: CloudTemplate) => boolean][] = [
+  ["แถบยาว", (t) => !t.plain && t.height > t.width * 2],
+  ["แนวตั้ง 4×6", (t) => !t.plain && t.height > t.width && t.height <= t.width * 2],
+  ["แนวนอน 6×4 และไม่มีกรอบ", (t) => Boolean(t.plain) || t.width >= t.height],
+];
 /** Kept while the screen is turned or automatic mode puts the tools away. */
 let lastKind: Kind = "frame";
 
@@ -80,6 +86,12 @@ export function QuickStyle(props: {
     const on = box?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (box && on) box.scrollTo({ left: on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
   }, [template.id, picking]);
+  const [all, setAll] = useState(false);
+  const choices = {
+    value: template.id,
+    photos: photos.length ? photos : props.examples,
+    look: { paper, fit, filter: tone, branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo } },
+  };
   const kinds = KINDS.filter(([k]) => k !== "paper" || !template.plain);
   const kind = kinds.some(([k]) => k === picking) ? picking : "frame";
 
@@ -99,24 +111,42 @@ export function QuickStyle(props: {
               <button type="button" aria-label="แบบก่อนหน้า" title="แบบก่อนหน้า" onClick={() => step(-1)}>
                 ‹
               </button>
-              <b role="status">{template.name}</b>
+              <button type="button" className="s-all" aria-haspopup="dialog" onClick={() => setAll(true)}>
+                <b role="status">{template.name}</b>
+                <span>ดูทั้ง {CLOUD_TEMPLATES.length} แบบ</span>
+              </button>
               <button type="button" aria-label="แบบถัดไป" title="แบบถัดไป" onClick={() => step(1)}>
                 ›
               </button>
             </div>
             <div className="s-row" ref={row}>
-              <CardChoices
-                value={template.id}
-                onChange={(templateId) => onChange({ templateId })}
-                photos={photos.length ? photos : props.examples}
-                look={{ paper, fit, filter: tone, branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo } }}
-              />
+              <CardChoices {...choices} height={240} onChange={(templateId) => onChange({ templateId })} />
             </div>
           </>
         )}
         {kind === "paper" && <PaperDots style={style} accent={props.accent} onChange={onChange} />}
         {kind === "tone" && <TonePicker photo={(picked[0] || sample)?.thumbUrl || props.examples[0]?.src} value={style.tone} onChange={(t) => onChange({ tone: t })} />}
       </div>
+      {all && (
+        <Dialog title="เลือกแบบการ์ด" onClose={() => setAll(false)}>
+          <div className="s-every">
+            {SHAPES.map(([name, only]) => (
+              <section key={name}>
+                <h3>{name}</h3>
+                <CardChoices
+                  {...choices}
+                  only={only}
+                  height={280}
+                  onChange={(templateId) => {
+                    onChange({ templateId });
+                    setAll(false);
+                  }}
+                />
+              </section>
+            ))}
+          </div>
+        </Dialog>
+      )}
       <div className="s-more">
         {!template.plain && (
           <button type="button" className="s-pill" onClick={() => props.onOpen("text")}>

@@ -8,6 +8,7 @@ import { applyTheme, readTheme } from "./lib/theme";
 // Guests download only the guest pages; the team tools load on their own routes.
 const StudioPage = lazy(() => import("./studio/StudioPage").then((m) => ({ default: m.StudioPage })));
 const JoinPage = lazy(() => import("./studio/JoinPage").then((m) => ({ default: m.JoinPage })));
+const CrewPage = lazy(() => import("./studio/flow/CrewPage").then((m) => ({ default: m.CrewPage })));
 const PhonePage = lazy(() => import("./studio/PhonePage").then((m) => ({ default: m.PhonePage })));
 const StartPage = lazy(() => import("./StartPage").then((m) => ({ default: m.StartPage })));
 const LegalPage = lazy(() => import("./LegalPage").then((m) => ({ default: m.LegalPage })));
@@ -40,6 +41,8 @@ export default function App() {
   if (/^\/(studio|admin)(\/|$)/.test(path)) return <Suspense fallback={null}><StudioPage /></Suspense>;
   const invite = path.match(/^\/join\/([^/]+)/)?.[1];
   if (invite) return <Suspense fallback={null}><JoinPage invite={invite} /></Suspense>;
+  const crew = path.match(/^\/crew\/([a-f0-9]{24})/)?.[1];
+  if (crew) return <Suspense fallback={null}><CrewPage code={crew} /></Suspense>;
   if (/^\/phone(\/|$)/.test(path)) return <Suspense fallback={null}><PhonePage /></Suspense>;
   if (/^\/start(\/|$)/.test(path)) return <Suspense fallback={null}><StartPage /></Suspense>;
 

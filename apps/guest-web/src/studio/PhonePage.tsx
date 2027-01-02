@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { Door } from "./SignIn";
-import { openAt } from "./tab";
 
 /** Where a phone lands after scanning the QR on the computer: signs it in, then straight to taking photos. */
 export function PhonePage() {
@@ -12,13 +11,12 @@ export function PhonePage() {
     // The code works once, so it is sent once.
     if (begun.current) return;
     begun.current = true;
-    const code = window.location.hash.slice(1);
+    const [code, duty = ""] = window.location.hash.slice(1).split(".");
     // The code is spent now; it need not stay in the address bar or the history.
     window.history.replaceState(null, "", "/phone");
     api("/auth/phone", "POST", { code })
       .then((d) => {
-        openAt("setup", d.eventId);
-        window.location.replace("/studio");
+        window.location.replace(`/studio#e/${d.eventId}/${/^[a-z]+$/.test(duty) ? duty : "team"}`);
       })
       .catch((err) => setError((err as Error).message));
   }, []);

@@ -11,7 +11,11 @@ export interface Session {
   needsSetup: boolean;
   /** The person who runs Phodee, who opens events after payment. */
   admin?: boolean;
+  /** A team photographer: one event, one duty. */
+  member?: { id: string; name: string; eventId: string; duty: Duty } | null;
+  logoUrl?: string | null;
 }
+export type Duty = "backdrop" | "roam" | "booth";
 /** The studio whose PINs are kept in Cloudflare; the print laptop belongs to it. */
 export const MAIN_STUDIO = "studio-default";
 
@@ -51,9 +55,31 @@ export interface StudioEvent {
   /** The package asked for and not opened yet. */
   askedPlan?: Plan | null;
   kind?: EventKind;
+  /** The kind in the studio's own words, when it is "other". */
+  kindName?: string;
   cardStyle?: KeptStyle | null;
+  /** When each part of the day starts, when photos are filed by time. */
+  folderTimes?: Record<string, string>;
+  /** What this event has. Empty for events made before duties existed. */
+  duties?: Duty[];
+  /** Candid photos go to the guests without waiting to be chosen. */
+  roamAuto?: boolean;
+  deliveredAt?: string | null;
+  coverText?: CoverText | null;
+  /** Sent to the customer with the album; guests never see them. */
+  links?: { full: string; video: string };
   /** Cards a guest has opened at least once. */
   scannedCount?: number;
+}
+
+export interface CoverText {
+  words: string;
+  font: "plain" | "hand" | "grand" | "classic" | "cute";
+  color: string;
+  size: number;
+  x: number;
+  y: number;
+  shift: number;
 }
 
 /** The look of an event's cards as the server keeps it; `at` tells a newer one from an older. */
@@ -106,6 +132,11 @@ export interface Photo {
   createdAt?: string;
   /** Already on a card. */
   made?: boolean;
+  duty?: Duty | "device" | "";
+  /** The team photographer who took it; empty for the owner. */
+  by?: string;
+  state?: "wait" | "out" | "hidden";
+  takenAt?: string;
 }
 
 export interface Strip {

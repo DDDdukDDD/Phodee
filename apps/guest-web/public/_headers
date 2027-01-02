@@ -18,6 +18,8 @@
   X-Robots-Tag: noindex
 /join/*
   X-Robots-Tag: noindex
+/crew/*
+  X-Robots-Tag: noindex
 /phone
   X-Robots-Tag: noindex
 /phone/*

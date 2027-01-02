@@ -46,6 +46,7 @@ export interface AdminContext extends AccountContext {
   own: string;
   openEvent: (eventId: string, plan: string) => Promise<boolean>;
   /** Deletes one event with its files. */
+  removeFile: (key: string) => Promise<unknown>;
   removeEvent: (eventId: string) => Promise<void>;
   syncAlbum: (eventId: string) => Promise<void>;
   quotaBytes: number;
@@ -166,10 +167,12 @@ export async function adminRoutes(c: AdminContext): Promise<Response | null> {
       if (next) await c.removeEvent(next.id);
       const left = await db.prepare(`SELECT COUNT(*) AS n FROM events WHERE studio_id = ?`).bind(user.studio_id).first<{ n: number }>();
       if (Number(left?.n || 0) > 0) return json({ left: Number(left!.n) });
-      for (const table of ["plan_requests", "phone_links", "sessions"]) await db.prepare(`DELETE FROM ${table} WHERE studio_id = ?`).bind(user.studio_id).run();
+      for (const table of ["plan_requests", "phone_links", "sessions", "event_people", "event_invites"]) await db.prepare(`DELETE FROM ${table} WHERE studio_id = ?`).bind(user.studio_id).run();
       await db.prepare(`DELETE FROM devices WHERE user_id = ?`).bind(user.id).run();
       await db.prepare(`DELETE FROM login_codes WHERE email = ?`).bind(user.email).run();
       await db.prepare(`DELETE FROM auth_attempts WHERE ip = ? OR instr(ip, ?) > 0`).bind(`code:${user.email}`, user.studio_id).run();
+      const mark = await db.prepare(`SELECT mark_key FROM studios WHERE id = ?`).bind(user.studio_id).first<{ mark_key: string }>();
+      if (mark?.mark_key) await c.removeFile(mark.mark_key);
       await db.prepare(`DELETE FROM studios WHERE id = ?`).bind(user.studio_id).run();
       await db.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id).run();
       await note(db, "ลบบัญชีแล้ว", user.studio_id);

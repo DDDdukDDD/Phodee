@@ -22,7 +22,10 @@ export function EventForm({
   onClose,
   onSaved,
   onDelete,
+  cardsOnly,
 }: {
+  /** The name, day and keeping are changed on the event's own page. */
+  cardsOnly?: boolean;
   event: StudioEvent | null;
   studioName: string;
   onClose: () => void;
@@ -124,8 +127,9 @@ export function EventForm({
   };
 
   return (
-    <Dialog title={event ? "แก้ไขงาน" : "สร้างงาน"} onClose={onClose}>
+    <Dialog title={cardsOnly ? "แบบการ์ด โลโก้ และสี" : event ? "แก้ไขงาน" : "สร้างงาน"} onClose={onClose}>
       <form onSubmit={save}>
+        {!cardsOnly && <>
         <label className="field">
           ชื่องาน
           <input {...text("name", 80)} required={!unnamed} placeholder="เช่น วันเกิดมะลิ หรือ มิ้นท์ & ต้น" />
@@ -183,6 +187,8 @@ export function EventForm({
             {!f.dateText.trim() && " ใส่วันที่งานเพื่อให้นับจากวันงาน"}
           </p>
         )}
+        </>}
+        {!event?.duties?.length && <>
         <label className="field">
           แขกเห็นรูปไหนในอัลบั้ม
           <select
@@ -203,6 +209,7 @@ export function EventForm({
             <p className="small mute">รูปใหม่จะไม่ขึ้นเองแล้ว ส่วนรูปที่ขึ้นไปก่อนหน้านี้ แขกยังเห็นอยู่</p>
           )
         )}
+        </>}
         <label className="field">
           ข้อความขอบคุณบนการ์ด
           <input {...text("footerText", 100)} />

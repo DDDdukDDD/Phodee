@@ -117,6 +117,17 @@ async function startSession(c: AccountContext, role: "owner" | "staff", studioId
   return { "Set-Cookie": c.sessionCookie(token, ttl) };
 }
 
+/** A team photographer, in one event for one duty. Long enough for a wedding that starts at dawn and ends after midnight. */
+export async function crewSession(c: AccountContext, studioId: string, personId: string) {
+  const token = hex(32);
+  const ttl = 3 * HELPER_SEC;
+  await c.db
+    .prepare(`INSERT INTO sessions (token_hash, role, studio_id, expires_at, created_at, person_id) VALUES (?, 'staff', ?, ?, ?, ?)`)
+    .bind(await sha(token), studioId, now() + ttl, iso(), personId)
+    .run();
+  return { "Set-Cookie": c.sessionCookie(token, ttl) };
+}
+
 const DEVICE = "phodee_device";
 const cookieOf = (c: AccountContext, name: string) => c.request.headers.get("cookie")?.match(new RegExp(`(?:^|;\\s*)${name}=([a-f0-9]{64})(?:;|$)`))?.[1] || "";
 

@@ -9,5 +9,6 @@
 /admin /app 200
 /admin/* /app 200
 /join/* /app 200
+/crew/* /app 200
 /phone /app 200
 /start /app 200

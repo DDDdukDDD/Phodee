@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCard } from "../lib/canvasComposer";
 import { getCloudTemplate } from "../lib/templates";
 import { AddPhotos, handheld } from "./AddPhotos";
@@ -88,6 +88,13 @@ export function WorkPane(props: {
   onAuto: (state: "off" | "waiting" | "ready") => void;
   onEventChanged: () => Promise<void>;
   onSetup: () => void;
+  /** Stands in for the event's name and buttons above the photos: the Studio's own header says those. */
+  bar?: (auto: boolean) => ReactNode;
+  /** Said in place of the usual words when there are no photos. */
+  empty?: ReactNode;
+  /** False while photos from elsewhere are listed. Cards make themselves from new shots only, so `onNeedNew` is asked first. */
+  autoOk?: boolean;
+  onNeedNew?: () => void;
   /** Opens the packages screen, for the owner. */
   onPlans?: () => void;
   /** An event to play with: nothing in it is kept, and `sendTo` lends its QR when there is an event to lend it. */
@@ -286,6 +293,13 @@ export function WorkPane(props: {
   };
 
   const auto = useAuto({ eventId: event.id, photos: photos.items, need, ready: props.active && !styling && !moving && !removing && !dividing, refresh: photos.refresh, onSet: choose, onMake: send });
+  /** Turned on while other photos were listed: starts once the new shots are in, so none of the old ones counts as new. */
+  const [wanted, setWanted] = useState(false);
+  useEffect(() => {
+    if (!wanted || props.autoOk === false || !photos.loaded) return;
+    setWanted(false);
+    void auto.start();
+  }, [wanted, props.autoOk, photos.loaded]);
   // While cards make themselves the design stays put, so a stray press cannot change it between guests.
   const quick = beside && (!auto.on || auto.held);
   const examples = useMemo(() => samplesFor(event.kind).map((s) => ({ src: s.thumb })), [event.kind]);
@@ -388,7 +402,8 @@ export function WorkPane(props: {
         />
       ) : (
         <section className="s-photos" aria-label="รูปจากงาน">
-          <div className="s-head">
+          {props.bar?.(auto.on)}
+          <div className="s-head" hidden={Boolean(props.bar)}>
             <div>
               <h1>{event.name}</h1>
               <p className="s-live" role="status">
@@ -475,7 +490,7 @@ export function WorkPane(props: {
             camera.trouble && !full && <Notice title="กล้องมีปัญหา" text={camera.trouble} action="ตั้งค่ากล้อง" onAction={props.onSetup} />
           )}
 
-          {(event.folders.length > 0 || dividing) && (
+          {!props.bar && (event.folders.length > 0 || dividing) && (
             <Sections
               key={dividing ? "adding" : "shown"}
               adding={dividing}
@@ -562,7 +577,9 @@ export function WorkPane(props: {
 
           {photos.loaded && photos.items.length === 0 && (
             <div className="s-none">
-              {look.q.trim() ? (
+              {props.empty ? (
+                props.empty
+              ) : look.q.trim() ? (
                 <p className="mute">ไม่พบชื่อไฟล์นี้</p>
               ) : (
                 <>
@@ -578,7 +595,7 @@ export function WorkPane(props: {
             </div>
           )}
           <LoadMore next={photos.next} onMore={photos.loadMore} />
-          {(uploads.progress || uploads.failed.length > 0) && (
+          {!props.bar && (uploads.progress || uploads.failed.length > 0) && (
             <div className="s-sending">
               {uploads.progress && <Progress label="กำลังเพิ่มรูป อย่าเพิ่งปิดหน้านี้" {...uploads.progress} />}
               {uploads.failed.length > 0 && (
@@ -669,10 +686,13 @@ export function WorkPane(props: {
                     id="auto-cards"
                     type="checkbox"
                     role="switch"
-                    checked={auto.on}
+                    checked={auto.on || wanted}
                     onChange={(e) => {
                       choose([]);
-                      if (e.target.checked) void auto.start();
+                      if (e.target.checked && props.autoOk === false) {
+                        setWanted(true);
+                        props.onNeedNew?.();
+                      } else if (e.target.checked) void auto.start();
                       else auto.stop();
                     }}
                   />
