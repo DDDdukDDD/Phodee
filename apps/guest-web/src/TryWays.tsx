@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { TryCard, type Kind } from "./TryCard";
 import "./try-ways.css";
 
@@ -102,6 +102,12 @@ function Roam({ kind }: { kind: Kind }) {
 export function TryWays(props: Parameters<typeof TryCard>[0]) {
   const { kind } = props;
   const [way, setWay] = useState<(typeof WAYS)[number][0]>("backdrop");
+  // Back from the example card, or from a card someone shared: straight to the cards.
+  useEffect(() => {
+    if (window.location.hash !== "#card") return;
+    setWay("booth");
+    document.getElementById("make")?.scrollIntoView({ behavior: "instant" });
+  }, []);
   return (
     <section id="make" className="lp-make lp-rise">
       <div className="lp-wrap">

@@ -11,7 +11,7 @@ import { AllFeatures } from "../AllFeatures";
 
 type Paid = Exclude<Plan, "trial" | "first">;
 
-export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per: string; days: number; points: string[] }[] = [
+export const PLANS: { id: Paid; name: string; price: number; per: string; days: number; points: string[] }[] = [
   {
     id: "signature",
     name: "Signature",
@@ -26,7 +26,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     price: PRICE.brand,
     per: "ต่องาน",
     days: 90,
-    points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง", "ปุ่มจองคิวคุณ บนหน้าที่แขกรับรูป", "อัลบั้มเก็บ 90 วัน"],
+    points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง", "หน้าแขกไม่มีชื่อ Phodee", "ปุ่มจองคิวคุณ บนหน้าที่แขกรับรูป", "อัลบั้มเก็บ 90 วัน"],
   },
   {
     id: "pack",
@@ -36,18 +36,9 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     days: 90,
     points: [`ใช้ได้ ${PACK} งานภายใน 12 เดือน`, "เหมือน Brand ทุกงาน", `ประหยัด ${PACK_SAVES}`, "เหมาะกับคนที่จัดงานบ่อย"],
   },
-  {
-    id: "company",
-    name: "งานบริษัท",
-    price: PRICE.company,
-    from: true,
-    per: "ต่องาน",
-    days: 90,
-    points: ["ทุกอย่างใน Brand", "การ์ดและหน้าแขกไม่มีชื่อ Phodee", "ใส่โลโก้และสีของบริษัท", "อัลบั้มเก็บ 90 วัน"],
-  },
 ];
 
-export const planName = (p?: Plan) => p === "first" ? "งานแรกฟรี" : (p === "trial" || !p ? "ทดลองฟรี" : PLANS.find((x) => x.id === p)?.name || p);
+export const planName = (p?: Plan) => p === "first" ? "งานแรกฟรี" : (p === "trial" || !p ? "ทดลองฟรี" : p === "company" ? "งานบริษัท" : PLANS.find((x) => x.id === p)?.name || p);
 
 export function PlansPane(props: {
   event: StudioEvent | null;
@@ -139,7 +130,6 @@ export function PlansPane(props: {
               {p.id === "brand" && <i>แนะนำ</i>}
               <h2>{p.name}</h2>
               <p className="price">
-                {p.from && <small>เริ่ม </small>}
                 {baht(p.price)}
                 <small> {p.per}</small>
               </p>
@@ -211,7 +201,7 @@ export function PlansPane(props: {
             }}
           >
             <p>
-              ยอดชำระ <b>{buying.from && "เริ่ม "}{baht(buying.price)}</b> · อัลบั้มเก็บ {buying.days} วันหลังวันงาน
+              ยอดชำระ <b>{baht(buying.price)}</b> · อัลบั้มเก็บ {buying.days} วันหลังวันงาน
             </p>
             <ol className="how">
               <li>ส่งคำขอ ตอนนี้ยังไม่ต้องจ่าย</li>

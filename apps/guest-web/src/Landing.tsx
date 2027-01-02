@@ -1,5 +1,5 @@
 import { StudioLook } from "./StudioLook";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AllFeatures } from "./AllFeatures";
 import { Features } from "./Features";
 import type { Kind } from "./TryCard";
@@ -13,7 +13,6 @@ import { useOffer } from "./lib/useOffer";
 import "./landing.css";
 
 const START = "/studio";
-const SAMPLE_CARD = "/p/sample";
 
 /** One example for each kind of event. Photos are illustrations, not customers' events. */
 const KINDS: Kind[] = [
@@ -39,15 +38,28 @@ const Card = ({ kind, photos = photosOf(kind.id) }: { kind: Pick<Kind, "id" | "t
   </div>
 );
 
-/** The guest's page on a phone, as a picture. */
-const Phone = ({ kind }: { kind: Kind }) => (
-  <div className="lp-phone" aria-hidden="true">
+/** The foot of a guest's album: the studio's own name, and the ways to reach it. The studio is made up. */
+const Yours = () => (
+  <div className="lp-phone lp-album lp-yours" aria-hidden="true">
     <div>
-      <b>{kind.title}</b>
-      <div className="lp-wall">
-        <Card kind={kind} />
+      <p>
+        <img src="/landing/wedding-4.jpg" alt="" loading="lazy" />
+        <b>{KINDS[0].title}</b>
+        <small>{KINDS[0].date}</small>
+      </p>
+      <div>
+        {photosOf("wedding", [2, 3]).map((src) => (
+          <img key={src} src={src} alt="" loading="lazy" />
+        ))}
       </div>
-      <span>บันทึกรูป</span>
+      <span>จองคิวกับ แสงดี สตูดิโอ</span>
+      <footer>
+        <i>ส</i>
+        <div>
+          <b>แสงดี สตูดิโอ</b>
+          <small>LINE</small> <small>โทร</small>
+        </div>
+      </footer>
     </div>
   </div>
 );
@@ -80,18 +92,6 @@ const Go = ({ href, onClick, children }: { href: string; onClick?: () => void; c
   </a>
 );
 
-function ScanMe() {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    // openExternalBrowser: LINE's own scanner would otherwise keep the page inside LINE, where saving fails.
-    const link = `${window.location.origin}${SAMPLE_CARD}?openExternalBrowser=1`;
-    void import("qrcode").then(({ default: QRCode }) => {
-      if (canvas.current) void QRCode.toCanvas(canvas.current, link, { width: 400, margin: 2, color: { dark: "#0B1B2B", light: "#FFFFFF" } });
-    });
-  }, []);
-  return <canvas ref={canvas} role="img" aria-label="QR เปิดการ์ดตัวอย่าง" />;
-}
-
 /** The three ways to work. The numbers stand beside their tabs in the picture of the Studio. */
 const STEPS = [
   { what: "Backdrop", how: "ถ่ายแล้วรูปขึ้นอัลบั้มทันที แขกเลือกเก็บเอง" },
@@ -123,13 +123,14 @@ export const plansOf = (o: Offer) => [
         go: "ลองใช้ฟรี",
       },
   { name: "Signature", price: baht(PRICE.signature), per: "ต่องาน", points: ["รูปและแขกไม่จำกัด", "แต่งรูป และตั้งโทนทั้งงาน", "การ์ด 16 แบบ ใส่โลโก้และสีของงาน", "ต่อกล้อง ช่างหลายคนในงานเดียว", "ทำการ์ดพร้อม QR ให้อัตโนมัติ", "การ์ดมีแค่ชื่อของคุณหรือร้าน", "อัลบั้มเก็บ 30 วัน"] },
-  { name: "Brand", price: baht(PRICE.brand), per: "ต่องาน", points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง ไฟล์ .cube", "ปุ่มจองคิวคุณ บนหน้าที่แขกรับรูป", "อัลบั้มเก็บ 90 วัน นานกว่า 3 เท่า"], main: true },
+  { name: "Brand", price: baht(PRICE.brand), per: "ต่องาน", points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง ไฟล์ .cube", "หน้าแขกไม่มีชื่อ Phodee", "ปุ่มจองคิวคุณ บนหน้าที่แขกรับรูป", "อัลบั้มเก็บ 90 วัน นานกว่า 3 เท่า"], main: true },
 ];
 
 export const faqOf = (o: Offer) => [
   ...(o.firstFree
     ? [["ใช้ฟรีกับงานจริงได้ไหม", `ได้ งานแรกของทุกบัญชีฟรี ${o.firstPhotos} รูป ใช้กับงานจริงได้เลย การ์ดมีแค่ชื่อ Phodee เล็กๆ ที่ขอบล่าง ถ้าวันงานถ่ายเกินก็ไม่หยุดกลางคัน งานต่อไปลองฟรีได้ ${o.trialPhotos} รูป แล้วค่อยเลือกว่าจะเปิดงานจริงไหม`]]
     : []),
+  ["มี Studio อยู่แล้ว ต้องเปลี่ยนมาใช้ชื่อ Phodee ไหม", "ไม่ต้อง ใช้ชื่อและโลโก้ร้านเดิมได้เลย แขกเห็นชื่อร้านคุณและติดต่อคุณได้ตรง แพ็กเกจ Signature มีคำว่า ทำด้วย Phodee ตัวเล็กๆ ท้ายหน้า ส่วน Brand ไม่มี ลิงก์และ QR เปิดผ่าน www.phodee.com ทุกแพ็กเกจ"],
   ["ใช้มือถือหรือ iPad ถ่ายได้ไหม", "ได้ เข้า Studio แล้วถ่ายหรือเลือกรูปส่งได้เลย เหมาะกับผู้ช่วย หรือเป็นเครื่องสำรองในวันงาน"],
   ["ไม่เก่งคอม จะใช้เป็นไหม", "ใช้ได้ ตั้งชื่องาน เลือกยี่ห้อกล้อง แล้วทำตามที่บอกทีละขั้น ก่อนวันงานมีโหมดซ้อมให้เช็กกล้อง เน็ต และ QR จนมั่นใจ"],
   ["ลูกค้าได้ไฟล์เต็มไหม", "รูปในอัลบั้มย่อด้านยาวเหลือไม่เกิน 2,400 พิกเซล เพื่อให้ถึงแขกเร็ว ไฟล์เต็มยังอยู่กับคุณ ถ้าจะส่งด้วย อัปขึ้น Google Drive หรือ OneDrive แล้ววางลิงก์ในหน้าส่งงาน ลูกค้าได้ครบในลิงก์เดียว"],
@@ -137,8 +138,8 @@ export const faqOf = (o: Offer) => [
   ["พิมพ์รูปให้แขกได้ไหม", "ตอนนี้ยังสั่งพิมพ์จาก Phodee ไม่ได้ แต่บันทึกการ์ดเป็นรูป แล้วพิมพ์จากเครื่องพิมพ์ที่มีหรือส่งร้านอัดรูปได้"],
   ["ใครเห็นรูปในงานบ้าง", "แขกที่มี QR หรือลิงก์ของงานจะเห็นอัลบั้มของงานนั้น รูป Backdrop ขึ้นให้เห็นทันทีที่ถ่าย รูปบรรยากาศเห็นเฉพาะรูปที่คุณปล่อย เว้นแต่คุณเปิดปล่อยอัตโนมัติ ส่วน Photobooth เห็นเฉพาะการ์ดที่ทำแล้ว รูปไหนไม่อยากให้เห็น ซ่อนได้ "],
   ["ค้นหาด้วยใบหน้าทำงานอย่างไร", "ปกติปิดไว้ ช่างภาพเปิดเองเป็นงานๆ เมื่อเปิดแล้ว แขกถ่ายหน้าตัวเองเพื่อหารูปของตัวเองในอัลบั้ม รูปที่แขกถ่ายไม่ถูกส่งออกจากเครื่อง ระบบจำใบหน้าในงานเป็นตัวเลข ไม่มีชื่อ และลบเองใน 7 วันหลังรูปสุดท้าย แขกที่ไม่อยากให้ค้นหากดเอาหน้าตัวเองออกได้"],
-  ["รูปเก็บไว้นานแค่ไหน", `งานฟรี ${o.trialDays} วัน Signature 30 วัน Brand เหมา ${PACK} งาน และงานบริษัท 90 วัน เมื่อครบกำหนดรูปจะถูกลบเอง`],
-  ["ใส่โลโก้ของเจ้าภาพได้ไหม", "ได้ ใส่โลโก้และเลือกสีของงานได้ตั้งแต่ตอนทดลอง ถ้าต้องการซ่อนชื่อ Phodee บนหน้าแขกด้วย ให้เลือกแพ็กเกจงานบริษัท"],
+  ["รูปเก็บไว้นานแค่ไหน", `งานฟรี ${o.trialDays} วัน Signature 30 วัน Brand และเหมา ${PACK} งาน 90 วัน เมื่อครบกำหนดรูปจะถูกลบเอง`],
+  ["ใส่โลโก้ของเจ้าภาพได้ไหม", "ได้ ใส่โลโก้และเลือกสีของงานได้ตั้งแต่ตอนทดลอง"],
 ];
 
 export function Landing() {
@@ -172,7 +173,6 @@ export function Landing() {
           <a className="wide" href="#make">ลองเล่น</a>
           <a className="wide" href="#features">ฟีเจอร์</a>
           <a className="wide" href="#how">วิธีทำงาน</a>
-          <a className="wide" href="#try">ลองสแกน QR</a>
           <a href="#price">ราคา</a>
           <a className="wide" href="#faq">คำถาม</a>
           <a className="lp-in" href={START}>{inside ? "กลับเข้า Studio" : "เข้า Studio"}</a>
@@ -190,6 +190,7 @@ export function Landing() {
             </h1>
             <p className="lp-sub">
               <span>รูปถึงมือแขกตั้งแต่ในงาน แต่งโทนให้ทุกรูป</span> <span>แล้วส่งงานลูกค้าด้วย<b>ลิงก์เดียว</b></span>
+              <span className="lp-easy">เปิดบนเว็บได้เลย ไม่ต้องลงโปรแกรม</span>
             </p>
             {/* The first thing to do changes this picture, and the card below, without leaving the page. */}
             <div className="lp-start">
@@ -231,7 +232,7 @@ export function Landing() {
               <span>ทุกอย่างทำในที่เดียว</span> <span>Phodee Studio</span>
             </h2>
             <p className="lp-sub">
-              <span>เปิดบนเว็บได้เลย ไม่ต้องลงโปรแกรม</span> <span>ใช้ได้ทั้งคอม มือถือ และ iPad</span>
+              ใช้ได้ทั้งคอม มือถือ และ iPad
             </p>
             {/* The years and jobs are the photographer's, not events done with Phodee. */}
             <p className="lp-proof">
@@ -255,30 +256,29 @@ export function Landing() {
           </div>
         </section>
 
-        <section id="try" className="lp-try">
+        {/* A photographer with a name of their own asks why they should work under another: they do not. */}
+        <section id="yours" className="lp-try">
           <div className="lp-wrap lp-two">
             <div>
-              <h2 className="lp-far">ลองสแกน QR ดู</h2>
-              <h2 className="lp-near">ลองเปิดการ์ดดู</h2>
-              <div className="lp-scan">
-                <p className="lp-sub">
-                  เปิดกล้องมือถือแล้วสแกน QR นี้ <span>จะเห็นหน้าเดียวกับที่แขกของคุณเห็น</span>
-                </p>
-                <ScanMe />
-                <p>
-                  อ่านหน้านี้บนมือถืออยู่?
-                  <a href={SAMPLE_CARD}>เปิดการ์ดตัวอย่าง</a>
-                </p>
-              </div>
-              {/* On a phone there is nothing to scan with, so the card opens with a tap. */}
-              <div className="lp-tap">
-                <p className="lp-sub">
-                  แตะเพื่อเปิดการ์ดตัวอย่าง <span>นี่คือหน้าที่แขกของคุณจะเห็น</span>
-                </p>
-                <Go href={SAMPLE_CARD}>เปิดการ์ดตัวอย่าง</Go>
-              </div>
+              <h2>
+                <span>Studio ของคุณ</span> <span>ในชื่อของคุณ</span>
+              </h2>
+              <p className="lp-sub">
+                <span>มีร้านอยู่แล้วก็ใช้ชื่อเดิมได้เลย</span> <span>Phodee เป็นแค่เครื่องมือหลังร้าน</span>
+              </p>
+              <ul className="lp-own-name">
+                <li>
+                  <b>ชื่อและโลโก้ร้านคุณ</b> แขกเห็นในอัลบั้มทุกงาน
+                </li>
+                <li>
+                  <b>LINE และเบอร์โทรของคุณ</b> แขกกดติดต่อคุณได้ตรง
+                </li>
+                <li>
+                  <b>ปุ่มจองคิวของคุณ <em>Brand</em></b> งานต่อไปมาหาคุณเอง
+                </li>
+              </ul>
             </div>
-            <Phone kind={KINDS[0]} />
+            <Yours />
           </div>
         </section>
 
@@ -288,7 +288,7 @@ export function Landing() {
               <span>งานแบบที่คุณรับ</span> <span>ใช้ได้เลย</span>
             </h2>
             <p className="lp-sub">
-              ใช้กล้องเดิม ถ่ายแบบเดิม <span>ไม่ต้องเก่งคอม</span>
+              ใช้กล้องเดิม ถ่ายแบบเดิม <span>ที่เหลือเราช่วย</span>
             </p>
             <ul className="lp-people">
               {PEOPLE.map((p) => (
@@ -335,12 +335,6 @@ export function Landing() {
                 </b>
                 ได้ Brand ทุกงานในราคา Signature ตกงานละ {PACK_EACH} ประหยัด {PACK_SAVES} ใช้ได้ภายใน 12 เดือน
               </li>
-              <li>
-                <b>
-                  งานบริษัท <i>เริ่ม {baht(PRICE.company)}</i>
-                </b>
-                ทุกอย่างใน Brand ใส่โลโก้และสีของบริษัท และไม่มีชื่อ Phodee บนหน้าแขก
-              </li>
             </ul>
             <AllFeatures />
           </div>
@@ -365,7 +359,7 @@ export function Landing() {
                 <span>งานถัดไปของคุณ</span> <span>ให้เราช่วยอีกแรง</span>
               </h2>
               <p className="lp-sub">
-                {offer.line ? "มีคำถามหรือเป็นงานบริษัท ทัก LINE ได้เลย" : "เปิด Studio บนเว็บ สร้างงานแรกได้ในไม่กี่นาที"}
+                {offer.line ? "มีคำถาม ทัก LINE ได้เลย" : "เปิด Studio บนเว็บ สร้างงานแรกได้ในไม่กี่นาที"}
               </p>
             </div>
             <div className="lp-both">

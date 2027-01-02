@@ -25,7 +25,8 @@ export const PAID_PLANS: Record<string, string> = {
   signature: `Signature ${baht(PRICE.signature)}`,
   brand: `Brand ${baht(PRICE.brand)}`,
   pack: `เหมา ${PACK} งาน ${baht(PRICE.pack)}`,
-  company: `งานบริษัท เริ่ม ${baht(PRICE.company)}`,
+  // No longer sold. Kept so a request made before can still be opened.
+  company: "งานบริษัท",
 };
 const ASKS_PER_DAY = 10;
 const DAY = 24 * 60 * 60;
@@ -69,7 +70,7 @@ export async function planRoutes(c: PlanContext): Promise<Response | null> {
     }
     const body = ((await c.request.json().catch(() => null)) || {}) as Record<string, unknown>;
     const plan = String(body.plan || "");
-    if (!Object.hasOwn(PAID_PLANS, plan)) return json({ error: "ไม่รู้จักแพ็กเกจนี้" }, 400);
+    if (!Object.hasOwn(PAID_PLANS, plan) || plan === "company") return json({ error: "ไม่รู้จักแพ็กเกจนี้" }, 400);
     if (plan === event.plan) return json({ error: "งานนี้ใช้แพ็กเกจนี้อยู่แล้ว" }, 400);
     const contact = text(body.contact, 100);
     if (contact.length < 3) return json({ error: "ใส่เบอร์โทรหรือ LINE ID ให้เราติดต่อกลับ" }, 400);

@@ -44,6 +44,31 @@ async function openPhoto(file: File): Promise<string | null> {
   }
 }
 
+const SAMPLE_CARD = "/p/sample";
+
+/** One ready-made card to open as a guest would. It does not follow the design chosen here. */
+function ScanMe() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    // openExternalBrowser: LINE's own scanner would otherwise keep the page inside LINE, where saving fails.
+    const link = `${window.location.origin}${SAMPLE_CARD}?openExternalBrowser=1`;
+    void import("qrcode").then(({ default: QRCode }) => {
+      if (canvas.current) void QRCode.toCanvas(canvas.current, link, { width: 400, margin: 2, color: { dark: "#0B1B2B", light: "#FFFFFF" } });
+    });
+  }, []);
+  return (
+    <div className="lp-scan">
+      <canvas ref={canvas} role="img" aria-label="QR เปิดการ์ดตัวอย่าง" />
+      <p>
+        <b>
+          <span>สแกนดู</span>หน้าที่แขกจะเห็น
+        </b>
+        <a href={SAMPLE_CARD}>เปิดการ์ดตัวอย่าง</a>
+      </p>
+    </div>
+  );
+}
+
 /** A card to play with before signing up. What was chosen is kept for the first event. */
 export function TryCard(props: { kind: Kind; /** Already has a Studio, which keeps its own designs. */ inside: boolean; go: (onClick: () => void) => ReactNode }) {
   const { kind } = props;
@@ -136,6 +161,7 @@ export function TryCard(props: { kind: Kind; /** Already has a Studio, which kee
             )}
             <span role="status">{problem || "รูปอยู่ในเครื่องนี้ ไม่ถูกส่งขึ้นเว็บ"}</span>
           </div>
+          <ScanMe />
         </div>
         <div className="lp-made">
           <div className="lp-stage">

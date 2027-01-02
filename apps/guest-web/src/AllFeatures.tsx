@@ -14,7 +14,7 @@ export const AllFeatures = () => (
       ))}
     </div>
     <p>
-      <b>Brand ได้เพิ่ม</b> <span>{FACE_FIND}</span> <span>ใส่ LUT ของคุณเอง</span> <span>ปุ่มจองคิวบนหน้ารับรูป</span> <span>เก็บอัลบั้ม 90 วัน</span>
+      <b>Brand ได้เพิ่ม</b> <span>{FACE_FIND}</span> <span>ใส่ LUT ของคุณเอง</span> <span>หน้าแขกไม่มีชื่อ Phodee</span> <span>ปุ่มจองคิวบนหน้ารับรูป</span> <span>เก็บอัลบั้ม 90 วัน</span>
     </p>
   </div>
 );

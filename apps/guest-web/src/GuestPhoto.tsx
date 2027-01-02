@@ -55,7 +55,7 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
     let gone = false;
     fetch(`${base}?save=1`)
       .then((r) => (r.ok ? r.blob() : Promise.reject()))
-      .then((b) => !gone && setFile(new File([b], `189_${uuid}.jpg`, { type: "image/jpeg" })))
+      .then((b) => !gone && setFile(new File([b], `photo_${uuid}.jpg`, { type: "image/jpeg" })))
       .catch(() => !gone && setFile("failed"));
     return () => {
       gone = true;
@@ -86,7 +86,7 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
 
   return (
     <main className="page photo" style={accentStyle(look?.themeAccent)}>
-      {sample && <Back to="/#try" label="หน้าแรก" logo />}
+      {sample && <Back to="/#card" label="หน้าแรก" logo />}
       {!sample && browsing && look?.eventId && <Back to={`/album/${look.eventId}`} label="กลับอัลบั้ม" />}
       <header>
         {look?.logoUrl && <img src={look.logoUrl} alt={look.studioCredit || ""} />}
@@ -136,7 +136,7 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
             ทำการ์ดแบบนี้ให้งานของคุณ
           </a>
         )}
-        {!sample && look?.plan !== "company" && <MakeOwn />}
+        {!sample && <MakeOwn plan={look?.plan} />}
         {!sample && (
           <details className="about">
             <summary className="small mute">รหัสรูปและการขอลบรูป</summary>

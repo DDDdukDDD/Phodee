@@ -76,7 +76,7 @@ export function SettingsPane(props: {
         {studio && (
           <section className="wide studio-card">
             <h3>ชื่อที่คนรับรูปเห็น</h3>
-            <p className="small mute">ใช้ชื่อตัวเอง ชื่อทีม หรือชื่อร้านก็ได้ ส่วนปุ่มติดต่อขึ้นใต้รูปในแพ็ก Brand และงานบริษัท</p>
+            <p className="small mute">ใช้ชื่อตัวเอง ชื่อทีม หรือชื่อร้านก็ได้ ส่วนปุ่มติดต่อขึ้นใต้รูปในแพ็ก Brand</p>
             <form
               className="two"
               onSubmit={(e) => {

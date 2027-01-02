@@ -25,7 +25,7 @@ export interface PlanRequest {
 
 const price = (id: Plan) => {
   const p = PLANS.find((x) => x.id === id);
-  return p ? `${p.from ? "เริ่ม " : ""}${baht(p.price)}` : "";
+  return p ? `${baht(p.price)}` : "";
 };
 
 /** Only for the person who runs Phodee: opens events once their money has arrived. */

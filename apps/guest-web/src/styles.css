@@ -126,6 +126,7 @@ button:disabled { cursor: default; opacity: 0.45; }
 @media (min-width: 641px) { .wallgrid.few { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; } .wallgrid.few > * { flex: 0 1 280px; } .wallgrid.few img { width: auto; margin-inline: auto; } }
 .wallgrid.few > :only-child { grid-column: 1 / -1; width: min(100%, 300px); justify-self: center; }
 .make-own { justify-self: center; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; padding: 0 18px; border-radius: 999px; background: #fff; color: #0B1B2B; font-size: 15px; font-weight: 600; text-decoration: none; }
+.made-with { justify-self: center; margin: 10px 0 0; font-size: 13px; color: #53626F; text-align: center; }
 .make-own span { padding-left: 10px; border-left: 1px solid #D9E2EC; }
 .make-own i { font-style: normal; color: #F2B705; }
 .about { border: 0; }

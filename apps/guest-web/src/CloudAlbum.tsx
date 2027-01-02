@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Back } from "./Back";
 import { Cover, COVER } from "./Cover";
 import { standIn } from "./lib/covers";
-import { bookingLink } from "./lib/guest";
+import { isBrand, bookingLink } from "./lib/guest";
 import { firstLetter } from "./lib/marks";
 import { Home } from "./Home";
 import { MakeOwn } from "./MakeOwn";
@@ -402,7 +402,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
       {bookingLink(album) && (
         <a className="abk" href={bookingLink(album)} target="_blank" rel="noreferrer">ติดต่อหรือจองคิวกับ {who?.name || album.studioCredit || "ช่างภาพของงานนี้"}</a>
       )}
-      {album.plan !== "company" && <div className="amk"><MakeOwn /></div>}
+      {!isBrand(album.plan) && <div className="amk"><MakeOwn plan={album.plan} /></div>}
       <footer className="aft">
         {picked.length ? (
           <>

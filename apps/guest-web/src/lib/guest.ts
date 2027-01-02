@@ -9,14 +9,17 @@ export interface EventLook {
   expiresAt?: string | null;
   /** "trial" while the studio is still trying Phodee on this event. */
   plan?: string;
-  /** Where guests book the studio, shown on Brand and company events. */
+  /** Where guests book the studio, shown on Brand events. */
   bookingUrl?: string;
 }
 
-/** Brand, pack and company events show the studio's booking button to guests. */
+/** Brand and the pack, and the company plan that is no longer sold: the guests' pages belong to the studio alone. */
+export const isBrand = (plan?: string) => ["brand", "pack", "company"].includes(plan || "");
+
+/** The studio's booking button for guests. */
 export const bookingLink = (look?: EventLook | null) => {
   const url = (look?.bookingUrl || "").trim();
-  if (!url || (!["brand", "pack", "company"].includes(look?.plan || ""))) return "";
+  if (!url || !isBrand(look?.plan)) return "";
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 };
 

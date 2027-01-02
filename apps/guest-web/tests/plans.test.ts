@@ -67,7 +67,7 @@ test("only the event's own owner may ask, with a real plan and a way to be reach
   assert.equal((await ton("POST", c.path, good)).status, 404);
   assert.equal((await ton("DELETE", c.path)).status, 404);
   assert.equal((await staff("POST", c.path, good)).status, 403);
-  for (const plan of ["trial", "gold", "toString", undefined]) {
+  for (const plan of ["trial", "gold", "toString", "company", undefined]) {
     assert.equal((await c.mint("POST", c.path, { ...good, plan })).status, 400);
   }
   assert.equal((await c.mint("POST", c.path, { plan: "brand", contact: "  " })).status, 400);
@@ -78,7 +78,7 @@ test("an event has one open request, which can be changed or cancelled, and a ch
   const { boss, mint, plan, list, path } = await shop();
   await mint("POST", path, { plan: "signature", contact: "0811111111" });
   const [row] = await list();
-  assert.equal((await mint("POST", path, { plan: "company", contact: "0822222222" })).status, 200);
+  assert.equal((await mint("POST", path, { plan: "brand", contact: "0822222222" })).status, 200);
   assert.equal((await list()).length, 1);
   const stale = await boss("POST", `/plan-requests/${row.id}/open`, { plan: "signature" });
   assert.deepEqual([stale.status, stale.data.code], [409, "PLAN_CHANGED"]);
@@ -86,7 +86,7 @@ test("an event has one open request, which can be changed or cancelled, and a ch
 
   assert.equal((await mint("DELETE", path)).status, 200);
   assert.equal((await list()).length, 0);
-  assert.equal((await boss("POST", `/plan-requests/${row.id}/open`, { plan: "company" })).status, 409);
+  assert.equal((await boss("POST", `/plan-requests/${row.id}/open`, { plan: "brand" })).status, 409);
 
   await mint("POST", path, { plan: "pack", contact: "0811111111" });
   const [again] = await list();
@@ -150,6 +150,4 @@ test("each plan keeps what the price list says: album days, the booking button a
   await to("brand");
   assert.deepEqual([await keep(365), (await plan()).plan], [90, "brand"]);
   assert.equal(album().bookingUrl, "https://lin.ee/mint");
-  await to("company");
-  assert.deepEqual([album().plan, album().bookingUrl], ["company", "https://lin.ee/mint"]);
 });
