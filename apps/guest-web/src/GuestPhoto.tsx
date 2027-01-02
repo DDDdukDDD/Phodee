@@ -4,10 +4,18 @@ import { Back } from "./Back";
 import { MakeOwn } from "./MakeOwn";
 import { albumUrl, type Album } from "./CloudAlbum";
 import { savePicture, sendPicture } from "./lib/picture";
-import { LEGAL_READY } from "./lib/operator";
+import { legalReady } from "./lib/offer";
+import { useOffer } from "./lib/useOffer";
 import { accentStyle, bookingLink, loadPhotoLook, thaiDate, type EventLook } from "./lib/guest";
 
 const RETRIES = 12;
+
+const LegalLink = () =>
+  legalReady(useOffer()) ? (
+    <p className="small mute">
+      <a href="/privacy">ความเป็นส่วนตัวและการขอลบรูป</a>
+    </p>
+  ) : null;
 
 /** `sample`: the example card from the home page, described here instead of by the API. */
 export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string; uuid: string; sample?: EventLook }) {
@@ -137,11 +145,7 @@ export function GuestPhoto({ r2PublicUrl, uuid, sample }: { r2PublicUrl: string;
               <br />
               {look?.pdpaEnabled && "คนที่มีลิงก์หรือ QR ของรูปนี้เปิดดูได้ "}อยากให้ลบรูป ติดต่อคนที่ส่งรูปนี้ให้คุณ
             </p>
-            {LEGAL_READY && (
-              <p className="small mute">
-                <a href="/privacy">ความเป็นส่วนตัวและการขอลบรูป</a>
-              </p>
-            )}
+            <LegalLink />
           </details>
         )}
       </section>

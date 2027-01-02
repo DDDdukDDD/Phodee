@@ -462,15 +462,15 @@ interface Logged {
   detail: string;
   email: string | null;
 }
-const WORDS: Record<string, string> = { trialPhotos: "รูปต่องานทดลอง", trialDays: "วันเก็บรูป", firstFree: "งานแรกฟรี", firstPhotos: "รูปของงานแรก", line: "LINE", true: "เปิด", false: "ปิด" };
-const inThai = (s: string) => s.replace(/\b(trialPhotos|trialDays|firstFree|firstPhotos|line|true|false)\b/g, (w) => WORDS[w]);
+const WORDS: Record<string, string> = { trialPhotos: "รูปต่องานทดลอง", trialDays: "วันเก็บรูป", firstFree: "งานแรกฟรี", firstPhotos: "รูปของงานแรก", line: "LINE", operator: "ชื่อผู้ให้บริการ", email: "อีเมลติดต่อ", true: "เปิด", false: "ปิด" };
+const inThai = (s: string) => s.replace(/\b(trialPhotos|trialDays|firstFree|firstPhotos|line|operator|email|true|false)\b/g, (w) => WORDS[w]);
 
 function Settings({ notify }: { notify: Notify }) {
   const { data, error, load } = useLoad<{ offer: Offer; log: Logged[] }>("/manage/settings");
   const [f, setF] = useState<Record<Exclude<keyof Offer, "firstFree">, string> & { firstFree: boolean } | null>(null);
   const [bad, setBad] = useState("");
   const [busy, setBusy] = useState(false);
-  const fill = (o: Offer) => setF({ firstFree: o.firstFree, firstPhotos: String(o.firstPhotos), trialPhotos: String(o.trialPhotos), trialDays: String(o.trialDays), line: o.line });
+  const fill = (o: Offer) => setF({ firstFree: o.firstFree, firstPhotos: String(o.firstPhotos), trialPhotos: String(o.trialPhotos), trialDays: String(o.trialDays), line: o.line, operator: o.operator, email: o.email });
   useEffect(() => {
     if (data && !f) fill(data.offer);
   }, [data]);
@@ -482,8 +482,10 @@ function Settings({ notify }: { notify: Notify }) {
     setBad("");
     try {
       const { offer } = await api<{ offer: Offer }>("/manage/settings", "PATCH", {
-        ...cleanOffer({ ...f, line: undefined }, data.offer),
+        ...cleanOffer({ ...f, line: undefined, operator: undefined, email: undefined }, data.offer),
         line: f.line.trim(),
+        operator: f.operator.trim(),
+        email: f.email.trim(),
       });
       fill(offer);
       notify("บันทึกแล้ว มีผลภายใน 1 นาที");
@@ -518,10 +520,23 @@ function Settings({ notify }: { notify: Notify }) {
           {number("firstPhotos", "รูปของงานแรกฟรี", 50, 1000)}
           {number("trialPhotos", "รูปต่องานทดลอง", 10, 200)}
           {number("trialDays", "เก็บรูปงานฟรีไว้กี่วัน", 1, 30)}
+        </div>
+        <h2>ข้อมูลติดต่อบนเว็บ</h2>
+        <div className="two">
           <label className="field">
             LINE ให้ลูกค้าติดต่อ
             <input id="offer-line" maxLength={31} autoComplete="off" autoCapitalize="none" placeholder="เช่น @phodee" value={f.line} onChange={(e) => setF({ ...f, line: e.target.value })} />
             <span className="small mute">เว้นว่างไว้ ปุ่ม LINE จะไม่แสดง</span>
+          </label>
+          <label className="field">
+            ชื่อผู้ให้บริการ
+            <input id="offer-operator" maxLength={100} autoComplete="off" placeholder="ชื่อ-นามสกุล หรือชื่อบริษัท" value={f.operator} onChange={(e) => setF({ ...f, operator: e.target.value })} />
+            <span className="small mute">ทุกคนเห็นชื่อนี้ในหน้าความเป็นส่วนตัวและข้อตกลง</span>
+          </label>
+          <label className="field">
+            อีเมลติดต่อ
+            <input id="offer-email" type="email" maxLength={100} autoComplete="off" placeholder="เช่น hello@phodee.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+            <span className="small mute">ทุกคนเห็นอีเมลนี้ ใส่ครบทั้งชื่อและอีเมล สองหน้านั้นจึงจะเปิด</span>
           </label>
         </div>
         {bad && (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { forgetTried, readTried } from "../../lib/tried";
+import { drawMark, MARKS, markFile, type MarkId } from "../../lib/marks";
 import { api, ApiError } from "../api";
 import { keepStyle, ownStyle } from "../cardStyle";
 import { Letter } from "./parts";
@@ -14,12 +15,19 @@ export interface Studio {
 }
 const EMPTY: Studio = { name: "", photographer: "", phone: "", lineId: "", contactOn: true };
 
+function Mark({ id, name }: { id: MarkId; name: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => void drawMark(ref.current!, id, name), [id, name]);
+  return <canvas ref={ref} width={160} height={160} aria-hidden="true" />;
+}
+
 /** The studio's own page: filled in once after the first sign-in, and opened again from the menu to change. */
 export function SetupPage(props: { edit?: boolean; logoUrl?: string | null; onDone: (name: string, logoUrl?: string | null) => void; onBack?: () => void }) {
   const { edit } = props;
   const [f, setF] = useState<Studio>(EMPTY);
   const [ready, setReady] = useState(!edit);
   const [logo, setLogo] = useState<File | null>(null);
+  const [mark, setMark] = useState<MarkId | "">("");
   const [seen, setSeen] = useState(props.logoUrl || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -65,9 +73,11 @@ export function SetupPage(props: { edit?: boolean; logoUrl?: string | null; onDo
         }
       }
       let url = props.logoUrl;
-      if (logo) {
+      // Drawn now, not when it was picked: the name may have changed since.
+      const file = mark ? await markFile(mark, f.name).catch(() => null) : logo;
+      if (file) {
         const fd = new FormData();
-        fd.append("file", logo);
+        fd.append("file", file);
         // The studio itself is saved by now: a bad picture must not hold the person here.
         url = await api("/admin/studio/logo", "POST", fd).then((d) => d.logoUrl, () => props.logoUrl);
       }
@@ -87,7 +97,7 @@ export function SetupPage(props: { edit?: boolean; logoUrl?: string | null; onDo
     },
   });
   const shown = f.name.trim() || "ชื่อ Studio ของคุณ";
-  const face = seen ? <img src={seen} alt="" /> : f.name.trim() ? <Letter name={f.name} /> : <span>+</span>;
+  const face = mark ? <Mark id={mark} name={f.name} /> : seen ? <img src={seen} alt="" /> : f.name.trim() ? <Letter name={f.name} /> : <span>+</span>;
   return (
     <main className="door">
       <form className="fs" noValidate onSubmit={save}>
@@ -124,6 +134,7 @@ export function SetupPage(props: { edit?: boolean; logoUrl?: string | null; onDo
                 if (!/^image\/(png|jpeg)$/.test(file.type) || file.size > 2 * 1024 * 1024) return setError("โลโก้ใช้ไฟล์ PNG หรือ JPG ไม่เกิน 2 MB");
                 setError("");
                 setLogo(file);
+                setMark("");
               }}
             />
           </label>
@@ -131,6 +142,12 @@ export function SetupPage(props: { edit?: boolean; logoUrl?: string | null; onDo
             ชื่อ Studio
             <input ref={name} {...text("name", 40)} className="nam" id="studio-name" placeholder="เช่น แสงดี สตูดิโอ" autoComplete="organization" aria-describedby="setup-error" aria-invalid={error && !f.name.trim() ? true : undefined} />
           </label>
+        </div>
+        <div className="mks" role="group" aria-label="โลโก้จากระบบ">
+          <p className="mute sm">ยังไม่มีโลโก้ เลือกแบบนี้ไปก่อนได้</p>
+          {MARKS.map(([id, n]) => (
+            <button key={id} type="button" aria-label={n} title={n} aria-pressed={mark === id} onClick={() => setMark(mark === id ? "" : id)}><Mark id={id} name={f.name} /></button>
+          ))}
         </div>
         <p id="setup-error" className="err" role="alert">{error}</p>
         <fieldset>

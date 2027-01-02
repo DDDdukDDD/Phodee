@@ -2,11 +2,18 @@ import { baht, PACK, PRICE } from "./lib/prices";
 import { useEffect, type ReactNode } from "react";
 import { Back } from "./Back";
 import { OFFER } from "./lib/offer";
-import { CONTACT_EMAIL, LEGAL_DATE, OPERATOR } from "./lib/operator";
+import { LEGAL_DATE, legalReady } from "./lib/offer";
+import { useOffer, useOfferState } from "./lib/useOffer";
 import "./landing.css";
 
-const Who = () => (OPERATOR ? <>{OPERATOR}</> : <mark>[รอใส่ชื่อผู้ให้บริการ]</mark>);
-const Mail = () => (CONTACT_EMAIL ? <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> : <mark>[รอใส่อีเมลติดต่อ]</mark>);
+const Who = () => {
+  const { operator } = useOffer();
+  return operator ? <>{operator}</> : <mark>[รอใส่ชื่อผู้ให้บริการ]</mark>;
+};
+const Mail = () => {
+  const { email } = useOffer();
+  return email ? <a href={`mailto:${email}`}>{email}</a> : <mark>[รอใส่อีเมลติดต่อ]</mark>;
+};
 
 function Rows({ head, rows }: { head: [string, string]; rows: [string, ReactNode][] }) {
   return (
@@ -258,6 +265,16 @@ export function LegalPage({ page }: { page: "privacy" | "terms" }) {
   useEffect(() => {
     document.title = `${title} · Phodee`;
   }, [title]);
+  const [offer, asked] = useOfferState();
+  if (!legalReady(offer))
+    return (
+      <div className="lp">
+        <header className="lp-wrap">
+          <Back logo />
+        </header>
+        <main className="lp-wrap lp-doc">{asked && <p className="lp-sub">หน้านี้ยังไม่เปิดใช้</p>}</main>
+      </div>
+    );
   return (
     <div className="lp">
       <header className="lp-wrap">
@@ -266,7 +283,7 @@ export function LegalPage({ page }: { page: "privacy" | "terms" }) {
       <main className="lp-wrap lp-doc">
         <h1>{title}</h1>
         <p className="lp-sub">มีผลตั้งแต่ {LEGAL_DATE}</p>
-        {!(OPERATOR && CONTACT_EMAIL) && <p className="lp-draft">ฉบับร่าง ยังไม่มีผลใช้งาน รอชื่อผู้ให้บริการและอีเมลติดต่อ</p>}
+        {!(offer.operator && offer.email) && <p className="lp-draft">ฉบับร่าง ยังไม่มีผลใช้งาน รอชื่อผู้ให้บริการและอีเมลติดต่อ</p>}
         {page === "privacy" ? <Privacy /> : <Terms />}
         <p className="lp-other">
           {page === "privacy" ? <a href="/terms">อ่านข้อตกลงการใช้งาน</a> : <a href="/privacy">อ่านนโยบายความเป็นส่วนตัว</a>}

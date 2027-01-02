@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { standIn } from "../../lib/covers";
 import type { StudioEvent } from "../api";
 import type { SampleKind } from "../Samples";
 import { Sheet } from "./parts";
@@ -87,15 +88,16 @@ export function HomePage(props: { events: StudioEvent[]; owner: boolean; onOpen:
   const next = events.filter((e) => stageOf(e) === "next").sort(early);
   const lead = now[0] || next[0] || null;
   const words = q.trim().toLowerCase();
-  const group = (t: Stage) => events.filter((e) => stageOf(e) === t);
+  /** Work of today stands first among what is coming, so the list holds every event the large picture shows. */
+  const group = (t: Stage) => (t === "next" ? [...now, ...next] : events.filter((e) => stageOf(e) === t));
   const list = words
     ? events.filter((e) => `${e.name} ${e.kindName || ""} ${kindsText(e)} ${e.dateText}`.toLowerCase().includes(words)).sort(late)
     : tab === "next"
-      ? next.filter((e) => e !== lead) // That one is already the large picture above.
+      ? group("next")
       : group(tab).sort(late);
   const tiles = !words && tab === "next" ? list.slice(0, 4) : [];
   const rows = list.slice(tiles.length, tiles.length + more);
-  /** The only event so far is the large picture: the room below it shows what can be tried. */
+  /** With one event so far, the room below it shows what can be tried. */
   const alone = !words && tab === "next" && events.length === 1 && lead;
   const left = list.length - tiles.length - rows.length;
   const month = (e: StudioEvent) => day(e).slice(0, 7);
@@ -115,7 +117,7 @@ export function HomePage(props: { events: StudioEvent[]; owner: boolean; onOpen:
               )}
             </div>
           </div>
-          <div className="im"><img src={cover || large(dutiesOf(lead)[0] === "roam" ? "ceremony_03_wai_garlands" : "reception_04_first_dance")} alt="" /></div>
+          <div className="im"><img src={cover || standIn(lead.kind)} alt="" /></div>
         </section>
       ) : (
         <section className="today">
@@ -126,6 +128,7 @@ export function HomePage(props: { events: StudioEvent[]; owner: boolean; onOpen:
           <div className="im"><img src={large("reception_04_first_dance")} alt="" /></div>
         </section>
       )}
+      <h2 className="mine">งานของคุณ</h2>
       <div className="bar2">
         <nav className="tabs" aria-label="กลุ่มงาน">
           {TABS.map(([k, name]) => (
@@ -144,7 +147,7 @@ export function HomePage(props: { events: StudioEvent[]; owner: boolean; onOpen:
         <div className="grid list">
           {tiles.map((e) => (
             <button key={e.id} type="button" className="ev" onClick={() => props.onOpen(e)}>
-              <span className="pic"><img src={face(e) || (window.innerWidth * window.devicePixelRatio > 1800 ? large : small)(dutiesOf(e)[0] === "roam" ? "ceremony_03_wai_garlands" : dutiesOf(e)[0] === "booth" ? "backdrop_06_besties_trio" : "editorial_05_floral_arch")} alt="" loading="lazy" /></span>
+              <span className="pic"><img src={face(e) || standIn(e.kind)} alt="" loading="lazy" /></span>
               <span className="lb">
                 <b>{e.name}</b>
                 <span className="sm">{whenText(e)} · {dutiesOf(e).length > 1 ? `${dutiesOf(e).length} แบบ` : kindsText(e)}</span>
@@ -165,7 +168,7 @@ export function HomePage(props: { events: StudioEvent[]; owner: boolean; onOpen:
               </h3>
             )}
             <button type="button" className="rw" onClick={() => props.onOpen(e)}>
-              <span className="pic">{face(e) && <img src={face(e)} alt="" loading="lazy" />}</span>
+              <span className="pic">{!e.archivedAt && <img src={face(e) || standIn(e.kind, true)} alt="" loading="lazy" />}</span>
               <b>{e.name}</b>
               <span className="mute kd">{kindsText(e)}</span>
               <span className="dt">{whenText(e)}</span>
@@ -182,14 +185,14 @@ export function HomePage(props: { events: StudioEvent[]; owner: boolean; onOpen:
       {words && !list.length && <p className="box">ไม่มีงานชื่อนี้ ลองพิมพ์ชื่อลูกค้าหรือเดือน</p>}
       {alone && (
         <>
-          <div className="head nx">
+          <div className="head nx low">
             <h2>ลองเล่นงานตัวอย่าง</h2>
             <p className="mute">ไม่ปนกับงานจริง</p>
           </div>
           <Samples onTry={props.onTry} />
         </>
       )}
-      {!words && !list.length && lead && !alone && <p className="mute" style={{ margin: "18px 0" }}>{tab === "wait" ? "ไม่มีงานค้างส่ง" : tab === "sent" ? "งานที่ส่งแล้วจะอยู่ที่นี่" : "ไม่มีงานอื่นที่กำลังจะถึง"}</p>}
+      {!words && !list.length && lead && !alone && <p className="mute" style={{ margin: "18px 0" }}>{tab === "wait" ? "ไม่มีงานค้างส่ง" : "งานที่ส่งแล้วจะอยู่ที่นี่"}</p>}
       {trying && (
         <Sheet label="งานตัวอย่าง" onClose={() => setTrying(false)}>
           <div className="stack">

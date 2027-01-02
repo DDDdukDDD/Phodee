@@ -134,3 +134,22 @@ test("the admin is emailed once per request, and a mail failure does not lose it
   });
   assert.equal((await list()).length, 1);
 });
+
+test("each plan keeps what the price list says: album days, the booking button and no Phodee", async () => {
+  const { boss, mint, plan, list, path, open } = await shop();
+  await mint("PATCH", "/admin/studio", { bookingUrl: "https://lin.ee/mint" });
+  const album = () => JSON.parse(String(open.files.get(`albums/${mint.event.id}.json`)!.bytes));
+  const to = async (ask: string) => {
+    await mint("POST", path, { plan: ask, contact: "0811111111" });
+    assert.equal((await boss("POST", `/plan-requests/${(await list())[0].id}/open`, { plan: ask })).status, 200);
+  };
+  const keep = async (days: number) => (await mint("PATCH", `/events/${mint.event.id}`, { retentionDays: days })).data.event.retentionDays;
+  await to("signature");
+  assert.deepEqual([await keep(365), await keep(0), await keep(7), await keep(30)].map((d) => d <= 30 && d > 0), [true, true, true, true]);
+  assert.equal(album().bookingUrl, undefined, "the button belongs to Brand");
+  await to("brand");
+  assert.deepEqual([await keep(365), (await plan()).plan], [90, "brand"]);
+  assert.equal(album().bookingUrl, "https://lin.ee/mint");
+  await to("company");
+  assert.deepEqual([album().plan, album().bookingUrl], ["company", "https://lin.ee/mint"]);
+});

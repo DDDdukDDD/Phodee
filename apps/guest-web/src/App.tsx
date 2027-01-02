@@ -2,7 +2,6 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { CloudAlbum } from "./CloudAlbum";
 import { GuestPhoto } from "./GuestPhoto";
 import { Home } from "./Home";
-import { LEGAL_READY } from "./lib/operator";
 import { applyTheme, readTheme } from "./lib/theme";
 
 // Guests download only the guest pages; the team tools load on their own routes.
@@ -52,7 +51,7 @@ export default function App() {
   if (/^\/start(\/|$)/.test(path)) return <Suspense fallback={null}><StartPage /></Suspense>;
 
   const legal = path.match(/^\/(privacy|terms)\/?$/)?.[1] as "privacy" | "terms" | undefined;
-  if (LEGAL_READY && legal) return <Suspense fallback={null}><LegalPage page={legal} /></Suspense>;
+  if (legal) return <Suspense fallback={null}><LegalPage page={legal} /></Suspense>;
 
   const albumId = path.match(/^\/album\/([^/]+)/)?.[1];
   if (albumId) return <CloudAlbum r2PublicUrl={R2_PUBLIC_URL} eventId={albumId} />;

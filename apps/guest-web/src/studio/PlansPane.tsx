@@ -26,7 +26,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     price: PRICE.brand,
     per: "ต่องาน",
     days: 90,
-    points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง", "ปุ่มให้ติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
+    points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง", "ปุ่มจองคิวคุณ บนหน้าที่แขกรับรูป", "อัลบั้มเก็บ 90 วัน"],
   },
   {
     id: "pack",
@@ -43,7 +43,7 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
     from: true,
     per: "ต่องาน",
     days: 90,
-    points: ["ทุกอย่างใน Brand", "กรอบสีและโลโก้บริษัท", "ซ่อนชื่อ Phodee บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
+    points: ["ทุกอย่างใน Brand", "การ์ดและหน้าแขกไม่มีชื่อ Phodee", "ใส่โลโก้และสีของบริษัท", "อัลบั้มเก็บ 90 วัน"],
   },
 ];
 

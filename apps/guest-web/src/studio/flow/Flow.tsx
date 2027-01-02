@@ -60,8 +60,8 @@ export const go = (path: string) => {
 };
 
 const BUTTONS: [Accent, string, string, string][] = [
-  ["", "เหลือง", "#FFD54A", "#FFD54A"],
   ["blue", "น้ำเงิน", "#1B669E", "#0C4369"],
+  ["", "เหลือง", "#FFD54A", "#FFD54A"],
   ["green", "เขียว", "#23775A", "#1D674D"],
   ["wine", "แดงไวน์", "#A03A54", "#8A2F47"],
 ];
@@ -640,8 +640,8 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
                 <div className="bgs">
                   {(
                     [
-                      ["dark", "สีเข้ม", "#0B1118", "#9FADBB"],
                       ["light", "สีขาว", "#F3F5F8", "#53626F"],
+                      ["dark", "สีเข้ม", "#0B1118", "#9FADBB"],
                     ] as [Ground, string, string, string][]
                   ).map(([k, n, b, c]) => (
                     <button key={k} type="button" aria-pressed={look.bg === k} onClick={() => setLook({ ...look, bg: k })}><i style={{ background: b, color: c }} /><span>{n}</span></button>

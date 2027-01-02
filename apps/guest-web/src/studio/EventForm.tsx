@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { expiryFor, parseEventDate } from "../lib/event-date";
 import { eventColour, thaiDate } from "../lib/guest";
 import { UNNAMED } from "../lib/unnamed";
+import { daysFor } from "../lib/prices";
 import { useOffer } from "../lib/useOffer";
 import { CLOUD_TEMPLATES, getCloudTemplate } from "../lib/templates";
 import { api, EVENT_KINDS, isFree, type EventKind, type StudioEvent } from "./api";
@@ -169,7 +170,7 @@ export function EventForm({
                   {event.expiresAt ? `ถึง ${thaiDate(event.expiresAt)}` : "ตามเดิม ไม่มีกำหนด"}
                 </option>
               )}
-              {KEEP.map(([days, label]) => (
+              {KEEP.filter(([d]) => !event || daysFor(event.plan, event.retentionDays).includes(d)).map(([days, label]) => (
                 <option key={days} value={days}>
                   {days ? `${label}หลังวันงาน` : label}
                 </option>

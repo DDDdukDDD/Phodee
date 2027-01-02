@@ -5,9 +5,10 @@ import { api, isFree, type StudioEvent } from "../api";
 import { copyText, lineShare, Sheet } from "./parts";
 import { albumLink } from "./Side";
 import { count, isLegacy, type Work } from "./work";
+import { daysFor } from "../../lib/prices";
+import { standIn } from "../../lib/covers";
 import { dutiesOf, num } from "./words";
 
-const KEEP = [7, 30, 90, 365];
 
 /** After the event: what is left before the customer gets one link with everything. */
 export function Deliver(props: { event: StudioEvent; work: Work | null; studioName: string; go: (page: string) => void; onPlans: () => void; onChanged: () => Promise<void>; notify: (m: string) => void }) {
@@ -21,6 +22,10 @@ export function Deliver(props: { event: StudioEvent; work: Work | null; studioNa
   // What the customer really sees: photos still waiting to be chosen are not in the album.
   const total = isLegacy(event) ? event.photoCount || 0 : count(props.work, { state: "out" }) + (event.stripCount || 0);
   const roam = dutiesOf(event).includes("roam");
+  const out = count(work, { duty: "roam", state: "out" });
+  const chosen = !waiting && out > 0;
+  /** An album with nothing in it is not work handed over. */
+  const ready = total > 0 || Boolean(links.full || links.video);
   const url = albumLink(event.id);
   const message = [`รูปงาน ${event.name}`, `ดูและโหลดรูป: ${url}?openExternalBrowser=1`, links.full && `ไฟล์เต็ม: ${links.full}`, links.video && `วิดีโอ: ${links.video}`, event.expiresAt && `อัลบั้มเก็บถึง ${thaiDate(event.expiresAt)}`].filter(Boolean).join("\n");
   const patch = async (body: object, said: string) => {
@@ -51,13 +56,13 @@ export function Deliver(props: { event: StudioEvent; work: Work | null; studioNa
         <h1>ส่งงานให้ลูกค้า</h1>
         <ol className="todo">
           {roam && (
-            <li className={waiting ? "" : "dn1"}>
-              <i aria-hidden="true">{waiting ? "" : "✓"}</i>
+            <li className={chosen ? "dn1" : ""}>
+              <i aria-hidden="true">{chosen ? "✓" : ""}</i>
               <div>
                 <h3>คัดรูปบรรยากาศ</h3>
-                <p className="mute sm">{waiting ? `รอคัด ${num(waiting)} รูป ลูกค้าจะยังไม่เห็น` : `ปล่อยแล้ว ${num(count(work, { duty: "roam", state: "out" }))} รูป`}</p>
+                <p className="mute sm">{waiting ? `รอคัด ${num(waiting)} รูป ลูกค้าจะยังไม่เห็น` : out ? `ปล่อยแล้ว ${num(out)} รูป` : "ยังไม่มีรูปที่ปล่อย"}</p>
               </div>
-              <button type="button" className="pill" onClick={() => props.go("roam")}>{waiting ? "ไปคัด" : "ดูรูป"}</button>
+              <button type="button" className="pill" onClick={() => props.go("roam")}>{waiting ? "ไปคัด" : out ? "ดูรูป" : "เปิด"}</button>
             </li>
           )}
           <li className={links.full || links.video ? "dn1" : ""}>
@@ -74,30 +79,30 @@ export function Deliver(props: { event: StudioEvent; work: Work | null; studioNa
               <h3>เก็บอัลบั้มไว้</h3>
               <p className="mute sm">
                 {event.expiresAt ? <>ลบเองวันที่ <b className="sunny">{thaiDate(event.expiresAt)}</b></> : days ? "เริ่มนับเมื่อมีรูปแรก" : "ไม่มีกำหนดลบ"}
-                {isFree(event) && " งานฟรีเลือกวันเองไม่ได้"}
+                {isFree(event) ? " งานฟรีเลือกวันเองไม่ได้" : event.plan === "signature" && days !== 0 && days <= 30 && " Brand เก็บได้ 90 วัน"}
               </p>
             </div>
             {isFree(event) ? (
               <button type="button" className="pill" onClick={props.onPlans}>เก็บนานขึ้น</button>
             ) : (
               <select aria-label="เก็บอัลบั้มไว้กี่วัน" disabled={busy} value={days} onChange={(e) => void patch({ retentionDays: Number(e.target.value) }, "เปลี่ยนวันเก็บแล้ว")}>
-                {[...new Set([...KEEP, days])].sort((a, b) => (a || 1e6) - (b || 1e6)).map((d) => <option key={d} value={d}>{d === 365 ? "1 ปี" : d ? `${d} วัน` : "ไม่มีกำหนด"}</option>)}
+                {daysFor(event.plan, days).map((d) => <option key={d} value={d}>{d === 365 ? "1 ปี" : d ? `${d} วัน` : "ไม่มีกำหนด"}</option>)}
               </select>
             )}
           </li>
         </ol>
         <p className="mute sm fnk">อยากให้ลูกค้าเก็บไว้ตลอด ให้โหลดทุกรูปจากอัลบั้มลงคอมก่อนวันที่ลบ</p>
         <div className="act snd">
-          {event.deliveredAt ? <span className="ok">✓ ส่งแล้ว</span> : <span className="mute hint">ลิงก์เดียวได้ครบทุกอย่าง</span>}
+          {event.deliveredAt ? <span className="ok">✓ ส่งแล้ว</span> : <span className={ready ? "mute hint" : "mute why"}>{ready ? "ลิงก์เดียวได้ครบทุกอย่าง" : "ส่งได้เมื่อมีรูปในอัลบั้ม"}</span>}
           <span className="sp" />
-          <button type="button" className="pill" onClick={() => (void copyText(message, notify), mark())}>คัดลอกข้อความ</button>
-          <a className="go" href={lineShare(message)} target="_blank" rel="noreferrer" onClick={mark}>{event.deliveredAt ? "ส่งอีกครั้งทาง LINE" : "ส่งทาง LINE"}</a>
+          <button type="button" className="pill" onClick={() => (void copyText(message, notify), ready && mark())}>คัดลอกข้อความ</button>
+          {!ready ? <button type="button" className="go" disabled>ส่งทาง LINE</button> : <a className="go" href={lineShare(message)} target="_blank" rel="noreferrer" onClick={mark}>{event.deliveredAt ? "ส่งอีกครั้งทาง LINE" : "ส่งทาง LINE"}</a>}
         </div>
       </section>
       <section className="pvw">
         <h2>ลูกค้าจะได้รับแบบนี้</h2>
         <div className="guest">
-          <Cover src={event.coverUrl || (total ? event.photoFullUrl : null)} look={event.coverText?.words.trim() ? event.coverText : { ...COVER, font: "plain", x: 50, y: 80, words: `${event.name}\n${event.dateText || ""}` }} />
+          <Cover src={event.coverUrl || (total && event.photoFullUrl) || standIn(event.kind)} look={event.coverText?.words.trim() ? event.coverText : { ...COVER, font: "plain", x: 50, y: 80, words: `${event.name}\n${event.dateText || ""}` }} />
           <div className="g4">
             {(
               [

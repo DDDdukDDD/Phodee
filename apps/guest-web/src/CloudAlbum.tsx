@@ -1,6 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Back } from "./Back";
 import { Cover, COVER } from "./Cover";
+import { standIn } from "./lib/covers";
+import { bookingLink } from "./lib/guest";
+import { firstLetter } from "./lib/marks";
 import { Home } from "./Home";
 import { MakeOwn } from "./MakeOwn";
 import { accentStyle, isPast, thaiDate, type EventLook } from "./lib/guest";
@@ -25,6 +28,8 @@ interface Item {
 export interface Album extends EventLook {
   id: string;
   coverUrl?: string | null;
+  kind?: string;
+  bookingUrl?: string;
   coverText?: CoverText | null;
   folders?: string[];
   /** Which writing of the list this is. The small file of newest photos names the one it belongs to. */
@@ -250,7 +255,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
   // Set when a guest came here from their own card.
   const mine = (new URLSearchParams(window.location.search).get("photo") || "").replace(/[^\w-]/g, "");
   const hand = touch();
-  const cover = album.coverUrl || items.find((x) => x.thumb)?.stripUrl || null;
+  const cover = album.coverUrl || items.find((x) => x.thumb)?.stripUrl || standIn(album.kind);
   const words = album.coverText?.words.trim() ? album.coverText : { ...COVER, font: "plain" as const, x: 50, y: 82, words: `${album.title || "อัลบั้มรูป"}\n${album.dateText || ""}` };
   const who = album.contact;
 
@@ -394,6 +399,9 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
         {!items.length && <p className="anone">รูปกำลังทยอยมา เปิดหน้านี้ไว้ได้เลย</p>}
         <div ref={end} />
       </main>
+      {bookingLink(album) && (
+        <a className="abk" href={bookingLink(album)} target="_blank" rel="noreferrer">ติดต่อหรือจองคิวกับ {who?.name || album.studioCredit || "ช่างภาพของงานนี้"}</a>
+      )}
       {album.plan !== "company" && <div className="amk"><MakeOwn /></div>}
       <footer className="aft">
         {picked.length ? (
@@ -404,7 +412,7 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
           </>
         ) : who ? (
           <>
-            {(who.logoUrl || album.logoUrl) && <img src={(who.logoUrl || album.logoUrl)!} alt="" />}
+            {who.logoUrl || album.logoUrl ? <img src={(who.logoUrl || album.logoUrl)!} alt="" /> : <span className="alt" aria-hidden="true">{firstLetter(who.name)}</span>}
             <div>
               <b>{who.name}</b>
               <p>

@@ -5,6 +5,7 @@
 //   Phase 3: Commercial Admin (Multi-Studio Profiles, R2 Quota Estimator, Retention Policy & Cleanup)
 
 import { daysUntil, expiryFor } from "../../src/lib/event-date";
+import { bookingLink } from "../../src/lib/guest";
 import { DAY_EXTRA, type Offer } from "../../src/lib/offer";
 import { cardTitle, guestTitle, UNNAMED } from "../../src/lib/unnamed";
 import { ADMIN_COLUMNS, ADMIN_TABLES, adminRoutes, readOffer } from "../../server/admin";
@@ -24,7 +25,7 @@ import {
 } from "../../server/accounts";
 import { codeEmail, mailSender } from "../../server/email";
 import { cleanEdit, colourOf } from "../../src/lib/develop";
-import { hasFaces, LUT_LOCKED } from "../../src/lib/prices";
+import { hasFaces, LUT_LOCKED, PLAN_DAYS } from "../../src/lib/prices";
 import { endDueFaces, FACE_COLUMNS, FACE_TABLES, faceRoutes, forgetFaces, forgetItem, guestFaces } from "../../server/faces";
 import { cleanLooks, editedKey, editTag, LOOK_COLUMNS, LOOK_TABLES, lookRoutes, lutShut, readEdit, readLooks } from "../../server/looks";
 import { cleanContact, cleanCoverText, cleanDuties, cleanLinks, isDuty, joinRoutes, type Member, memberMay, memberOf, readCoverText, readDuties, readLinks, startShot, startsReleased, takenAt, WORK_COLUMNS, WORK_TABLES, workRoutes } from "../../server/work";
@@ -182,7 +183,6 @@ const MAX_FOLDERS = 16;
 // ---- Phodee plans. An account's first event is free and real ("first"): only a small "Phodee" on its cards.
 // Later ones start on trial: cards carry "ตัวอย่าง". How many photos and days either gets is the offer (src/lib/offer.ts).
 // Paying moves an event to one of the others. Events made before plans existed count as paid (Signature).
-export const PLAN_DAYS: Record<string, number> = { signature: 30, brand: 90, pack: 90, company: 90 };
 const FREE = ["trial", "first"];
 const isFree = (plan: string) => FREE.includes(plan);
 const planOf = (v: unknown) => (typeof v === "string" && (Object.hasOwn(PLAN_DAYS, v) || isFree(v)) ? v : "signature");
@@ -474,7 +474,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
     new Set([...evt.folders, ...rows.map((r) => r.folder || "").filter(Boolean)]),
   );
 
-  const studio = await env.DB.prepare(`SELECT name, photographer, phone, line_id, contact_on, mark_key FROM studios WHERE id = ?`).bind(evt.studioId).first<any>();
+  const studio = await env.DB.prepare(`SELECT name, photographer, phone, line_id, contact_on, mark_key, booking_url FROM studios WHERE id = ?`).bind(evt.studioId).first<any>();
   const payload = JSON.stringify({
     id: evt.id,
     ...(studio?.contact_on && studio.name && { contact: { name: studio.name, logoUrl: publicKeyUrl(studio.mark_key || null, pub), photographer: studio.photographer, phone: studio.phone, lineId: studio.line_id } }),
@@ -487,8 +487,10 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
     pdpaEnabled: evt.pdpaEnabled,
     expiresAt: evt.expiresAt,
     plan: evt.plan,
+    kind: evt.kind,
     coverUrl: evt.coverUrl,
     coverText: evt.coverText,
+    ...(bookingLink({ plan: evt.plan, bookingUrl: studio?.booking_url }) && { bookingUrl: studio.booking_url }),
     logoUrl: evt.logoUrl,
     folders,
     updatedAt: nowIso(),
@@ -1526,7 +1528,9 @@ async function answer(context: {
           : Number(existing.retention_days ?? 30);
       // A free album cannot be kept longer by asking, but keeps days it was given.
       const given = Math.max(Number(existing.retention_days ?? 0), isFree(plan) ? (await readOffer(env.DB)).trialDays : 0);
-      const retentionDays = isFree(plan) ? Math.min(asked || given, given) : asked;
+      // The same for a paid one, up to what its plan includes. 0 means no end, which only an event that has it can keep.
+      const most = isFree(plan) ? given : given === 0 ? 0 : Math.max(given, PLAN_DAYS[plan]);
+      const retentionDays = most === 0 ? asked : Math.min(asked || most, most);
       const dateText =
         body.dateText !== undefined
           ? String(body.dateText).trim().slice(0, 40)
@@ -2568,6 +2572,7 @@ async function answer(context: {
           }
           if (link !== undefined) {
             await env.DB.prepare(`UPDATE studios SET booking_url = ? WHERE id = ?`).bind(link, session.studioId).run();
+            await env.DB.prepare(`UPDATE events SET album_due = 1 WHERE studio_id = ? AND archived_at IS NULL`).bind(session.studioId).run();
           }
         }
         const row = await env.DB.prepare(`SELECT name, booking_url, photographer, phone, line_id, contact_on FROM studios WHERE id = ?`)

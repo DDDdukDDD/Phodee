@@ -215,3 +215,25 @@ dialog > .row:first-child > .txt { flex: none; justify-content: center; min-widt
 
 .fl .fbx { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
 .fl .fbx input { flex: none; width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--btn); }
+
+/* The start page: one's own work is the heading, the samples below it speak more quietly. */
+.fl .home .mine { margin: clamp(16px, calc(2.8*var(--vh)), 30px) 0 0; font-size: clamp(21px, calc(1.8*var(--vw)), 25px); font-weight: 700; line-height: 1.4; }
+.fl .home .mine + .bar2 { margin-top: 2px; }
+.fl .home .low h2 { font-size: 16px; font-weight: 600; color: var(--mute); }
+.fl .home .low p { font-size: 14px; }
+
+/* Why the hand-over cannot be sent yet: on a phone it takes the line above the buttons. */
+@media (max-width: 699px) { .fl .snd { flex-wrap: wrap; } .fl .snd .why { flex: 1 0 100%; text-align: center; } }
+
+/* Covers and logos that come with Phodee */
+.fl .cvx { display: grid; gap: 4px; }
+.fl .cvx > div { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.fl .cvx button { aspect-ratio: 16/11; min-height: 0; padding: 0; border-radius: 7px; overflow: hidden; }
+.fl .cvx img { width: 100%; height: 100%; object-fit: cover; }
+.fl :is(.cvx, .mks) [aria-pressed=true] { outline: 3px solid var(--mark); outline-offset: 2px; }
+.fl .mks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px 8px; margin-top: 10px; }
+.fl .mks p { grid-column: 1 / -1; }
+.fl .mks button { aspect-ratio: 1; min-height: 0; padding: 0; border-radius: 10px; overflow: hidden; }
+.fl :is(.mks, .lg, .lgs) canvas { display: block; width: 100%; height: 100%; }
+.fl .lg:has(canvas)::after { display: none; }
+@media (max-width: 699px) { .fl .cvx > div, .fl .mks { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

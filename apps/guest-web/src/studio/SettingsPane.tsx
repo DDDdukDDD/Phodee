@@ -95,7 +95,7 @@ export function SettingsPane(props: {
                 />
               </label>
               <label className="field">
-                ลิงก์ติดต่อ (LINE, Instagram หรือเว็บ)
+                ลิงก์จองคิว (LINE, Instagram หรือเว็บ)
                 <input
                   id="studio-booking"
                   maxLength={200}

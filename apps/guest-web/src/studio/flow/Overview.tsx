@@ -8,6 +8,7 @@ import { QrSide } from "./Side";
 import { Develop, lookName } from "./Develop";
 import { FaceBox } from "./FaceBox";
 import { count, isLegacy, practised as rehearsed, type Work } from "./work";
+import { standIn } from "../../lib/covers";
 import { DUTY, dutiesOf, num, stageOf } from "./words";
 
 export interface Todo {
@@ -180,7 +181,8 @@ export function Overview(props: {
   if (owner && !past) {
     const first = duties[0];
     todo.push({ ok: total > 0 || Boolean(props.cameraOn), title: "ต่อกล้อง หรือเชิญช่าง", text: "แต่ละส่วนมีช่างของตัวเองได้", action: first === "roam" ? "เปิด" : "ต่อกล้อง", go: () => go(first) });
-    todo.push({ ok: practised, title: "ซ้อมก่อนวันงาน", text: practised ? "กล้อง เน็ต และ QR ผ่านครบ" : "เช็กกล้อง เน็ต QR และเวลาที่รูปถึงแขก", action: "เริ่มซ้อม", go: () => go("practice") });
+    // Once the day has come and photos are in, the real work has shown that it all runs.
+    if (practised || !(today && total)) todo.push({ ok: practised, title: "ซ้อมก่อนวันงาน", text: practised ? "กล้อง เน็ต และ QR ผ่านครบ" : "เช็กกล้อง เน็ต QR และเวลาที่รูปถึงแขก", action: "เริ่มซ้อม", go: () => go("practice") });
     if (toned.length) {
       const set = toned.filter((d) => event.looks?.[d]);
       const names = toned.map((d) => (toned.length > 1 ? `${DUTY[d].name}: ${lookName(event.looks?.[d])}` : lookName(event.looks?.[d])));
@@ -199,7 +201,7 @@ export function Overview(props: {
     const at = work?.counts.filter((c) => legacy || c.duty === d).map((c) => c.last).sort().pop();
     return at ? ` · ล่าสุด ${clock(at)}` : "";
   };
-  const cover = event.coverUrl || event.photoUrl;
+  const cover = event.coverUrl || event.photoUrl || standIn(event.kind, true);
   const kick = async () => {
     if (!person) return;
     try {
@@ -215,7 +217,7 @@ export function Overview(props: {
     <main className="tm ovw">
       <section>
         <div className="evi">
-          <span className="pic">{cover && <img src={cover} alt="" />}</span>
+          <span className="pic"><img src={cover} alt="" /></span>
           <div>
             <b>{event.dateText || "ยังไม่ได้ใส่วันที่"}{event.kindName && ` · ${event.kindName}`}</b>
             <p className="mute sm">

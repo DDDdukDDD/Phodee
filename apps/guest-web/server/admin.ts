@@ -212,6 +212,7 @@ export async function adminRoutes(c: AdminContext): Promise<Response | null> {
       const b = await body();
       const next = cleanOffer(b, now);
       if (typeof b.line === "string" && b.line.trim() !== next.line) return json({ error: "ชื่อ LINE ใช้ได้เฉพาะ a-z 0-9 . _ - เช่น @phodee" }, 400);
+      if (typeof b.email === "string" && b.email.trim() !== next.email) return json({ error: "อีเมลติดต่อไม่ถูกต้อง เช่น hello@phodee.com" }, 400);
       const changed = (Object.keys(next) as Array<keyof Offer>).filter((k) => next[k] !== now[k]);
       if (changed.length) {
         await db.prepare(`INSERT INTO settings (key, value) VALUES ('offer', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).bind(JSON.stringify(next)).run();

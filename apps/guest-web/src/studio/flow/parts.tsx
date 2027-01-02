@@ -1,3 +1,4 @@
+import { firstLetter } from "../../lib/marks";
 import QRCode from "qrcode";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
@@ -34,7 +35,7 @@ export const CameraIcon = () => (
 );
 
 /** The first letter that can stand for a name: Thai vowels written before the consonant are skipped. */
-export const Letter = ({ name }: { name: string }) => <span>{[...name.trim()].find((c) => !/[เแโใไ]/.test(c)) || "P"}</span>;
+export const Letter = ({ name }: { name: string }) => <span>{firstLetter(name) || "P"}</span>;
 
 export const lineShare = (text: string) => `https://line.me/R/msg/text/?${encodeURIComponent(text)}`;
 export const copyText = (text: string, say: (m: string) => void) =>

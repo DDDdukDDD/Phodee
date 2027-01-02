@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { LEGAL_READY } from "../lib/operator";
+import { legalReady } from "../lib/offer";
+import { useOffer } from "../lib/useOffer";
 import { api, ApiError, type Session } from "./api";
 import { DoorScene } from "./DoorScene";
 
@@ -68,6 +69,7 @@ const StillHere = () => (
 
 /** `again`: the sign-in ran out while the Studio was open; it waits behind this screen. */
 export function SignIn({ onDone, again, remembered }: { onDone: (me: Session) => void; again?: boolean; remembered?: string }) {
+  const legal = legalReady(useOffer());
   const [step, setStep] = useState<"back" | "email" | "code" | "expired" | "pin">(remembered && !again ? "back" : "email");
   const [email, setEmail] = useState(() => readSaved(EMAIL));
   const [code, setCode] = useState("");
@@ -298,7 +300,7 @@ export function SignIn({ onDone, again, remembered }: { onDone: (me: Session) =>
         <button className="go next" disabled={busy || !ready.email || !email.trim()}>
           {busy ? "กำลังส่ง" : "ไปต่อ"}
         </button>
-        {LEGAL_READY && !again && (
+        {legal && !again && (
           <p className="small mute agree">
             เมื่อเข้าใช้ถือว่ายอมรับ <a href="/terms">ข้อตกลงการใช้งาน</a> และรับทราบ <a href="/privacy">นโยบายความเป็นส่วนตัว</a>
           </p>

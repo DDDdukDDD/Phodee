@@ -1,10 +1,10 @@
+import { StudioLook } from "./StudioLook";
 import { useEffect, useRef, useState } from "react";
 import { AllFeatures } from "./AllFeatures";
 import { Features } from "./Features";
 import type { Kind } from "./TryCard";
 import { TryWays } from "./TryWays";
-import { LEGAL_READY } from "./lib/operator";
-import { lineLink, type Offer } from "./lib/offer";
+import { legalReady, lineLink, type Offer } from "./lib/offer";
 import { HOME } from "./lib/pages";
 import { baht, PACK, PACK_EACH, PACK_SAVES, PRICE } from "./lib/prices";
 import { FACE_FIND } from "./lib/features";
@@ -112,18 +112,18 @@ export const plansOf = (o: Offer) => [
         name: "งานแรก",
         price: "ฟรี",
         per: "ใช้กับงานจริงได้เลย",
-        points: [`${o.firstPhotos} รูป`, "ลองได้ทุกเครื่องมือ รวมถึงใส่ LUT", "ต่อกล้อง และเชิญช่างเข้างานได้", "การ์ดมีแค่ชื่อ Phodee เล็กๆ ที่ขอบล่าง", `อัลบั้มเก็บ ${o.trialDays} วัน`, `งานต่อไปลองฟรีได้ ${o.trialPhotos} รูป`],
+        points: [`${o.firstPhotos} รูป`, "ลองได้ทุกเครื่องมือของ Brand", "ต่อกล้อง และเชิญช่างเข้างานได้", "การ์ดมีแค่ชื่อ Phodee เล็กๆ ที่ขอบล่าง", `อัลบั้มเก็บ ${o.trialDays} วัน`, `งานต่อไปลองฟรีได้ ${o.trialPhotos} รูป`],
         go: "เริ่มงานแรกฟรี",
       }
     : {
         name: "ทดลอง",
         price: "ฟรี",
         per: "ไม่จำกัดเวลา",
-        points: [`${o.trialPhotos} รูปต่องาน`, "ลองได้ทุกเครื่องมือ รวมถึงใส่ LUT", "ต่อกล้อง และเชิญช่างเข้างานได้", "การ์ดมีคำว่า “ตัวอย่าง”", `อัลบั้มเก็บ ${o.trialDays} วัน`],
+        points: [`${o.trialPhotos} รูปต่องาน`, "ลองได้ทุกเครื่องมือของ Brand", "ต่อกล้อง และเชิญช่างเข้างานได้", "การ์ดมีคำว่า “ตัวอย่าง”", `อัลบั้มเก็บ ${o.trialDays} วัน`],
         go: "ลองใช้ฟรี",
       },
   { name: "Signature", price: baht(PRICE.signature), per: "ต่องาน", points: ["รูปและแขกไม่จำกัด", "แต่งรูป และตั้งโทนทั้งงาน", "การ์ด 16 แบบ ใส่โลโก้และสีของงาน", "ต่อกล้อง ช่างหลายคนในงานเดียว", "ทำการ์ดพร้อม QR ให้อัตโนมัติ", "การ์ดมีแค่ชื่อของคุณหรือร้าน", "อัลบั้มเก็บ 30 วัน"] },
-  { name: "Brand", price: baht(PRICE.brand), per: "ต่องาน", points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง ไฟล์ .cube", "ปุ่มให้ลูกค้าติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน นานกว่า 3 เท่า"], main: true },
+  { name: "Brand", price: baht(PRICE.brand), per: "ต่องาน", points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง ไฟล์ .cube", "ปุ่มจองคิวคุณ บนหน้าที่แขกรับรูป", "อัลบั้มเก็บ 90 วัน นานกว่า 3 เท่า"], main: true },
 ];
 
 export const faqOf = (o: Offer) => [
@@ -143,6 +143,7 @@ export const faqOf = (o: Offer) => [
 
 export function Landing() {
   const offer = useOffer();
+  const legal = legalReady(offer);
   const [inside, setInside] = useState(false);
   useEffect(() => {
     try {
@@ -165,7 +166,7 @@ export function Landing() {
     <div className="lp">
       <header className="lp-wrap lp-nav">
         <a className="lp-logo" href="/">
-          Phodee<i>.</i>
+          <img src="/icon.svg" alt="" width="40" height="40" />Phodee
         </a>
         <nav aria-label="เมนู">
           <a className="wide" href="#make">ลองเล่น</a>
@@ -236,17 +237,7 @@ export function Landing() {
             <p className="lp-proof">
               <span>ออกแบบจากประสบการณ์ช่างภาพ</span> <span>มากกว่า <mark>20 ปี</mark></span> <span>ผลงานมากกว่า <mark>1,500 งาน</mark></span>
             </p>
-            <div className="lp-studio">
-              <picture>
-                <source media="(max-width: 699px)" srcSet="/landing/studio-phone.webp" width={720} height={1440} />
-                <img src="/landing/studio.webp" width={1600} height={925} alt="หน้าจอ Phodee Studio สีเข้ม มีแท็บ Backdrop บรรยากาศ และ Photobooth รูปจากงานให้เลือก และการ์ดที่กำลังแต่ง" loading="lazy" />
-              </picture>
-              {STEPS.map((s, i) => (
-                <b key={s.what} aria-hidden="true">
-                  {i + 1}
-                </b>
-              ))}
-            </div>
+            <StudioLook marks={STEPS.length} />
             <ol className="lp-steps">
               {STEPS.map((s, i) => (
                 <li key={s.what}>
@@ -261,9 +252,6 @@ export function Landing() {
             <p className="lp-team">
               <span>เลือกแบบเดียวหรือทั้งสามแบบในงานเดียวก็ได้</span> <span>มีผู้ช่วยก็ให้สแกน QR เข้างานได้เลย ไม่ต้องสมัคร</span>
             </p>
-            <a className="lp-in lp-enter" href={START}>
-              {inside ? "กลับเข้า Studio" : "เข้า Studio ฟรี"}
-            </a>
           </div>
         </section>
 
@@ -349,9 +337,9 @@ export function Landing() {
               </li>
               <li>
                 <b>
-                  งานบริษัท <i>เริ่ม ฿1,500</i>
+                  งานบริษัท <i>เริ่ม {baht(PRICE.company)}</i>
                 </b>
-                กรอบโลโก้บริษัท ซ่อนชื่อ Phodee อัลบั้มเก็บ 90 วัน
+                ทุกอย่างใน Brand ใส่โลโก้และสีของบริษัท และไม่มีชื่อ Phodee บนหน้าแขก
               </li>
             </ul>
             <AllFeatures />
@@ -395,14 +383,14 @@ export function Landing() {
       <footer className="lp-foot">
         <div className="lp-wrap">
           <a className="lp-logo" href="/">
-            Phodee<i>.</i>
+            <img src="/icon.svg" alt="" width="40" height="40" />Phodee
           </a>
           <nav aria-label="ลิงก์ท้ายหน้า">
             <a href="/get">รับรูปจากรหัสใต้การ์ด</a>
             <a href="/album">เปิดอัลบั้ม</a>
             <a href="/manual">คู่มือ</a>
-            {LEGAL_READY && <a href="/privacy">ความเป็นส่วนตัว</a>}
-            {LEGAL_READY && <a href="/terms">ข้อตกลง</a>}
+            {legal && <a href="/privacy">ความเป็นส่วนตัว</a>}
+            {legal && <a href="/terms">ข้อตกลง</a>}
           </nav>
           <p>© {new Date().getFullYear()} Phodee · รูปในหน้านี้เป็นภาพประกอบ ไม่ใช่รูปจากงานของลูกค้า</p>
         </div>

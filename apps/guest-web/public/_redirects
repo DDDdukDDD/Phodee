@@ -1,6 +1,8 @@
 # Every address that belongs to the program. Anything else is answered with 404.html.
 /guide /manual 301
 /get /app 200
+/privacy /app 200
+/terms /app 200
 /album /app 200
 /album/* /app 200
 /p/* /app 200

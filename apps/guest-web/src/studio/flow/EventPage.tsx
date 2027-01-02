@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Cover, COVER, linesOf } from "../../Cover";
 import { UNNAMED } from "../../lib/unnamed";
+import { coverFor, coverPic, COVERS, type CoverId } from "../../lib/covers";
 import { resizeImageForCloud } from "../../lib/canvasComposer";
 import { api, EVENT_KINDS, type CoverText, type Duty, type EventKind, type StudioEvent } from "../api";
 import { Sheet } from "./parts";
@@ -83,6 +84,11 @@ export function EventPage(props: {
   const words = `${big ?? name.trim()}\n${little ?? dateText}`;
   const [file, setFile] = useState<Blob | null>(null);
   const [pic, setPic] = useState(event?.coverUrl || "");
+  /** One of Phodee's own covers, picked by hand. Without any pick one that suits the kind of work stands in, until the first photo. */
+  const [ours, setOurs] = useState<CoverId | "">("");
+  const first = event?.photoFullUrl || "";
+  const shown = pic || first || coverPic(coverFor(kind));
+  const lit = ours || (pic || first ? "" : coverFor(kind));
   const [tools, setTools] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -90,14 +96,28 @@ export function EventPage(props: {
   const kept = useRef("");
   useEffect(() => () => URL.revokeObjectURL(kept.current), []);
 
-  const pickCover = async (f?: File) => {
+  const asked = useRef(0);
+  const pickOurs = async (id: CoverId) => {
+    const turn = ++asked.current;
+    try {
+      const r = await fetch(coverPic(id));
+      if (!r.ok) throw new Error();
+      const blob = await r.blob();
+      if (turn === asked.current) await pickCover(new File([blob], `${id}.webp`, { type: "image/webp" }), id);
+    } catch {
+      setError("เปิดรูปนี้ไม่ได้ ตรวจเน็ตแล้วลองใหม่");
+    }
+  };
+  const pickCover = async (f?: File, id: CoverId | "" = "") => {
     if (!f) return;
+    if (!id) asked.current++;
     try {
       const r = await resizeImageForCloud(f, 2000, 0.88);
       URL.revokeObjectURL(kept.current);
       kept.current = URL.createObjectURL(r.fullBlob);
       setFile(r.fullBlob);
       setPic(kept.current);
+      setOurs(id);
       setError("");
     } catch {
       setError("เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG");
@@ -259,7 +279,7 @@ export function EventPage(props: {
       </section>
       <section className="cs">
         <div ref={stage} className="cvw">
-          <Cover src={pic} look={{ ...look, words }} className={`${moving ? "moving" : ""} ${moving && look.x === 50 ? "mid" : ""}`}>
+          <Cover src={shown} look={{ ...look, words }} className={`${moving ? "moving" : ""} ${moving && look.x === 50 ? "mid" : ""}`}>
             <div className="ct2" onPointerDown={down}>
               <button
                 type="button"
@@ -278,10 +298,18 @@ export function EventPage(props: {
               <Line className="t2" value={little ?? dateText} onType={setLittle} label="ข้อความบรรทัดเล็กบนปก" hint="บรรทัดเล็ก" />
             </div>
             <label className="pick">
-              {pic ? "เปลี่ยนรูป" : "ใส่รูปปก"}
+              {pic && !ours ? "เปลี่ยนรูป" : "ใส่รูปของคุณ"}
               <input type="file" accept="image/*" onChange={(e) => (void pickCover(e.target.files?.[0]), (e.target.value = ""))} />
             </label>
           </Cover>
+        </div>
+        <div className="cvx">
+          <div role="group" aria-label="รูปปกจากระบบ">
+            {COVERS.map(([id, n]) => (
+              <button key={id} type="button" aria-label={n} title={n} aria-pressed={lit === id} onClick={() => void pickOurs(id)}><img src={coverPic(id, true)} alt="" /></button>
+            ))}
+          </div>
+          {!pic && !first && <p className="mute sm">ยังไม่มีรูปก็ใช้ปกนี้ไปก่อน รูปแรกของงานจะขึ้นแทนเอง</p>}
         </div>
         <button type="button" className="pill wide cvb" aria-expanded={tools} onClick={() => setTools(!tools)}>{tools ? "ซ่อนเครื่องมือแต่งปก" : "แต่งข้อความบนปก"}</button>
         <div className={`cvt ${tools ? "on" : ""}`}>
@@ -307,7 +335,7 @@ export function EventPage(props: {
                 <input type="color" aria-label="เลือกสีเอง" value={look.color} onChange={(e) => part({ color: e.target.value })} />
               </label>
             </div>
-            {pic && (
+            {shown && (
               <label className="sl">
                 เลื่อนรูป
                 <input type="range" min={0} max={100} value={look.shift} aria-label="เลื่อนรูปขึ้นลง" onChange={(e) => part({ shift: Number(e.target.value) })} />

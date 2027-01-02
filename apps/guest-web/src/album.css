@@ -96,3 +96,9 @@
   .alv > img { height: auto; min-height: calc(40*var(--dvh)); max-height: calc(70*var(--dvh)); }
   .alv .als ~ button { flex: 1 1 40%; }
 }
+
+/* A studio without a logo is known by its letter. */
+.alb .aft > .alt { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 9px; background: #0C2B45; color: #fff; font-size: 22px; font-weight: 700; line-height: 1; }
+.alb .aft > .alt:empty { display: none; }
+
+.alb .abk { display: grid; place-items: center; width: min(100% - 32px, 420px); min-height: 50px; margin: 20px auto 12px; padding: 8px 20px; border: 1px solid var(--acc); border-radius: 999px; color: var(--acc); font-weight: 600; text-align: center; }
