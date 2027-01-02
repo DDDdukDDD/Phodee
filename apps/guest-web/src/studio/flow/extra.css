@@ -51,6 +51,7 @@
 /* Practice */
 .fl main.prc { max-width: 1200px; padding-block: clamp(14px, calc(3*var(--vh)), 34px) 28px; }
 .fl .prs { list-style: none; margin: 18px 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.fl .prs.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fl .prs li { display: grid; gap: 10px; align-content: start; grid-template-rows: auto 1fr auto; }
 .fl .prs li > .go, .fl .prs li > .pill { align-self: end; }
 .fl .prs li { display: flex; flex-direction: column; }
@@ -86,8 +87,10 @@
 @media (max-width: 1000px) {
   .fl .new .mkb { position: fixed; left: clamp(12px, calc(3*var(--vw)), 40px); right: clamp(12px, calc(3*var(--vw)), 40px); bottom: 12px; width: auto; z-index: 9; box-shadow: 0 0 0 12px var(--bg); }
   .fl .prs { grid-template-columns: minmax(0, 1fr); }
+  .fl .prs.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 699px) {
+  .fl .prs.four { grid-template-columns: minmax(0, 1fr); }
   .fl .cc.hand { grid-template-columns: minmax(0, 1fr); }
   .fl .hb { padding: 4px 11px; }
   .fl .hb span { display: none; }
@@ -205,3 +208,10 @@ dialog > .row:first-child > .txt { flex: none; justify-content: center; min-widt
   /* Automatic needs no button until there is something to press. */
   .flv .s-card-foot:has(#auto-cards:checked) > .s-big:disabled { display: none; }
 }
+
+/* The message is in the browser's top layer, which has a place and a border of its own. */
+.fl .tst0[popover] { top: auto; right: auto; margin: 0; border: 0; }
+.flv:has(.dvl[open]) .fl .tst0[popover] { bottom: auto; top: 68px; }
+
+.fl .fbx { display: flex; gap: 12px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+.fl .fbx input { flex: none; width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--btn); }

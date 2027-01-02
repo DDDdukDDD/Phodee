@@ -1,0 +1,42 @@
+.lp .tw-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: min(480px, 100%); margin: 22px 0 28px; padding: 5px; border-radius: 999px; background: #0B1B2B1F; }
+.lp .tw-tabs button { min-height: 48px; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.lp .tw-tabs [aria-pressed="true"] { background: #fff; box-shadow: 0 2px 8px #0B1B2B26; font-weight: 700; }
+.lp .tw-two { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 64px; align-items: start; }
+.lp .tw-two h3, .lp .lp-make-head h3 { font-size: clamp(22px, calc(2.1*var(--vw)), 29px); line-height: 1.35; }
+.lp .tw-view { position: relative; margin-top: 20px; }
+.lp .tw-view img { width: 100%; aspect-ratio: 3/2; border-radius: 16px; object-position: 50% 30%; }
+/* The corners of a viewfinder. */
+.lp .tw-view i { position: absolute; inset: 20px; background: linear-gradient(90deg, #fff 30px, transparent 0 calc(100% - 30px), #fff 0) top/100% 3px no-repeat, linear-gradient(90deg, #fff 30px, transparent 0 calc(100% - 30px), #fff 0) bottom/100% 3px no-repeat, linear-gradient(#fff 30px, transparent 0 calc(100% - 30px), #fff 0) left/3px 100% no-repeat, linear-gradient(#fff 30px, transparent 0 calc(100% - 30px), #fff 0) right/3px 100% no-repeat; }
+.lp .tw-btn { min-height: 56px; min-width: 220px; margin-top: 18px; padding: 0 30px; border: 0; border-radius: 999px; background: var(--acc); color: #fff; font: inherit; font-size: 18px; font-weight: 600; cursor: pointer; }
+.lp .tw-btn:disabled { opacity: 1; background: #0B1B2B2E; color: var(--ink); cursor: default; }
+.lp .tw-pick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
+.lp .tw-pick button { position: relative; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: none; cursor: pointer; font: inherit; }
+.lp .tw-pick img { width: 100%; aspect-ratio: 4/3; object-position: 50% 30%; }
+.lp .tw-pick b { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border: 2px solid #fff; border-radius: 99px; background: #0B1B2B80; color: transparent; font-size: 14px; }
+.lp .tw-pick [aria-pressed="true"]::after { content: ""; position: absolute; inset: 0; border: 4px solid var(--acc); border-radius: 12px; }
+.lp .tw-pick [aria-pressed="true"] b { background: var(--acc); color: #fff; }
+.lp .tw-pick :disabled { cursor: default; opacity: 1; }
+.lp .tw-pick :disabled::after { display: none; }
+.lp .tw-pick :disabled b { right: auto; left: 8px; padding: 0 10px; background: #0B1B2BD9; border-color: transparent; }
+.lp .tw-guest { display: grid; justify-items: center; gap: 12px; }
+.lp .tw-guest > .lp-phone { --w: 272px; box-shadow: 0 26px 60px #0b1b2b4d; }
+.lp .tw-guest .lp-album > div > div { padding-bottom: 0; }
+.lp .tw-guest .lp-album i { aspect-ratio: 1; background: #E6ECF2; }
+.lp .tw-guest .lp-album p small { font-size: 14px; }
+.lp .tw-guest .new { animation: tw-in .5s ease-out; }
+@keyframes tw-in { from { opacity: 0; transform: scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .lp .tw-guest .new { animation: none; } }
+@media (min-width: 700px) and (max-width: 1000px) { .lp .tw-two { gap: 36px; } .lp .tw-guest > .lp-phone { --w: 250px; } }
+@media (max-width: 699px) {
+  .lp .tw-tabs { margin: 18px 0 24px; }
+  .lp .tw-two { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+  .lp .tw-view { margin-top: 14px; }
+  .lp .tw-view img { aspect-ratio: 16/9; }
+  .lp .tw-btn { width: 100%; margin-top: 14px; }
+  .lp .tw-pick { gap: 6px; margin-top: 14px; }
+  /* The button and what it does are seen together: only the photos, without the phone around them. */
+  .lp .tw-guest > .lp-phone { --w: 100%; width: 100%; padding: 0; border-radius: 16px; background: none; box-shadow: 0 12px 30px #0b1b2b33; }
+  .lp .tw-guest > .lp-phone > div { border-radius: 16px; }
+  .lp .tw-guest .lp-album p { display: none; }
+  .lp .tw-guest .lp-album > div > div { grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 0; }
+}

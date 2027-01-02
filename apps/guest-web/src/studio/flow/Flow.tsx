@@ -15,6 +15,7 @@ import { SettingsPane, type Health } from "../SettingsPane";
 import { EVENT } from "../tab";
 import { ToneFilters } from "../ToneFilters";
 import { useUpload } from "../useUpload";
+import { useFaces } from "../useFaces";
 import { WorkPane } from "../WorkPane";
 import { Booth, SOURCE_QUERY, sourceCount, sourcesOf, type Source } from "./Booth";
 import { Connect, FirstShot } from "./Connect";
@@ -66,6 +67,19 @@ const BUTTONS: [Accent, string, string, string][] = [
 ];
 
 const into = (d: Duty) => (d === "roam" ? DUTY[d].name : ` ${DUTY[d].name} `);
+
+/** Above everything, open dialogs too: a message under the photo editor would never be seen. */
+function Toast({ text }: { text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el?.showPopover || !el.hidePopover) return;
+    // Shown again each time, so it lands on top of whatever opened last.
+    el.hidePopover();
+    if (text) el.showPopover();
+  }, [text]);
+  return <div ref={ref} className="tst0" role="status" {...({ popover: "manual" } as object)}>{text}</div>;
+}
 
 export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => void; onSignOut: () => void; onSignedOut: () => void }) {
   const { me } = props;
@@ -174,6 +188,7 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
 
   const camera = useCameraFolder(event ?? undefined, changed, legacy ? "" : camDuty);
   const uploads = useUpload({ event, folder: "", duty: legacy ? "" : duty || camDuty, notify, onAdded: changed });
+  const faces = useFaces(event);
   // The free limit is counted by the event's own number.
   useEffect(() => {
     if (camera.sent || uploads.added) void loadEvents(true);
@@ -583,6 +598,7 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
     } else {
       body = (
         <Overview
+          faces={faces}
           key={event.id}
           event={event}
           work={work}
@@ -613,7 +629,7 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
       </div>
       {older && body}
       <div className="fl flb">
-        <div className="tst0" role="status">{toast}</div>
+        <Toast text={toast} />
         {box === "help" && <Help eventName={inEvent ? event?.name : undefined} onClose={() => setBox("")} />}
         {box === "look" && (
           <Sheet label="สีพื้นหลังและปุ่ม" onClose={() => setBox("")}>

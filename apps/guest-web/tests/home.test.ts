@@ -26,7 +26,7 @@ test("every page is sent with its safety headers, and private pages stay out of 
   const headers = read("_headers");
   const all = headers.slice(headers.indexOf("/*\n"), headers.indexOf("\n\n", headers.indexOf("/*\n")));
   for (const name of ["Content-Security-Policy", "Strict-Transport-Security", "X-Frame-Options", "Permissions-Policy"]) assert.ok(all.includes(`  ${name}: `), name);
-  assert.match(all, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/, "no scripts written into a page");
+  assert.match(all, /script-src 'self' 'wasm-unsafe-eval' https:\/\/static\.cloudflareinsights\.com;/, "no scripts written into a page");
   for (const path of ["/p/*", "/album/*", "/studio", "/join/*", "/phone", "/app"]) assert.ok(headers.includes(`\n${path}\n  X-Robots-Tag: noindex`), path);
   for (const [, at] of read("sitemap.xml").matchAll(/<loc>https:\/\/www\.phodee\.com(.*?)<\/loc>/g)) assert.equal(headers.includes(`\n${at}\n`), false, at);
 });

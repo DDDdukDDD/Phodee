@@ -3,12 +3,14 @@ import { api, useLiveList, type Photo, type StudioEvent } from "../api";
 import { clock } from "../when";
 import { Qr } from "./parts";
 import { albumLink } from "./Side";
-import { count, isLegacy, type Work } from "./work";
+import { count, isLegacy, isTimed, practised, type Work } from "./work";
 import { daysUntil } from "../../lib/event-date";
 import { num } from "./words";
 
 /** About what one photo weighs after it has been made ready to send. */
 const PHOTO = 1.3e6;
+/** Seconds a guest may wait for a new photo. */
+const SOON = 10;
 
 /** Sends throwaway bytes for a few seconds and answers in photos per minute. */
 async function measure(onStep: (n: number) => void): Promise<number> {
@@ -43,10 +45,13 @@ export function Practice(props: { event: StudioEvent; work: Work | null; go: (pa
   // The phone is in the person's hand right now, so this page looks more often than the others.
   const look = useRef(props.onChanged);
   look.current = props.onChanged;
-  const waiting = Boolean(work) && !(p.scan && total);
+  const timed = isTimed(event);
+  const held = !event.duties?.includes("backdrop") && !event.roamAuto;
+  const ready = practised(event, work, total);
+  const waiting = Boolean(work) && !(p.scan && total && (p.reach || !timed));
   useEffect(() => {
     if (!waiting) return;
-    const t = window.setInterval(() => document.visibilityState === "visible" && void look.current(), 4000);
+    const t = window.setInterval(() => document.visibilityState === "visible" && void look.current(), 3000);
     return () => window.clearInterval(t);
   }, [waiting]);
 
@@ -68,6 +73,10 @@ export function Practice(props: { event: StudioEvent; work: Work | null; go: (pa
     if (d) setCode(d.practice.code);
     await props.onChanged();
   };
+  const retime = async () => {
+    await api(`/events/${event.id}/practice`, "POST", { again: "reach" }).catch((err) => notify((err as Error).message));
+    await props.onChanged();
+  };
   const days = daysUntil(event.dateText);
   const canClear = total > 0 && total <= 60 && photos.loaded && !photos.next && days !== null && days > 0;
   const clear = async () => {
@@ -80,17 +89,16 @@ export function Practice(props: { event: StudioEvent; work: Work | null; go: (pa
   };
   const speed = p.speed || 0;
   const verdict = speed >= 30 ? ["ok", "เร็วพอสำหรับงานใหญ่"] : speed >= 8 ? ["ok", "ใช้ได้ รูปอาจตามมาช้าเล็กน้อยช่วงถ่ายรัว"] : ["bad", "ช้าไป ควรเตรียมเน็ตสำรอง เช่น ฮอตสปอตมือถือ"];
-  const done = [total > 0, Boolean(p.net), Boolean(p.scan)].filter(Boolean).length;
   return (
     <main className="prc">
       <div className="ch">
         <div>
-          <h1>{done === 3 ? "พร้อมออกงาน" : "ซ้อมก่อนวันงาน"}</h1>
-          <p className="mute">{done === 3 ? "ผ่านครบ 3 อย่าง วันงานทำเหมือนตอนซ้อมได้เลย" : "ใช้กล้องและเครื่องจริงของวันงาน ถ้าทำที่สถานที่จริงได้ยิ่งดี"}</p>
+          <h1>{ready ? "พร้อมออกงาน" : "ซ้อมก่อนวันงาน"}</h1>
+          <p className="mute">{ready ? "ผ่านครบทุกข้อ วันงานทำเหมือนตอนซ้อมได้เลย" : "ใช้กล้องและเครื่องจริงของวันงาน ถ้าทำที่สถานที่จริงได้ยิ่งดี"}</p>
         </div>
         <button type="button" className="lnk" onClick={() => props.go("team")}>← ภาพรวม</button>
       </div>
-      <ol className="prs">
+      <ol className={timed ? "prs four" : "prs"}>
         <li className={total ? "box ok1" : "box"}>
           <h2><i className="no">{total ? "✓" : 1}</i>กล้อง</h2>
           {total ? (
@@ -138,6 +146,29 @@ export function Practice(props: { event: StudioEvent; work: Work | null; go: (pa
           {code && !p.scan ? <Qr text={`${albumLink(event.id)}?try=${code}&openExternalBrowser=1`} label="QR สำหรับซ้อม" /> : null}
           {p.scan ? <button type="button" className="pill wide" onClick={() => void again()}>ซ้อมใหม่ทั้งหมด</button> : <p className="mute sm" role="status">รอมือถือเปิดอัลบั้ม</p>}
         </li>
+        {timed && (
+          <li className={p.reach ? "box ok1" : "box"}>
+            <h2><i className="no">{p.reach ? "✓" : 4}</i>จับเวลา</h2>
+            {p.reach ? (
+              <>
+                <p role="status"><b className={p.reach <= SOON ? "ok" : "bad"}>ถึงหน้าแขกใน {num(Math.max(1, Math.round(p.reach)))} วินาที</b></p>
+                <p className="mute sm">{p.reach <= SOON ? "เร็วดี แขกไม่ต้องรอ" : "ช้าไปหน่อย ลองเน็ตอื่น หรือฮอตสปอตมือถือ แล้ววัดอีกครั้ง"}</p>
+              </>
+            ) : p.scan ? (
+              <>
+                <p>{held ? "เปิดอัลบั้มบนมือถือค้างไว้ ถ่าย 1 รูป แล้วกดปล่อย" : "เปิดอัลบั้มบนมือถือค้างไว้ แล้วถ่าย 1 รูป"}</p>
+                <p className="mute sm" role="status">{held ? "เริ่มนับตอนกดปล่อย" : "รอรูปใหม่ เวลาจะขึ้นที่นี่เอง"}</p>
+              </>
+            ) : (
+              <p className="mute">ทำข้อ 3 ก่อน แล้วดูว่ารูปใหม่ไปถึงมือถือแขกในกี่วินาที</p>
+            )}
+            {p.reach ? (
+              <button type="button" className="pill wide" onClick={() => void retime()}>วัดอีกครั้ง</button>
+            ) : (
+              <button type="button" className={p.scan && total ? "go wide" : "pill wide"} disabled={!p.scan} onClick={() => props.go(props.first)}>ไปหน้าถ่าย</button>
+            )}
+          </li>
+        )}
       </ol>
       <div className="row prf">
         <button type="button" className="pill" onClick={props.onHelp}>ติดตรงไหน ขอความช่วยเหลือ</button>

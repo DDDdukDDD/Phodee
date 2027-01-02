@@ -1,0 +1,71 @@
+/* Home page: what Phodee does besides the cards. */
+.lp-feat > .lp-wrap { padding-block: var(--gap); }
+.lp-edit { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: clamp(28px, calc(4.5*var(--vw)), 64px); align-items: center; margin-top: 28px; }
+.lp-ba { position: relative; overflow: hidden; border-radius: 24px; box-shadow: 0 24px 60px -18px #0b1b2b45; }
+.lp-ba img { width: 100%; height: auto; }
+.lp-ba .aft { position: absolute; inset: 0; height: 100%; clip-path: inset(0 0 0 var(--at)); }
+.lp-ba > i { position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: #fff; }
+.lp-ba > i::after { content: "↔"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: var(--ink); font-size: 22px; box-shadow: 0 4px 16px #0b1b2b50; }
+.lp-ba > span { position: absolute; bottom: 14px; left: 14px; padding: 3px 14px; border-radius: 999px; background: #0b1b2bb8; color: #fff; font-size: 15px; font-weight: 600; }
+.lp-ba > span + span { left: auto; right: 14px; }
+.lp-ba input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.lp-ba:has(input:focus-visible) { outline: 3px solid var(--acc); outline-offset: 3px; }
+.lp-tones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.lp-tones button { min-height: 44px; padding: 4px 18px; border: 1px solid #B7C6D6; border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 16px; cursor: pointer; }
+.lp-tones [aria-pressed="true"] { border: 2px solid var(--acc); padding: 3px 17px; font-weight: 600; }
+.lp-edit h3 { font-size: clamp(24px, calc(2.3*var(--vw)), 32px); line-height: 1.35; }
+.lp-edit h3 > span { display: inline-block; }
+.lp-edit > div > ul { display: grid; gap: 12px; margin-top: 20px; }
+.lp-edit li, .allf li { position: relative; padding-left: 28px; }
+.lp-edit li::before, .allf li::before { content: ""; position: absolute; left: 4px; top: 6px; width: 8px; height: 14px; border: solid var(--acc); border-width: 0 3px 3px 0; transform: rotate(42deg) scale(0.9); }
+.lp-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin-top: clamp(48px, calc(5*var(--vw)), 72px) !important; }
+.lp-three > li > div { position: relative; aspect-ratio: 3 / 2; margin-bottom: 18px; overflow: hidden; border-radius: 24px; }
+.lp-three h3 { font-size: clamp(19px, calc(1.65*var(--vw)), 23px); line-height: 1.5; }
+.lp-three p { color: var(--mute); text-wrap: pretty; }
+.lp .lp-three em, .lp .lp-edit em, .allf em { display: inline-block; padding: 1px 12px; border-radius: 999px; background: var(--sun, #FFD54A); color: #0B1B2B; font-size: 14px; font-style: normal; font-weight: 600; vertical-align: 3px; }
+.lp-cams { display: grid; grid-template-columns: auto auto; align-content: center; justify-content: center; gap: 4px 32px; padding: 20px; background: #0C4369; color: #fff; }
+.lp-cams b { font-size: clamp(22px, calc(2.1*var(--vw)), 30px); letter-spacing: -0.01em; }
+.lp-cams small { grid-column: 1 / -1; margin-top: 6px; text-align: center; color: #FFD54A; font-size: 16px; font-weight: 600; }
+.lp-fan { background: #FFD54A; }
+.lp-fan img { position: absolute; top: 12%; left: 50%; height: 108%; width: auto; border-radius: 4px; background: none; box-shadow: 0 12px 28px #0b1b2b40; transform: translateX(-50%); }
+.lp-fan img:nth-child(1) { left: 20%; transform: translateX(-50%) rotate(-8deg); }
+.lp-fan img:nth-child(3) { left: 80%; transform: translateX(-50%) rotate(8deg); }
+.lp-fan img:nth-child(2) { top: 9%; height: 84%; z-index: 1; }
+.lp-face i { position: absolute; z-index: 1; left: 50%; top: 39%; width: 24%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 4px solid #FFD54A; border-radius: 50%; box-shadow: 0 0 0 400px #0b1b2b66; }
+.lp-face img { width: 100%; height: 100%; object-position: 50% 62%; }
+
+.lp-crew { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); margin-top: clamp(56px, calc(6*var(--vw)), 88px); }
+.lp-team2 { padding: 12px 26px 22px; border-radius: 24px; background: #0B1B2B; color: #fff; box-shadow: 0 24px 60px -18px #0b1b2b66; }
+.lp-team2 > p { display: flex; justify-content: space-between; align-items: center; min-height: 56px; font-size: 20px; }
+.lp-team2 small { color: #A8B6C4; font-size: 16px; }
+.lp-team2 > div { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 18px; align-items: center; padding-block: 12px; border-top: 1px solid #24364A; }
+.lp-team2 img { width: 84px; height: 62px; border-radius: 10px; }
+.lp-team2 > div b { font-size: 18px; }
+.lp-team2 > div span { padding: 4px 14px; border-radius: 999px; background: #1A2B3D; font-size: 16px; }
+.lp-team2 > .add { justify-content: center; min-height: 48px; margin-top: 8px; border: 1px dashed #5C7389; border-radius: 12px; color: #FFD54A; font-size: 17px; font-weight: 600; }
+
+/* The full list under the prices, on the home page and in the Studio. */
+.allf { margin-top: 44px; }
+.allf.allf > h3 { margin: 0 0 20px; font-size: 22px; font-weight: 700; }
+.allf > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 32px; }
+.allf.allf h4 { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 17px; font-weight: 700; }
+.allf.allf ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.allf li { font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+.allf.allf > p { margin: 24px 0 0; }
+
+.allf > p { line-height: 2; }
+.allf > p span { display: inline-block; margin-left: 14px; }
+
+@media (max-width: 999px) {
+  .lp-three { gap: 20px; }
+  .allf > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 699px) {
+  .lp-team2 { padding: 8px 16px 16px; }
+  .lp-team2 > div { grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; }
+  .lp-team2 img { width: 64px; height: 50px; }
+  .lp-edit, .lp-three { grid-template-columns: minmax(0, 1fr); margin-top: 28px; }
+  .lp-crew { margin-top: 52px; }
+  .lp-three { gap: 30px; margin-top: 44px !important; }
+  .allf > div { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+}

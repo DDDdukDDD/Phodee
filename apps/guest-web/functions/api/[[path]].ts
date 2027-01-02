@@ -24,8 +24,10 @@ import {
 } from "../../server/accounts";
 import { codeEmail, mailSender } from "../../server/email";
 import { cleanEdit, colourOf } from "../../src/lib/develop";
-import { cleanLooks, editedKey, editTag, LOOK_COLUMNS, LOOK_TABLES, lookRoutes, readEdit, readLooks } from "../../server/looks";
-import { cleanContact, cleanCoverText, cleanDuties, cleanLinks, isDuty, joinRoutes, type Member, memberMay, memberOf, readCoverText, readDuties, readLinks, startsReleased, takenAt, WORK_COLUMNS, WORK_TABLES, workRoutes } from "../../server/work";
+import { hasFaces, LUT_LOCKED } from "../../src/lib/prices";
+import { endDueFaces, FACE_COLUMNS, FACE_TABLES, faceRoutes, forgetFaces, forgetItem, guestFaces } from "../../server/faces";
+import { cleanLooks, editedKey, editTag, LOOK_COLUMNS, LOOK_TABLES, lookRoutes, lutShut, readEdit, readLooks } from "../../server/looks";
+import { cleanContact, cleanCoverText, cleanDuties, cleanLinks, isDuty, joinRoutes, type Member, memberMay, memberOf, readCoverText, readDuties, readLinks, startShot, startsReleased, takenAt, WORK_COLUMNS, WORK_TABLES, workRoutes } from "../../server/work";
 import { adminEmail, isAdmin, PAID_PLANS, PLAN_TABLES, planRoutes } from "../../server/plans";
 
 interface D1Result<T = any> {
@@ -180,7 +182,7 @@ const MAX_FOLDERS = 16;
 // ---- Phodee plans. An account's first event is free and real ("first"): only a small "Phodee" on its cards.
 // Later ones start on trial: cards carry "ตัวอย่าง". How many photos and days either gets is the offer (src/lib/offer.ts).
 // Paying moves an event to one of the others. Events made before plans existed count as paid (Signature).
-export const PLAN_DAYS: Record<string, number> = { signature: 30, brand: 90, pack: 30, company: 90 };
+export const PLAN_DAYS: Record<string, number> = { signature: 30, brand: 90, pack: 90, company: 90 };
 const FREE = ["trial", "first"];
 const isFree = (plan: string) => FREE.includes(plan);
 const planOf = (v: unknown) => (typeof v === "string" && (Object.hasOwn(PLAN_DAYS, v) || isFree(v)) ? v : "signature");
@@ -227,6 +229,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ...ADMIN_COLUMNS,
   ...WORK_COLUMNS,
   ...LOOK_COLUMNS,
+  ...FACE_COLUMNS,
 ];
 // Only "done" is remembered between requests. Workers refuse to let one request wait on a promise
 // another request started, so each request that finds the work unfinished does it itself; running the
@@ -234,7 +237,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
 const schemaDone = new WeakSet<object>();
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaDone.has(db)) return;
-  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES, ...WORK_TABLES, ...LOOK_TABLES]) await db.prepare(sql).run();
+  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES, ...WORK_TABLES, ...LOOK_TABLES, ...FACE_TABLES]) await db.prepare(sql).run();
   for (const [table, column, type] of ADDED_COLUMNS) {
     try {
       await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
@@ -362,6 +365,8 @@ function mapEvent(row: any, env: Env) {
     duties: readDuties(row.duties),
     roamAuto: Boolean(row.roam_auto),
     looks: readLooks(row.looks),
+    faces: Number(row.faces || 0),
+    facesUntil: row.faces_until || null,
     deliveredAt: row.delivered_at || null,
     coverText: readCoverText(row.cover_text),
     links: readLinks(row.links),
@@ -474,6 +479,7 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
     id: evt.id,
     ...(studio?.contact_on && studio.name && { contact: { name: studio.name, logoUrl: publicKeyUrl(studio.mark_key || null, pub), photographer: studio.photographer, phone: studio.phone, lineId: studio.line_id } }),
     duties: evt.duties,
+    ...(evt.faces === 1 && { faces: true }),
     title: guestTitle(evt.name, evt.showCustomText ? evt.title : "", "อัลบั้มรูป"),
     dateText: evt.dateText,
     studioCredit: evt.studioCredit,
@@ -743,6 +749,8 @@ async function purgeEventFiles(env: Env, eventId: string, dryRun = false): Promi
 async function expireEvent(env: Env, eventId: string): Promise<PurgeCounts> {
   const counts = await purgeEventFiles(env, eventId);
   const t = nowIso();
+  await env.DB!.prepare(`UPDATE events SET faces = 0 WHERE id = ?`).bind(eventId).run();
+  await forgetFaces(env.DB!, eventId);
   await env.DB!.prepare(`DELETE FROM source_photos WHERE event_id = ?`).bind(eventId).run();
   await env
     .DB!.prepare(`UPDATE strips SET deleted_at = ? WHERE event_id = ? AND (deleted_at IS NULL OR deleted_at = 'pending')`)
@@ -767,6 +775,7 @@ async function expireDueEvents(env: Env): Promise<void> {
     .bind(nowIso())
     .all<{ id: string }>();
   for (const ev of due.results || []) await expireEvent(env, ev.id);
+  for (const id of await endDueFaces(env.DB!)) await syncAlbumToR2(env, id);
 }
 
 // A claimed job with no answer may or may not have printed, so a person must check before reprinting.
@@ -851,6 +860,11 @@ async function openEvent(env: Env, eventId: string, plan: string): Promise<boole
   await env.DB!.prepare(`UPDATE events SET plan = ?, retention_days = ?, expires_at = ?, archived_at = NULL WHERE id = ?`)
     .bind(plan, days, expiryFor(row.date_text || "", days), eventId)
     .run();
+  // Tried in the free event, not in the package bought.
+  if (!hasFaces(plan)) {
+    await env.DB!.prepare(`UPDATE events SET faces = 0, faces_until = '' WHERE id = ?`).bind(eventId).run();
+    await forgetFaces(env.DB!, eventId);
+  }
   await syncAlbumToR2(env, eventId);
   return true;
 }
@@ -859,6 +873,8 @@ async function openEvent(env: Env, eventId: string, plan: string): Promise<boole
 async function removeEvent(env: Env, id: string): Promise<void> {
   await purgeEventFiles(env, id);
   for (const sql of [
+    `DELETE FROM photo_faces WHERE event_id = ?`,
+    `DELETE FROM face_outs WHERE event_id = ?`,
     `DELETE FROM source_photos WHERE event_id = ?`,
     `DELETE FROM strips WHERE event_id = ?`,
     `DELETE FROM print_queue WHERE event_id = ?`,
@@ -1030,6 +1046,8 @@ async function answer(context: {
     if (signedIn) return signedIn;
     const joined = await joinRoutes(accounts, (studioId, personId) => crewSession(accounts, studioId, personId));
     if (joined) return joined;
+    const searched = await guestFaces(accounts);
+    if (searched) return searched;
 
     if (method === "POST" && subPath === "/auth/login") {
       const ownerPin = (env.OWNER_PIN || "").trim();
@@ -1288,6 +1306,9 @@ async function answer(context: {
     const { member } = session;
     if (member && !memberMay(member, method, decodeURIComponent(subPath))) return json({ error: "ส่วนนี้สำหรับช่างหลัก", code: "NOT_YOURS" }, 403);
 
+    const faced = await faceRoutes(accounts, session, r2Base(env), (id) => syncAlbumToR2(env, id));
+    if (faced) return faced;
+
     const ownsEvent = async (eventId: string) =>
       Boolean(
         await env
@@ -1513,6 +1534,7 @@ async function answer(context: {
       const parts = readFolders(existing.folders_json);
       // Moving the wedding moves the deletion day with it.
       const moved = dateText !== (existing.date_text || "") && !existing.archived_at;
+      if (body.looks !== undefined && Object.values(cleanLooks(body.looks)).some((e) => lutShut(existing.plan, e, existing.looks, existing.card_style))) return json({ error: LUT_LOCKED, code: "PLAN" }, 402);
       const keep = body.retentionDays !== undefined;
       const expiresAt =
         keep || (moved && existing.expires_at)
@@ -1581,13 +1603,14 @@ async function answer(context: {
     const styleMatch = subPath.match(/^\/events\/([^/]+)\/style$/);
     if (method === "POST" && styleMatch) {
       const id = sanitizeId(styleMatch[1]);
-      const row = await env.DB.prepare(`SELECT card_style FROM events WHERE id = ? AND studio_id = ? AND archived_at IS NULL`)
+      const row = await env.DB.prepare(`SELECT card_style, plan, looks FROM events WHERE id = ? AND studio_id = ? AND archived_at IS NULL`)
         .bind(id, session.studioId)
-        .first<{ card_style: string }>();
+        .first<{ card_style: string; plan: string; looks: string }>();
       if (!row) return json({ error: "ไม่พบงานนี้" }, 404);
       const body = (await request.json().catch(() => null)) as Record<string, any> | null;
       if (!body || typeof body.templateId !== "string") return json({ error: "ข้อมูลแบบการ์ดไม่ครบ" }, 400);
       // Always later than the one before, so a device can tell an old answer from a new choice.
+      if (body.fine && lutShut(row.plan, cleanEdit(body.fine), row.card_style, row.looks)) return json({ error: LUT_LOCKED, code: "PLAN" }, 402);
       const at = Math.max(Date.now(), (readStyle(row.card_style)?.at || 0) + 1);
       await env.DB.prepare(`UPDATE events SET card_style = ? WHERE id = ? AND studio_id = ?`)
         .bind(JSON.stringify(cleanStyle(body, at)), id, session.studioId)
@@ -1934,10 +1957,11 @@ async function answer(context: {
 
     if (method === "POST" && evtPhotosMatch) {
       const eventId = sanitizeId(evtPhotosMatch[1]);
-      const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text, expires_at, duties, roam_auto FROM events WHERE id = ? AND studio_id = ?`)
+      const evt = await env.DB.prepare(`SELECT folders_json, plan, date_text, expires_at, duties, roam_auto, practice FROM events WHERE id = ? AND studio_id = ?`)
         .bind(eventId, session.studioId)
-        .first<{ folders_json: string; plan: string; date_text: string; expires_at: string | null; duties: string; roam_auto: number }>();
+        .first<{ folders_json: string; plan: string; date_text: string; expires_at: string | null; duties: string; roam_auto: number; practice: string }>();
       if (!evt) return json({ error: "ไม่พบงานนี้" }, 404);
+      const came = Date.now();
       const form = await request.formData();
       // A lost answer makes the sender try again with the same code; the photo must not appear twice.
       const source = String(form.get("sourceId") || "");
@@ -2017,6 +2041,7 @@ async function answer(context: {
           .run();
         await syncAlbumToR2(env, eventId);
       }
+      if (duty === "backdrop" || duty === "roam") await startShot(env.DB, eventId, evt.practice, id, came, form.get("age"));
       await shareNewPhoto(env, eventId, id, url.origin);
 
       return json(
@@ -2058,6 +2083,7 @@ async function answer(context: {
       if (row.uuid) delKeys.push(...sharedKeys(row.uuid));
       if (delKeys.length > 0) await deleteKeys(env, delKeys);
       await env.DB.prepare(`DELETE FROM source_photos WHERE id = ?`).bind(id).run();
+      await forgetItem(env.DB, id);
       if (row.uuid) await syncAlbumToR2(env, row.event_id);
       return json({ ok: true });
     }
@@ -2131,6 +2157,7 @@ async function answer(context: {
         .run();
       await deleteKeys(env, [`strips/${row.uuid}.jpg`, `meta/${row.uuid}.json`, `prints/${row.uuid}.jpg`]);
       await env.DB.prepare(`UPDATE strips SET deleted_at = ? WHERE id = ?`).bind(nowIso(), id).run();
+      await forgetItem(env.DB, id);
       await syncAlbumToR2(env, row.event_id);
       return json({ ok: true });
     }

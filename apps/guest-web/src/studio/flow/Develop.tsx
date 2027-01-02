@@ -7,6 +7,7 @@ import { colourOf, type Edit, frame, isPlain, packTable, plainShape, PLAIN, read
 import { TONES } from "../../../../../packages/shared/src/tone";
 import { api, ApiError, type Photo, type StudioEvent } from "../api";
 import { tidyFine, type CardStyle } from "../cardStyle";
+import { hasLut, LUT_LOCKED } from "../../lib/prices";
 import { Slider } from "../Slider";
 import { num } from "./words";
 import "./develop.css";
@@ -122,6 +123,9 @@ export function Develop(props: {
   const [older, setOlder] = useState(false);
   const halt = useRef(false);
   const single = mode === "one";
+  // Without LUT in the plan, only one this event already uses is offered.
+  const own = hasLut(event.plan);
+  const mine = own ? luts : luts.filter((l) => JSON.stringify([event.looks, event.cardStyle, photo?.edit]).includes(l.id));
   const set = (e: Partial<Edit>) => (setBefore(false), setEdit((x) => ({ ...x, ...e })));
   const start = was ?? PLAIN;
   const changed = !same(edit, mode === "many" ? PLAIN : start) || Boolean(card && (lab.skin !== card.lab.skin || lab.softGlow !== card.lab.softGlow));
@@ -372,8 +376,14 @@ export function Develop(props: {
             <h2>โทน</h2>
             <div className="tls">
               {TONES.map((t) => <Tile key={t.id} pic={pic} edit={{ ...PLAIN, tone: t.id }} label={t.id === "original" ? "ตามกล้อง" : t.label} on={!edit.lut && edit.tone === t.id} onPick={() => set({ tone: t.id, lut: "" })} />)}
-              {luts.map((l) => <Tile key={l.id} pic={pic} edit={{ ...PLAIN, lut: l.id }} label={l.name} on={edit.lut === l.id} onPick={() => set({ lut: l.id, tone: "original" })} />)}
-              {props.owner && (
+              {mine.map((l) => <Tile key={l.id} pic={pic} edit={{ ...PLAIN, lut: l.id }} label={l.name} on={edit.lut === l.id} onPick={() => set({ lut: l.id, tone: "original" })} />)}
+              {props.owner && !own && (
+                <button type="button" className="tl1 add" onClick={() => notify(LUT_LOCKED)}>
+                  <span className="pls">+</span>
+                  <span>เพิ่ม LUT</span>
+                </button>
+              )}
+              {props.owner && own && (
                 <label className="tl1 add">
                   <span className="pls">+</span>
                   <span>เพิ่ม LUT</span>

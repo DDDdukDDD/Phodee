@@ -65,6 +65,9 @@ export interface StudioEvent {
   duties?: Duty[];
   /** Candid photos go to the guests without waiting to be chosen. */
   roamAuto?: boolean;
+  /** Guests may look for themselves by face: 0 off, 1 on, 2 its days are over. */
+  faces?: number;
+  facesUntil?: string | null;
   /** What new photos of each duty are developed with. */
   looks?: Partial<Record<"backdrop" | "roam", Edit>>;
   deliveredAt?: string | null;

@@ -30,8 +30,13 @@ export async function publicPage(path: string): Promise<ReactNode> {
     return <Landing />;
   }
   if (/^\/(manual|guide)(\/|$)/.test(path)) {
-    const { ManualPage } = await import("./ManualPage");
-    return <ManualPage laptop={new URLSearchParams(window.location.search).has("laptop")} />;
+    // The laptop's manual is about printing and work without internet.
+    if (new URLSearchParams(window.location.search).has("laptop")) {
+      const { ManualPage } = await import("./ManualPage");
+      return <ManualPage laptop />;
+    }
+    const { Guide } = await import("./Guide");
+    return <Guide />;
   }
   return null;
 }

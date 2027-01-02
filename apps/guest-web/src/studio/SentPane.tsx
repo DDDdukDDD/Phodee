@@ -63,7 +63,7 @@ export function SentPane(props: {
       await (photo ? api(`/photos/${photo}/share`, "POST", { on: false }) : api(`/strips/${s.id}`, "DELETE"));
       setRemoving(null);
       pick("");
-      props.notify(photo ? "ซ่อนแล้ว รูปจะหายจากอัลบั้มภายในราวหนึ่งนาที" : "ลบการ์ดแล้ว");
+      props.notify(photo ? "ซ่อนแล้ว รูปจะหายจากอัลบั้มภายใน 2 นาที" : "ลบการ์ดแล้ว");
       await props.onRemoved();
     } catch (err) {
       props.notify((err as Error).message);

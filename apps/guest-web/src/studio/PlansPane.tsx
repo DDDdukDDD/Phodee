@@ -2,9 +2,12 @@ import { useState } from "react";
 import { parseEventDate } from "../lib/event-date";
 import { thaiDate } from "../lib/guest";
 import { lineLink } from "../lib/offer";
+import { baht, PACK, PACK_EACH, PACK_SAVES, PRICE } from "../lib/prices";
+import { FACE_FIND } from "../lib/features";
 import { useOffer } from "../lib/useOffer";
 import { api, isFree, room, type Plan, type StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
+import { AllFeatures } from "../AllFeatures";
 
 type Paid = Exclude<Plan, "trial" | "first">;
 
@@ -12,39 +15,38 @@ export const PLANS: { id: Paid; name: string; price: number; from?: boolean; per
   {
     id: "signature",
     name: "Signature",
-    price: 390,
+    price: PRICE.signature,
     per: "ต่องาน",
     days: 30,
-    points: ["รูปไม่จำกัด", "การ์ดไม่มีคำว่า “ตัวอย่าง”", "อัลบั้มเก็บ 30 วัน"],
+    points: ["รูปและแขกไม่จำกัด", "แต่งรูป และตั้งโทนทั้งงาน", "การ์ด 16 แบบ ใส่โลโก้ได้", "การ์ดไม่มีคำว่า “ตัวอย่าง”", "อัลบั้มเก็บ 30 วัน"],
   },
   {
     id: "brand",
     name: "Brand",
-    price: 590,
+    price: PRICE.brand,
     per: "ต่องาน",
     days: 90,
-    points: ["ทุกอย่างใน Signature", "ปุ่มให้ติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
+    points: ["ทุกอย่างใน Signature", FACE_FIND, "ใส่ LUT ของคุณเอง", "ปุ่มให้ติดต่อหรือจองคิวคุณ บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
   },
   {
     id: "pack",
-    name: "เหมา 5 งาน",
-    price: 1490,
-    per: "ตกงานละ ฿298",
-    days: 30,
-    points: ["ใช้ได้ 5 งานภายใน 12 เดือน", "เหมือน Signature ทุกงาน", "เหมาะกับคนที่จัดงานบ่อย"],
+    name: `เหมา ${PACK} งาน`,
+    price: PRICE.pack,
+    per: `ตกงานละ ${PACK_EACH}`,
+    days: 90,
+    points: [`ใช้ได้ ${PACK} งานภายใน 12 เดือน`, "เหมือน Brand ทุกงาน", `ประหยัด ${PACK_SAVES}`, "เหมาะกับคนที่จัดงานบ่อย"],
   },
   {
     id: "company",
     name: "งานบริษัท",
-    price: 1500,
+    price: PRICE.company,
     from: true,
     per: "ต่องาน",
     days: 90,
-    points: ["กรอบสีและโลโก้บริษัท", "ซ่อนชื่อ Phodee บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
+    points: ["ทุกอย่างใน Brand", "กรอบสีและโลโก้บริษัท", "ซ่อนชื่อ Phodee บนหน้ารับรูป", "อัลบั้มเก็บ 90 วัน"],
   },
 ];
 
-export const baht = (n: number) => `฿${n.toLocaleString("th-TH")}`;
 export const planName = (p?: Plan) => p === "first" ? "งานแรกฟรี" : (p === "trial" || !p ? "ทดลองฟรี" : PLANS.find((x) => x.id === p)?.name || p);
 
 export function PlansPane(props: {
@@ -133,8 +135,8 @@ export function PlansPane(props: {
         {PLANS.map((p) => {
           const mine = event?.plan === p.id;
           return (
-            <li key={p.id} className={p.id === "signature" ? "pop" : undefined}>
-              {p.id === "signature" && <i>แนะนำ</i>}
+            <li key={p.id} className={p.id === "brand" ? "pop" : undefined}>
+              {p.id === "brand" && <i>แนะนำ</i>}
               <h2>{p.name}</h2>
               <p className="price">
                 {p.from && <small>เริ่ม </small>}
@@ -147,7 +149,7 @@ export function PlansPane(props: {
                 ))}
               </ul>
               <button
-                className={p.id === "signature" ? "go" : "go quiet"}
+                className={p.id === "brand" ? "go" : "go quiet"}
                 disabled={!event || mine || asked === p.id}
                 onClick={() => setBuying(p)}
               >
@@ -157,6 +159,7 @@ export function PlansPane(props: {
           );
         })}
       </ul>
+      <AllFeatures />
       <p className="small mute">
         {offer.firstFree && `งานแรกฟรี ${offer.firstPhotos} รูป ใช้กับงานจริงได้ · `}
         {offer.firstFree ? "งานต่อไปทดลองฟรี" : "ทดลองฟรีทุกงาน"} {offer.trialPhotos} รูป การ์ดมีคำว่า “ตัวอย่าง” · อัลบั้มงานฟรีเก็บ {offer.trialDays} วัน · จ่ายด้วยพร้อมเพย์หรือโอนเงินหลังส่งคำขอ
@@ -228,7 +231,7 @@ export function PlansPane(props: {
                 </span>
               </label>
             )}
-            {buying.id === "pack" && <p className="small mute">ถ้าจ่ายแพ็กเหมาไว้แล้วและยังใช้ไม่ครบ 5 งาน ส่งคำขอได้เลย ไม่ต้องจ่ายซ้ำ</p>}
+            {buying.id === "pack" && <p className="small mute">ถ้าจ่ายแพ็กเหมาไว้แล้วและยังใช้ไม่ครบ {PACK} งาน ส่งคำขอได้เลย ไม่ต้องจ่ายซ้ำ</p>}
             {free && <p className="small mute">การ์ดที่ส่งไปก่อนเปิดงานจริงจะยังมี{first ? "ชื่อ Phodee" : "คำว่า “ตัวอย่าง”"} การ์ดที่ทำหลังจากนั้นจะไม่มี</p>}
             <button className="go" disabled={busy}>
               {busy ? "กำลังส่ง" : "ส่งคำขอเปิดงาน"}

@@ -63,7 +63,10 @@ CREATE TABLE IF NOT EXISTS events (
   kind_name TEXT NOT NULL DEFAULT '',
   album_at INTEGER NOT NULL DEFAULT 0,
   album_due INTEGER NOT NULL DEFAULT 0,
-  looks TEXT NOT NULL DEFAULT ''
+  looks TEXT NOT NULL DEFAULT '',
+  -- Guests finding themselves by face: 0 off, 1 on, 2 over and deleted.
+  faces INTEGER NOT NULL DEFAULT 0,
+  faces_until TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_studio ON events(studio_id, created_at DESC);
@@ -183,6 +186,19 @@ CREATE TABLE IF NOT EXISTS studio_luts (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_studio_luts_studio ON studio_luts (studio_id);
+
+-- Faces as numbers, only for events that switched the search on. Deleted with the photo, the event, or its last day.
+CREATE TABLE IF NOT EXISTS photo_faces (
+  item_id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL,
+  faces TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_event ON photo_faces (event_id, item_id);
+CREATE TABLE IF NOT EXISTS face_outs (
+  event_id TEXT NOT NULL,
+  face TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_face_outs_event ON face_outs (event_id);
 
 -- Accounts: one email, one studio
 CREATE TABLE IF NOT EXISTS users (

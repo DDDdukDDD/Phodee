@@ -45,7 +45,7 @@ export function Wall(props: {
         if (on) await pushOut(event.id);
       }
       photos.change((x) => (x.id === p.id ? { ...x, state: on ? "out" : "hidden", share: on ? "shown" : legacy ? "hidden" : "" } : x));
-      notify(on ? "แขกเห็นรูปนี้แล้ว" : "ซ่อนแล้ว จะหายจากมือถือแขกในราวครึ่งนาที");
+      notify(on ? "แขกเห็นรูปนี้แล้ว" : `ซ่อนแล้ว จะหายจากมือถือแขกภายใน ${seen < 500 ? "ครึ่งนาที" : "2 นาที"}`);
       await props.onChanged();
     } catch (err) {
       notify((err as Error).message);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Back } from "./Back";
 import { Cover, COVER } from "./Cover";
 import { Home } from "./Home";
@@ -8,7 +8,10 @@ import { savePicture, sendPicture } from "./lib/picture";
 import { markWide } from "./lib/wide";
 import { pack, zip, type Packed } from "./lib/zip";
 import type { CoverText } from "./studio/api";
+import type { Found } from "./FaceSearch";
 import "./album.css";
+
+const FaceSearch = lazy(() => import("./FaceSearch").then((m) => ({ default: m.FaceSearch })));
 
 interface Item {
   uuid: string;
@@ -26,6 +29,8 @@ export interface Album extends EventLook {
   folders?: string[];
   /** Which writing of the list this is. The small file of newest photos names the one it belongs to. */
   version?: number;
+  /** The studio lets guests look for themselves by face. */
+  faces?: boolean;
   contact?: { name: string; logoUrl?: string | null; photographer?: string; phone?: string; lineId?: string };
   items: Item[];
 }
@@ -119,6 +124,9 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
   const [ready, setReady] = useState<File[]>([]);
   const [shown, setShown] = useState(240);
   const many = useRef(0);
+  const [seeking, setSeeking] = useState(false);
+  /** The guest's own photos. Their numbers stay in this page's memory only, to look again for new photos. */
+  const [me, setMe] = useState<(Found & { face: string }) | null>(null);
   const [newest, setNewest] = useState<Item[]>([]);
 
   useEffect(() => {
@@ -178,6 +186,24 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
     const code = new URLSearchParams(window.location.search).get("try") || "";
     if (found && /^[a-f0-9]{16}$/.test(code)) void fetch(`/api/public/practice/${encodeURIComponent(eventId)}/${code}`, { method: "POST" }).catch(() => {});
   }, [found, eventId]);
+  // And when a new photo is really on the screen here: small copy loaded, not only heard of.
+  const told = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("try") || "";
+    if (!found || !/^[a-f0-9]{16}$/.test(code)) return;
+    const first = !told.current;
+    const known = (told.current ??= new Set());
+    const fresh = newest.filter((x) => x.thumb && !known.has(x.uuid));
+    // Many at once are the ones that were here before the scan.
+    const old = first || fresh.length > 5;
+    for (const x of fresh) {
+      known.add(x.uuid);
+      if (old || known.size > 60) continue;
+      const pic = new Image();
+      pic.onload = () => void fetch(`/api/public/practice/${encodeURIComponent(eventId)}/${code}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uuid: x.uuid }) }).catch(() => {});
+      pic.src = smallUrl(x);
+    }
+  }, [newest, found, eventId]);
 
   const items = useMemo(() => {
     const at = (x: Item) => x.takenAt || x.createdAt || "";
@@ -193,13 +219,18 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
     names.delete("");
     return [...names, ""].map((name) => ({ name, items: list.filter((x) => (x.folder || "") === name) })).filter((p) => p.items.length);
   }, [album, list.length, kind]);
-  const split = parts.length > 1;
-  const seen = split && parts.some((p) => p.name === zone) && zone ? parts.filter((p) => p.name === zone) : parts;
+  const own = useMemo(() => {
+    if (!me) return null;
+    const all = new Map(items.map((x) => [x.uuid, x]));
+    return [{ name: "น่าจะใช่คุณ", items: me.sure }, { name: "อาจใช่ ช่วยดูอีกที", items: me.maybe }].map((g) => ({ name: g.name, items: g.items.flatMap((u) => all.get(u) || []) })).filter((g) => g.items.length);
+  }, [me, items]);
+  const split = Boolean(own) || parts.length > 1;
+  const seen = own ? own : split && parts.some((p) => p.name === zone) && zone ? parts.filter((p) => p.name === zone) : parts;
   const flat = seen.flatMap((p) => p.items);
 
   // More is drawn as the guest gets near the end.
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => setShown(240), [kind, zone]);
+  useEffect(() => setShown(240), [kind, zone, me]);
   useEffect(() => {
     if (!end.current || shown >= flat.length) return;
     const eye = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && setShown((s) => s + 240), { rootMargin: "1200px" });
@@ -304,12 +335,12 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
           <p>{album.expiresAt ? <>เก็บรูปได้ถึง <b>{thaiDate(album.expiresAt)}</b></> : `${n(items.length)} รูป`}</p>
           {items.length > 0 && (
             <div>
-              <button type="button" disabled={busy} onClick={() => (hand ? setSaving("โหลดทุกรูปครั้งเดียวทำได้จากคอม เปิดลิงก์นี้ในคอม หรือแตะ ✓ เลือกรูปที่ชอบ") : void saveZip(items))}>โหลดทุกรูป</button>
+              <button type="button" disabled={busy} onClick={() => (hand ? setSaving("โหลดทุกรูปครั้งเดียวทำได้จากคอม เปิดลิงก์นี้ในคอม หรือแตะ ✓ เลือกรูปที่ชอบ") : void saveZip(own && flat.length ? flat : items))}>{own && flat.length ? "โหลดรูปของฉัน" : "โหลดทุกรูป"}</button>
               <a href={line} target="_blank" rel="noreferrer">ส่งเข้า LINE</a>
             </div>
           )}
         </div>
-        {kinds.length > 1 && (
+        {!own && kinds.length > 1 && (
           <div className="atb" role="group" aria-label="หมวดรูป">
             {["", ...kinds].map((k) => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => (setKind(k), setZone(""))}>
@@ -320,7 +351,20 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
         )}
       </div>
       {saving && !ready.length && <p className="asv" role="status">{saving} {!busy && <button type="button" onClick={() => setSaving("")}>ปิด</button>}</p>}
-      {split && (
+      {own ? (
+        <div className="afm">
+          <p role="status">{flat.length ? <>เจอ <b>{n(flat.length)} รูป</b> ที่น่าจะมีคุณ</> : "ยังไม่เจอรูปของคุณ รูปที่เพิ่งถ่ายอาจต้องรอสักครู่ หรือลองถ่ายหน้าตรงในที่สว่าง"}</p>
+          <button type="button" onClick={() => setSeeking(true)}>ค้นหาใหม่</button>
+          <button type="button" onClick={() => setMe(null)}>ดูทุกรูป</button>
+        </div>
+      ) : (
+        album.faces && items.length > 0 && (
+          <div className="afm">
+            <button type="button" className="afb" onClick={() => setSeeking(true)}>ค้นหารูปของฉัน</button>
+          </div>
+        )
+      )}
+      {!own && split && (
         <nav className="ach" aria-label="ช่วงของงาน">
           {["", ...parts.map((p) => p.name).filter(Boolean)].map((z) => (
             <button key={z} type="button" aria-pressed={zone === z} onClick={() => setZone(z)}>{z || "ทุกช่วง"}</button>
@@ -374,6 +418,20 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
           <b>{items.length ? "แตะ ✓ บนรูปที่ชอบ เพื่อเก็บหลายรูป" : album.studioCredit || ""}</b>
         )}
       </footer>
+      {seeking && (
+        <Suspense fallback={null}>
+          <FaceSearch
+            eventId={album.id}
+            onClose={() => setSeeking(false)}
+            onFound={(f, face) => {
+              setMe({ ...f, face });
+              setPicked([]);
+              setReady([]);
+              setSeeking(false);
+            }}
+          />
+        </Suspense>
+      )}
       {open && <Large items={flat} id={open} onId={setOpen} onClose={() => setOpen("")} />}
     </div>
   );

@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import type { StudioEvent } from "./api";
 import { Dialog } from "./Dialog";
 
+/** Guests are told before they are photographed, and how to say no. */
+const FACE_NOTE = ["งานนี้ค้นหารูปด้วยใบหน้าได้", "ไม่อยากให้ค้นหา เปิดอัลบั้มแล้วกดเอาหน้าคุณออกได้"];
 const W = 1240;
 const H = 1748;
 
@@ -14,7 +16,7 @@ async function drawSign(event: StudioEvent, link: string): Promise<HTMLCanvasEle
   const face = '"Anuphan", "IBM Plex Sans Thai", Tahoma, sans-serif';
   const colour = eventColour(event.themeAccent);
   const ink = mix(colour, [0, 0, 0], 0.45);
-  const words = `${title}${event.dateText}สแกนเพื่อรับรูปของคุณเปิดกล้องมือถือ แล้วส่องที่ QR`;
+  const words = `${title}${event.dateText}สแกนเพื่อรับรูปของคุณเปิดกล้องมือถือ แล้วส่องที่ QR${FACE_NOTE.join("")}`;
   // Canvas does not trigger font loading.
   await Promise.all(
     ['400 40px "Anuphan"', '700 40px "Anuphan"'].map((f) => document.fonts?.load(f, words).catch(() => []))
@@ -50,7 +52,8 @@ async function drawSign(event: StudioEvent, link: string): Promise<HTMLCanvasEle
 
   line("สแกนเพื่อรับรูปของคุณ", 1385, 72, 700, ink);
   line("เปิดกล้องมือถือ แล้วส่องที่ QR", 1470, 42, 400, "#4b5b6b");
-  line(event.studioCredit, 1610, 34, 400, "#4b5b6b");
+  if (event.faces === 1) FACE_NOTE.forEach((t, i) => line(t, 1538 + i * 48, 36, 400, "#3f4f5f"));
+  line(event.studioCredit, event.faces === 1 ? 1664 : 1610, 34, 400, "#4b5b6b");
   return canvas;
 }
 
@@ -88,7 +91,7 @@ export function EventSign({ event, onClose }: { event: StudioEvent; onClose: () 
         <div className="stack">
           <p>
             {event.shareAll || event.duties?.some((d) => d !== "booth")
-              ? "ตั้งป้ายนี้ไว้ที่โต๊ะ แขกสแกนครั้งเดียว เห็นทุกรูปที่ถ่าย รูปใหม่ขึ้นในอัลบั้มเองภายในราวหนึ่งนาที"
+              ? "ตั้งป้ายนี้ไว้ที่โต๊ะ แขกสแกนครั้งเดียว เห็นทุกรูปที่ถ่าย รูปใหม่ขึ้นในอัลบั้มเองในไม่กี่วินาที"
               : "ตอนนี้แขกที่สแกนจะเห็นเฉพาะรูปที่กดสร้าง QR แล้ว อยากให้เห็นทุกรูปที่ถ่าย ให้เจ้าของแก้งานนี้ แล้วเลือก “ทุกรูปที่ถ่าย”"}
           </p>
           <a className="go" href={image || undefined} aria-disabled={!image} download={`QR-${event.name.replace(/[\\/:*?"<>|]/g, "-")}.png`}>

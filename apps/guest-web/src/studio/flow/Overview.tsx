@@ -1,15 +1,19 @@
 import { useEffect, useState } from "react";
 import { daysUntil } from "../../lib/event-date";
 import { thaiDate } from "../../lib/guest";
-import { api, room, type Duty, type StudioEvent } from "../api";
+import { api, room, type Duty, type Photo, type StudioEvent } from "../api";
 import { clock } from "../when";
 import { copyText, lineShare, Qr, Sheet } from "./parts";
 import { QrSide } from "./Side";
-import { count, isLegacy, type Work } from "./work";
+import { Develop, lookName } from "./Develop";
+import { FaceBox } from "./FaceBox";
+import { count, isLegacy, practised as rehearsed, type Work } from "./work";
 import { DUTY, dutiesOf, num, stageOf } from "./words";
 
 export interface Todo {
   ok?: boolean;
+  /** Good to have: never the next thing to do, and nothing waits for it. */
+  free?: boolean;
   warn?: boolean;
   title: string;
   text: string;
@@ -121,6 +125,8 @@ export function Overview(props: {
   event: StudioEvent;
   work: Work | null;
   cards: number;
+  /** How far reading the faces has come, when the search is on. */
+  faces: { done: number; total: number } | null;
   owner: boolean;
   cameraOn: Duty | "";
   go: (page: string) => void;
@@ -135,6 +141,7 @@ export function Overview(props: {
   const legacy = isLegacy(event);
   const [inviting, setInviting] = useState<Duty | null>(null);
   const [parts, setParts] = useState(false);
+  const [facing, setFacing] = useState(false);
   const [person, setPerson] = useState<Work["people"][number] | null>(null);
   const total = legacy ? event.photoCount || 0 : count(work);
   const waiting = count(work, { duty: "roam", state: "wait" });
@@ -145,14 +152,21 @@ export function Overview(props: {
     setSigned(true);
     props.onSign();
   };
+  /** The tone of new photos: first which part of the event, when there are two. */
+  const [toning, setToning] = useState<"" | "ask" | { duty: "backdrop" | "roam"; items: Photo[] }>("");
+  const openTone = async (duty: "backdrop" | "roam") => {
+    // Tried on photos of this event when there are any, otherwise on a sample.
+    const d = await api<{ photos: Photo[] }>(`/events/${event.id}/photos?duty=${duty}`).catch(() => ({ photos: [] }));
+    setToning({ duty, items: d.photos });
+  };
   const quota = room(event, event.photoCount || total);
   const today = stageOf(event) === "today";
   const past = ["wait", "sent"].includes(stageOf(event));
   const people = work?.people.filter((p) => !p.left) || [];
 
   const todo: Todo[] = [];
-  const p = work?.practice || {};
-  const practised = Boolean(total && p.net && p.scan);
+  const practised = rehearsed(event, work, total);
+  const toned = legacy ? [] : duties.filter((d): d is "backdrop" | "roam" => d !== "booth");
   if (quota?.full) todo.push({ warn: true, title: `ครบ ${num(quota.base)} รูปฟรีแล้ว`, text: "รูปใหม่ยังไม่เข้าจนกว่าจะเปิดงานจริง", action: "ดูแพ็กเกจ", go: props.onPlans });
   if (today && work) {
     for (const x of people) {
@@ -166,11 +180,21 @@ export function Overview(props: {
   if (owner && !past) {
     const first = duties[0];
     todo.push({ ok: total > 0 || Boolean(props.cameraOn), title: "ต่อกล้อง หรือเชิญช่าง", text: "แต่ละส่วนมีช่างของตัวเองได้", action: first === "roam" ? "เปิด" : "ต่อกล้อง", go: () => go(first) });
-    todo.push({ ok: practised, title: "ซ้อมก่อนวันงาน", text: practised ? "กล้อง เน็ต และ QR ผ่านครบ" : "เช็กกล้อง เน็ต และ QR ใน 3 นาที", action: "เริ่มซ้อม", go: () => go("practice") });
+    todo.push({ ok: practised, title: "ซ้อมก่อนวันงาน", text: practised ? "กล้อง เน็ต และ QR ผ่านครบ" : "เช็กกล้อง เน็ต QR และเวลาที่รูปถึงแขก", action: "เริ่มซ้อม", go: () => go("practice") });
+    if (toned.length) {
+      const set = toned.filter((d) => event.looks?.[d]);
+      const names = toned.map((d) => (toned.length > 1 ? `${DUTY[d].name}: ${lookName(event.looks?.[d])}` : lookName(event.looks?.[d])));
+      todo.push({ free: true, ok: set.length === toned.length, title: "ตั้งโทนรูป", text: set.length ? names.join(" · ") : "รูปใหม่ได้โทนนี้เองทุกรูป ไม่ตั้งก็ได้", action: "เลือกโทน", go: () => (toned.length > 1 ? setToning("ask") : void openTone(toned[0])) });
+    }
     todo.push({ ok: signed, title: "วางป้าย QR ที่หน้างาน", text: "พิมพ์ขนาด A5 หรือเปิดค้างไว้บน iPad", action: "ทำป้าย", go: sign });
   }
+  if (owner) {
+    const f = props.faces;
+    const text = event.faces === 1 ? (f && f.done < f.total ? `เปิดอยู่ อ่านรูปแล้ว ${num(f.done)} จาก ${num(f.total)}` : "เปิดอยู่ แขกถ่ายหน้าตัวเองแล้วเห็นรูปของตัวเอง") : event.faces === 2 ? "ครบกำหนดแล้ว ตัวเลขใบหน้าถูกลบหมดแล้ว" : "แขกถ่ายหน้าตัวเองแล้วเห็นรูปของตัวเอง ไม่เปิดก็ได้";
+    todo.push({ free: true, ok: event.faces === 1, title: "ค้นหารูปด้วยใบหน้า", text, action: event.faces === 1 ? "ดู" : "ตั้งค่า", go: () => setFacing(true) });
+  }
   if (owner && (past || today || event.deliveredAt)) todo.push({ ok: Boolean(event.deliveredAt), title: "ส่งงานให้ลูกค้า", text: event.deliveredAt ? "ส่งลิงก์แล้ว" : "หลังจบงาน ส่งลิงก์เดียวได้ครบ", action: "เปิด", go: () => go("deliver") });
-  const first = todo.findIndex((x) => !x.ok);
+  const first = todo.findIndex((x) => !x.ok && !x.free);
   const last = (d: Duty) => {
     const at = work?.counts.filter((c) => legacy || c.duty === d).map((c) => c.last).sort().pop();
     return at ? ` · ล่าสุด ${clock(at)}` : "";
@@ -215,7 +239,7 @@ export function Overview(props: {
               <li key={x.title} className={x.ok ? "dn1" : x.warn ? "wn1" : ""}>
                 <i aria-hidden="true">{x.ok ? "✓" : x.warn ? "!" : ""}</i>
                 <div>
-                  <h3>{x.title}{x.ok && <span className="vh"> ทำแล้ว</span>}</h3>
+                  <h3>{x.title}{x.free && !x.ok && <span className="mute"> ไม่บังคับ</span>}{x.ok && <span className="vh"> ทำแล้ว</span>}</h3>
                   <p className="mute sm">{x.text}</p>
                 </div>
                 <button type="button" className={x.ok ? "lnk" : i === first ? "go" : "pill"} onClick={x.go}>{x.ok ? "เปิดอีกครั้ง" : x.action}</button>
@@ -261,7 +285,35 @@ export function Overview(props: {
         </div>
       </section>
       <QrSide event={event} line="QR เดียวทั้งงาน" onFull={() => {}} onSign={sign} />
+      {toning === "ask" && (
+        <Sheet label="ตั้งโทนรูป" onClose={() => setToning("")}>
+          <div className="stack">
+            <h2>ตั้งโทนของส่วนไหน</h2>
+            {toned.map((d) => <button key={d} type="button" className="pill wide" onClick={() => void openTone(d)}>{DUTY[d].name}: {lookName(event.looks?.[d])}</button>)}
+            <button type="button" className="lnk" onClick={() => setToning("")}>ปิด</button>
+          </div>
+        </Sheet>
+      )}
+      {typeof toning === "object" && (
+        <Develop event={event} mode="look" duty={toning.duty} items={toning.items} owner={owner} onChanged={props.onChanged} onEventChanged={props.onChanged} onClose={() => setToning("")} notify={notify} />
+      )}
       {inviting && <InviteBox event={event} duty={inviting} onClose={() => (setInviting(null), void props.onChanged())} notify={notify} />}
+      {facing && (
+        <FaceBox
+          event={event}
+          faces={props.faces}
+          onPlans={props.onPlans}
+          onSign={sign}
+          onChanged={async () => {
+            // The sign says something new now: it has to be made again.
+            localStorage.removeItem(signKey);
+            setSigned(false);
+            await props.onChanged();
+          }}
+          onClose={() => setFacing(false)}
+          notify={notify}
+        />
+      )}
       {parts && <PartsBox event={event} onClose={() => setParts(false)} onSaved={props.onChanged} notify={notify} />}
       {person && (
         <Sheet label={person.name} onClose={() => setPerson(null)}>

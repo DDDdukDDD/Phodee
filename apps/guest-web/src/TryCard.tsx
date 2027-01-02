@@ -83,13 +83,12 @@ export function TryCard(props: { kind: Kind; /** Already has a Studio, which kee
   };
 
   return (
-    <section id="make" className="lp-make lp-rise">
-      <div className="lp-wrap lp-two">
+      <div className="lp-two">
         <div>
           <div className="lp-make-head">
-            <h2>เลือกแบบที่ชอบ</h2>
+            <h3>เลือกแบบการ์ดที่ชอบ</h3>
             <p className="lp-sub">
-              <span>แตะแล้วเห็นการ์ดเปลี่ยนทันที</span> <span>ยังไม่ต้องสมัคร</span>
+              <span>แตะแล้วเห็นการ์ดเปลี่ยนทันที</span>
             </p>
           </div>
           <div className="lp-styles" role="group" aria-label="แบบการ์ด">
@@ -151,6 +150,5 @@ export function TryCard(props: { kind: Kind; /** Already has a Studio, which kee
           )}
         </div>
       </div>
-    </section>
   );
 }

@@ -5,7 +5,7 @@ import { usePoll } from "./parts";
 export interface Work {
   counts: { duty: string; person: string; state: "wait" | "out" | "hidden"; n: number; last: string }[];
   people: { id: string; name: string; duty: Duty; left: boolean; photos: number; lastAt: string | null }[];
-  practice: { camera?: string; net?: string; scan?: string; speed?: number };
+  practice: { camera?: string; net?: string; scan?: string; speed?: number; reach?: number };
   at: string;
 }
 
@@ -34,6 +34,13 @@ export function count(work: Work | null, want: { duty?: Duty | "device"; state?:
     .reduce((n, c) => n + c.n, 0);
 }
 export const isLegacy = (e: StudioEvent) => !e.duties?.length;
+/** Cards wait for somebody to make them, so only photos that go to the guests by themselves are timed. */
+export const isTimed = (e: StudioEvent) => Boolean(e.duties?.some((d) => d !== "booth"));
+/** The practice run is complete: a photo, the line, a guest's phone, and the time in between. */
+export const practised = (e: StudioEvent, work: Work | null, total: number) => {
+  const p = work?.practice || {};
+  return Boolean(total && p.net && p.scan && (p.reach || !isTimed(e)));
+};
 
 /** Copies released photos to the guests, a few at a time, until none is left. */
 const busy = new Set<string>();

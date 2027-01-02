@@ -1,3 +1,4 @@
+import { baht, PRICE } from "../lib/prices";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { composeStripInBrowser, DEFAULT_CLOUD_LAB, generateShortUuid, previewCard } from "../lib/canvasComposer";
 import { getCloudTemplate } from "../lib/templates";
@@ -313,7 +314,7 @@ export function WorkPane(props: {
     try {
       const d = await api(`/photos/${p.id}/share`, "POST", { on });
       refile((x) => (x.id === p.id ? { ...x, share: d.share } : x));
-      notify(on ? "แขกเห็นรูปนี้แล้ว" : "ซ่อนแล้ว รูปจะหายจากอัลบั้มภายในราวหนึ่งนาที");
+      notify(on ? "แขกเห็นรูปนี้แล้ว" : "ซ่อนแล้ว รูปจะหายจากอัลบั้มภายใน 2 นาที");
     } catch (err) {
       notify((err as Error).message);
     }
@@ -462,7 +463,7 @@ export function WorkPane(props: {
                   ? `วันงานเราไม่หยุดรับรูป ${props.onPlans ? "ขอเปิดงานจริงไว้ แล้วจ่ายหลังจบงานได้" : "แจ้งเจ้าของให้ขอเปิดงานจริงหลังจบงาน"}`
                   : `ครบ ${quota.base} รูปแล้วรับรูปใหม่ไม่ได้ ยกเว้นในวันงาน ${props.onPlans ? "ถ้าต้องใช้มากกว่านี้ ขอเปิดงานจริงไว้ก่อน" : "แจ้งเจ้าของถ้าต้องใช้มากกว่านี้"}`
               }
-              action="ขอเปิดงานจริง ฿390"
+              action={`ขอเปิดงานจริง เริ่ม ${baht(PRICE.signature)}`}
               onAction={props.onPlans}
             />
           )}
@@ -477,7 +478,7 @@ export function WorkPane(props: {
                     ? "ทำการ์ดจากรูปที่มีอยู่ต่อได้ แต่รับรูปใหม่ไม่ได้จนกว่าจะเปิดงานจริง"
                     : "ทำการ์ดจากรูปที่มีอยู่ต่อได้ แจ้งเจ้าของให้ขอเปิดงานจริง เพื่อรับรูปใหม่"
                 }
-                action="ขอเปิดงานจริง ฿390"
+                action={`ขอเปิดงานจริง เริ่ม ${baht(PRICE.signature)}`}
                 onAction={props.onPlans}
               />
             ))}

@@ -19,6 +19,9 @@ export const preparePhoto = async (file: File, look?: Edit): Promise<Ready> => {
 // Guests wait for developed photos, nobody waits for originals: an original goes only while no photo is on its way,
 // and one at a time.
 let front = 0;
+export const sendingNow = () => front > 0;
+/** Told of every photo that reached the guests' side, with the copy that was sent: reading faces starts only then. */
+export const photoIn = new Set<(eventId: string, photoId: string, file: Blob) => void>();
 let behind = false;
 const turns: (() => void)[] = [];
 const nextTurn = () => {
@@ -40,9 +43,12 @@ export async function uploadPhoto(eventId: string, r: Ready, folder: string, dut
   if (duty) fd.append("duty", duty);
   if (r.takenAt) fd.append("takenAt", r.takenAt);
   if (r.source) fd.append("sourceId", await sourceCode(eventId, r.source));
+  // Both times are this device's own, so a clock set wrong does not matter.
+  if (r.source) fd.append("age", String(Date.now() - r.source.lastModified));
   front++;
   const { photo } = await api<{ photo: { id: string } }>(`/events/${eventId}/photos`, "POST", fd).finally(() => (front--, nextTurn()));
   onIn?.();
+  photoIn.forEach((f) => f(eventId, photo.id, r.done?.file ?? r.fullBlob));
   if (!r.done) return;
   // The original counts as part of the sending: if it fails, the photo is sent again, and the server knows it has the first half.
   await new Promise<void>((go) => (turns.push(go), nextTurn()));

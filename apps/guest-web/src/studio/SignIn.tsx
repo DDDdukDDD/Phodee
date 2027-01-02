@@ -272,7 +272,7 @@ export function SignIn({ onDone, again, remembered }: { onDone: (me: Session) =>
             เข้า Phodee <mark>Studio</mark>
           </h1>
           <p className="mute">
-            ถ่ายรูป แต่งการ์ด และส่งต่อ ในที่เดียว
+            ถ่าย คัด แต่ง และส่งงาน ในที่เดียว
             <br />
             คนใหม่เริ่มฟรี คนเดิมใช้อีเมลเดิม
           </p>

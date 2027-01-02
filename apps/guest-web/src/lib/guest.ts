@@ -13,10 +13,10 @@ export interface EventLook {
   bookingUrl?: string;
 }
 
-/** Brand and company events show the studio's booking button to guests. */
+/** Brand, pack and company events show the studio's booking button to guests. */
 export const bookingLink = (look?: EventLook | null) => {
   const url = (look?.bookingUrl || "").trim();
-  if (!url || (look?.plan !== "brand" && look?.plan !== "company")) return "";
+  if (!url || (!["brand", "pack", "company"].includes(look?.plan || ""))) return "";
   return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 };
 

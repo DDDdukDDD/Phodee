@@ -143,6 +143,39 @@ test("the practice run needs the right code and can be started again", async () 
   assert.equal(again.scan, undefined);
 });
 
+test("the practice run times one photo from the camera to the guest's phone", async () => {
+  const { cloud, own, base, event, list, album } = await setup();
+  const practice = async () => (await own("GET", `${base}/work`)).data.practice;
+  const { code } = (await own("POST", `${base}/practice`, {})).data.practice;
+  const phone = (uuid?: string) => cloud.call("POST", `/public/practice/${event.id}/${code}`, uuid ? { uuid } : undefined);
+  // Nothing is timed before a phone has the album open.
+  await own("POST", `${base}/photos`, shot("backdrop"));
+  await phone(album().items[0].uuid);
+  assert.equal((await practice()).reach, undefined);
+  await phone();
+  await own("POST", `${base}/photos`, shot("backdrop", { age: "4000" }));
+  // Only the timed photo counts, and how it is timed stays inside.
+  const timed = JSON.parse(cloud.sqlite.prepare("SELECT practice FROM events WHERE id = ?").get(event.id).practice).shot;
+  assert.equal((await practice()).shot, undefined);
+  const uuidOf = (id: string) => cloud.sqlite.prepare("SELECT uuid FROM strips WHERE id = ?").get(`str-${id}`).uuid;
+  const other = (await list("?duty=backdrop")).find((p) => p.id !== timed.id);
+  await phone(uuidOf(other.id));
+  assert.equal((await practice()).reach, undefined);
+  await phone(uuidOf(timed.id));
+  const { reach } = await practice();
+  assert.ok(reach >= 4 && reach < 8, String(reach));
+  // Once more: the time goes, the rest of the run stays. A photo chosen first counts from its release.
+  await own("POST", `${base}/practice`, { again: "reach" });
+  assert.equal((await practice()).reach, undefined);
+  assert.ok((await practice()).scan);
+  await own("POST", `${base}/photos`, shot("roam", { age: "30000" }));
+  const [held] = await list("?duty=roam");
+  await own("POST", `${base}/release`, { ids: [held.id], to: "out" });
+  await own("POST", `${base}/share`);
+  await phone(uuidOf(held.id));
+  assert.ok((await practice()).reach < 4);
+});
+
 test("studio first, without an event; contact shows to guests only when allowed", async () => {
   const { cloud } = await setup();
   const ton = await cloud.signIn("ton@x.co");

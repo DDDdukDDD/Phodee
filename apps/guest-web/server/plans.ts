@@ -1,5 +1,6 @@
 // Opening an event for real. An owner can only ask; the person who runs Phodee opens it after being paid.
 // Kept outside functions/ because every file there becomes a public route.
+import { baht, PACK, PRICE } from "../src/lib/prices";
 import { tryCount, type AccountContext } from "./accounts";
 import { note } from "./admin";
 import type { Notice } from "./email";
@@ -21,10 +22,10 @@ export const PLAN_TABLES = [
 ];
 
 export const PAID_PLANS: Record<string, string> = {
-  signature: "Signature ฿390",
-  brand: "Brand ฿590",
-  pack: "เหมา 5 งาน ฿1,490",
-  company: "งานบริษัท เริ่ม ฿1,500",
+  signature: `Signature ${baht(PRICE.signature)}`,
+  brand: `Brand ${baht(PRICE.brand)}`,
+  pack: `เหมา ${PACK} งาน ${baht(PRICE.pack)}`,
+  company: `งานบริษัท เริ่ม ${baht(PRICE.company)}`,
 };
 const ASKS_PER_DAY = 10;
 const DAY = 24 * 60 * 60;

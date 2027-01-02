@@ -35,10 +35,10 @@ export class MemoryBucket {
 function beforePhodee(sql: string) {
   return sql
     .replace(/CREATE TABLE IF NOT EXISTS plan_requests [\s\S]*?idx_plan_requests_waiting[^;]*;/, "")
-    .replace(/CREATE TABLE IF NOT EXISTS (phone_links|devices|event_invites|event_people|studio_luts) [\s\S]*?;/g, "")
-    .replace(/CREATE (UNIQUE )?INDEX IF NOT EXISTS idx_(event_invites|event_people|studio_luts)[^;]*;/g, "")
+    .replace(/CREATE TABLE IF NOT EXISTS (phone_links|devices|event_invites|event_people|studio_luts|photo_faces|face_outs) [\s\S]*?;/g, "")
+    .replace(/CREATE (UNIQUE )?INDEX IF NOT EXISTS idx_(event_invites|event_people|studio_luts|photo_faces|face_outs)[^;]*;/g, "")
     .split("\n")
-    .filter((l) => !/^\s*(booking_url|plan|event_kind|card_style|scan_count|card_count|invite_code|staff_pin|user_id|suspended_at|first_event_id|first_moves|photographer|phone|line_id|contact_on|mark_key|links|kind_name|duties|roam_auto|delivered_at|cover_text|practice|album_at|album_due|duty|person_id|taken_at|released|looks|raw_key|edit_json) |^\s*--/.test(l))
+    .filter((l) => !/^\s*(booking_url|plan|event_kind|card_style|scan_count|card_count|invite_code|staff_pin|user_id|suspended_at|first_event_id|first_moves|photographer|phone|line_id|contact_on|mark_key|links|kind_name|duties|roam_auto|delivered_at|cover_text|practice|album_at|album_due|duty|person_id|taken_at|released|looks|raw_key|edit_json|faces|faces_until) |^\s*--/.test(l))
     .join("\n")
     .replace(/,(\s*\n\);)/g, "$1");
 }

@@ -1,8 +1,9 @@
+import { baht, PACK } from "../lib/prices";
 import { useState } from "react";
 import { thaiDate } from "../lib/guest";
 import { api, type Plan } from "./api";
 import { Dialog } from "./Dialog";
-import { baht, planName, PLANS } from "./PlansPane";
+import { planName, PLANS } from "./PlansPane";
 
 export interface PlanRequest {
   id: string;
@@ -18,7 +19,7 @@ export interface PlanRequest {
   nowPlan: Plan | null;
   expiresAt: string | null;
   archivedAt: string | null;
-  /** Events this studio opened with the pack of five in the last 12 months. */
+  /** Events this studio opened with the pack in the last 12 months. */
   packUsed: number;
 }
 
@@ -82,7 +83,7 @@ export function RequestsPane(props: {
                   {!r.archivedAt && r.expiresAt && ` · รูปจะถูกลบ ${thaiDate(r.expiresAt)}`}
                 </p>
                 {r.plan === "pack" && (
-                  <p className="small">ร้านนี้เปิดด้วยแพ็กเหมาไปแล้ว {r.packUsed} งานใน 12 เดือน (หนึ่งแพ็กได้ 5 งาน)</p>
+                  <p className="small">ร้านนี้เปิดด้วยแพ็กเหมาไปแล้ว {r.packUsed} งานใน 12 เดือน (หนึ่งแพ็กได้ {PACK} งาน)</p>
                 )}
                 {r.archivedAt && <p className="small bad">รูปของงานนี้ถูกลบไปแล้ว คุยกับร้านก่อนรับเงิน</p>}
               </div>

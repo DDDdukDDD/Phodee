@@ -1,7 +1,9 @@
 // Runs while building, not in the browser: the words of the public pages, so search engines and AI answers can read them without running the site.
 import { renderToStaticMarkup } from "react-dom/server";
+import { baht, PACK, PRICE } from "./lib/prices";
+import { FEATURES, FACE_FIND } from "./lib/features";
 import { faqOf, Landing, plansOf } from "./Landing";
-import { ManualPage } from "./ManualPage";
+import { Guide } from "./Guide";
 import { OFFER } from "./lib/offer";
 import { HOME, MANUAL, SITE } from "./lib/pages";
 
@@ -61,12 +63,12 @@ export const pages = () => [
   },
   {
     file: "manual.html",
-    source: "ManualPage.tsx",
+    source: "Guide.tsx",
     ...MANUAL,
     title: esc(MANUAL.title),
     description: esc(MANUAL.description),
     head: head(MANUAL),
-    body: renderToStaticMarkup(<ManualPage />),
+    body: renderToStaticMarkup(<Guide />),
   },
 ];
 
@@ -96,7 +98,7 @@ export const llms = `# Phodee
 
 > ${HOME.description}
 
-Phodee (www.phodee.com) คือระบบส่งรูปในงานให้แขกด้วย QR พร้อมคัดรูป แต่งรูป และทำการ์ดโฟโต้บูธ เป็นภาษาไทย ใช้ผ่านเว็บ ไม่ต้องติดตั้งแอป
+Phodee (www.phodee.com) คือระบบสำหรับช่างภาพงานแต่ง รับปริญญา และอีเวนต์ ส่งรูปในงานให้แขกด้วย QR พร้อมคัดรูป แต่งรูป และทำการ์ดโฟโต้บูธ เป็นภาษาไทย ใช้ผ่านเว็บ ไม่ต้องติดตั้งแอป
 
 ## วิธีทำงาน
 
@@ -106,10 +108,15 @@ Phodee (www.phodee.com) คือระบบส่งรูปในงาน�
 2. ส่งรูปขึ้นอัลบั้มของแขกทันที คัดก่อนปล่อย หรือเลือกรูปมาทำการ์ด และให้ระบบทำการ์ดให้อัตโนมัติได้
 3. บันทึก ส่งเป็นรูปเข้า LINE หรือให้แขกสแกน QR รับรูปโดยไม่ต้องลงแอป
 
+## ฟีเจอร์ที่มีครบทุกแพ็กเกจ
+
+${FEATURES.map((g) => `- ${g.name}: ${g.rows.join(", ")}`).join("\n")}
+- เฉพาะงานฟรี Brand เหมา และงานบริษัท: ${FACE_FIND} (ช่างภาพเปิดเองเป็นงานๆ) และใส่ไฟล์ LUT (.cube) ของคุณเอง
+
 ## ราคา (บาท)
 
 ${PLANS.map((p) => `- ${p.name}: ${p.price} ${p.per} (${p.points.join(", ")})`).join("\n")}
-- เหมา 5 งาน: ฿1,490 ใช้ได้ภายใน 12 เดือน
+- เหมา ${PACK} งาน: ${baht(PRICE.pack)} ใช้ได้ภายใน 12 เดือน ทุกงานได้เหมือน Brand
 - งานบริษัท: เริ่ม ฿1,500 ต่องาน ซ่อนชื่อ Phodee อัลบั้มเก็บ 90 วัน
 
 ## คำถามที่พบบ่อย

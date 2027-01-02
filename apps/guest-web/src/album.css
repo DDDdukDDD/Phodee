@@ -33,6 +33,10 @@
 .alb .ach { display: flex; gap: 8px; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; }
 .alb .ach button { flex: none; min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid #BBC7D3; font-size: 15px; font-weight: 600; }
 .alb .ach [aria-pressed="true"] { background: var(--btn); border-color: var(--btn); color: var(--btn-ink); }
+.alb .afm { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 10px 16px; }
+.alb .afm p { flex: 1 1 200px; }
+.alb .afm button { min-height: 44px; padding: 0; font-size: 15px; font-weight: 600; color: var(--acc); text-decoration: underline; text-underline-offset: 4px; }
+.alb .afm .afb { flex: 1; max-width: 420px; min-height: 50px; padding: 4px 20px; border: 1.5px solid var(--acc); border-radius: 12px; font-size: 16px; font-weight: 700; text-decoration: none; }
 .alb .asv { padding: 10px 16px; background: var(--wall); font-size: 15px; }
 .alb .asv button { min-height: 32px; text-decoration: underline; color: var(--acc); font-weight: 600; }
 
@@ -82,7 +86,7 @@
   .alb .alt { position: sticky; top: 0; z-index: 4; display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid #E3E9EF; }
   .alb .ain { border: 0; gap: 2px 22px; }
   .alb .alt > .ain:only-child { flex: 1; }
-  .alb .atb, .alb .ain, .alb .ach, .alb h2, .alb .aft, .alb .asv { padding-inline: 28px; }
+  .alb .atb, .alb .ain, .alb .ach, .alb h2, .alb .aft, .alb .asv, .alb .afm { padding-inline: 28px; }
   .alb .agr { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 }
 @media (max-width: 699px) {

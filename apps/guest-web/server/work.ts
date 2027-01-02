@@ -142,7 +142,23 @@ export function readLinks(raw: unknown) {
 }
 
 /** The practice run: what has been tried, and when. */
-export type Practice = Partial<Record<"camera" | "net" | "scan", string>> & { speed?: number };
+export type Practice = Partial<Record<"camera" | "net" | "scan", string>> & {
+  speed?: number;
+  /** Seconds from the picture being saved to it showing on the guest's phone. */
+  reach?: number;
+};
+/** The photo being timed waits here until the guest's phone says it has it. Another may take its place after this long. */
+const SHOT_MS = 60_000;
+
+/** A practice photo starts the clock. `age`: how long ago the camera saved it, as told by the sending device. */
+export async function startShot(db: Db, eventId: string, raw: unknown, photoId: string, came: number, age: unknown): Promise<void> {
+  const p = readPractice(raw) as Practice & { shot?: { at: number } };
+  if (!p.scan || p.reach || (p.shot && came - p.shot.at < SHOT_MS)) return;
+  const ago = Number(age);
+  // An old picture chosen by hand counts from when it was sent.
+  const at = came - (ago > 0 && ago < SHOT_MS ? Math.round(ago) : 0);
+  await db.prepare(`UPDATE events SET practice = json_set(practice, '$.shot', json(?)) WHERE id = ?`).bind(JSON.stringify({ id: photoId, at }), eventId).run();
+}
 export function readPractice(raw: unknown): Practice {
   try {
     const p = JSON.parse(String(raw || "{}"));
@@ -159,10 +175,10 @@ const iso = () => new Date().toISOString();
 export function memberMay(m: Member, method: string, path: string): boolean {
   const own = `/events/${m.eventId}`;
   if (method === "GET") {
-    return ["/events", `${own}/photos`, `${own}/work`, "/print-queue", "/bridge/status", "/luts"].includes(path) || /^\/luts\/lut-[a-f0-9]+$/.test(path) || (m.duty === "booth" && [`${own}/strips`, `${own}/logo`].includes(path)) || path.startsWith(`/media/private/events/${m.eventId}/`);
+    return ["/events", `${own}/photos`, `${own}/work`, `${own}/faces`, "/print-queue", "/bridge/status", "/luts"].includes(path) || /^\/luts\/lut-[a-f0-9]+$/.test(path) || (m.duty === "booth" && [`${own}/strips`, `${own}/logo`].includes(path)) || path.startsWith(`/media/private/events/${m.eventId}/`);
   }
   if (method !== "POST") return false;
-  if (path === `${own}/photos` || path === `${own}/share` || path === "/speed") return true;
+  if (path === `${own}/photos` || path === `${own}/share` || path === `${own}/faces` || path === "/speed") return true;
   // Only their own duty's photos: the route itself checks whose photo it is.
   if (/^\/photos\/[\w-]+\/(edit|original)$/.test(path)) return true;
   if (m.duty !== "booth") return path === `${own}/release`;
@@ -211,7 +227,20 @@ export async function joinRoutes(
     const row = await db.prepare(`SELECT practice FROM events WHERE id = ? AND archived_at IS NULL`).bind(scanned[1]).first<{ practice: string }>();
     const p = readPractice(row?.practice) as Practice & { code?: string };
     if (!row || p.code !== scanned[2]) return json({ ok: false }, 404);
-    await db.prepare(`UPDATE events SET practice = json_set(practice, '$.scan', ?) WHERE id = ?`).bind(iso(), scanned[1]).run();
+    const { uuid } = ((await c.request.json().catch(() => null)) || {}) as { uuid?: unknown };
+    if (!uuid) {
+      await db.prepare(`UPDATE events SET practice = json_set(practice, '$.scan', ?) WHERE id = ?`).bind(iso(), scanned[1]).run();
+      return json({ ok: true });
+    }
+    // A new photo is on the phone's screen. Only the one being timed counts.
+    const { shot } = p as { shot?: { id: string; at: number } };
+    const strip = shot && (await db.prepare(`SELECT id FROM strips WHERE event_id = ? AND uuid = ?`).bind(scanned[1], String(uuid)).first<{ id: string }>());
+    if (!shot || strip?.id !== `str-${shot.id}`) return json({ ok: true });
+    const reach = Math.max(0.1, Math.round((Date.now() - shot.at) / 100) / 10);
+    await db
+      .prepare(`UPDATE events SET practice = json_set(json_remove(practice, '$.shot'), '$.reach', ?) WHERE id = ? AND json_extract(practice, '$.shot.id') = ?`)
+      .bind(reach, scanned[1], shot.id)
+      .run();
     return json({ ok: true });
   }
   return null;
@@ -271,7 +300,7 @@ export async function workRoutes(c: WorkContext): Promise<Response | null> {
         photos: of(p.id).reduce((n, x) => n + x.n, 0),
         lastAt: of(p.id).map((x) => x.last).sort().pop() || null,
       })),
-      practice: session.role === "owner" ? (({ code: _, ...p }: Practice & { code?: string }) => p)(readPractice(event.practice)) : {},
+      practice: session.role === "owner" ? (({ code: _, shot: _s, ...p }: Practice & { code?: string; shot?: unknown }) => p)(readPractice(event.practice)) : {},
       at: iso(),
     });
   }
@@ -296,6 +325,8 @@ export async function workRoutes(c: WorkContext): Promise<Response | null> {
         .all<{ id: string }>();
       await c.unshare(eventId, (results || []).map((r) => r.id));
     }
+    // Chosen by hand first: the time somebody spent looking is not the system's.
+    if (state === 1 && event.practice.includes('"shot"')) await db.prepare(`UPDATE events SET practice = json_set(practice, '$.shot.at', ?) WHERE id = ?`).bind(Date.now(), eventId).run();
     // Released photos are copied to the guests by the share route, a few at a time.
     return json({ changed: done.meta?.changes ?? 0 });
   }
@@ -337,6 +368,7 @@ export async function workRoutes(c: WorkContext): Promise<Response | null> {
     }
     // Trying again starts from nothing, with a new QR.
     const next = b.again === true ? { code: hex(8) } : p;
+    if (b.again === "reach") for (const k of ["reach", "shot"]) delete (p as Record<string, unknown>)[k];
     await db.prepare(`UPDATE events SET practice = ? WHERE id = ?`).bind(JSON.stringify(next), eventId).run();
     return json({ practice: next });
   }

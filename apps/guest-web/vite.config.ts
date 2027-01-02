@@ -58,6 +58,8 @@ function publicPages(): Plugin {
 
 export default defineConfig({
   plugins: [react(), publicPages()],
+  worker: { format: "es" },
+  optimizeDeps: { exclude: ["onnxruntime-web"] },
   // "npm run dev:cloud" runs the API beside this server.
   server: { proxy: { "/api": { target: "http://127.0.0.1:8788", changeOrigin: false } } },
 });

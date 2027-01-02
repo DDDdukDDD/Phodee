@@ -1,5 +1,6 @@
 // The studio's own look files, and developing photos that are already in the system.
 // The original is kept under its own key for as long as the photo lives; what everyone sees is the developed copy.
+import { hasLut, LUT_LOCKED } from "../src/lib/prices";
 import { cleanEdit, isPlain, LUT_BYTES, LUT_ID, type Edit } from "../src/lib/develop";
 import type { AccountContext } from "./accounts";
 import type { Member } from "./work";
@@ -46,6 +47,9 @@ export function cleanLooks(raw: unknown): Record<string, Edit> {
   return out;
 }
 export const readLooks = (v: unknown) => cleanLooks(parse(v));
+
+/** A LUT the plan does not include. One the event already uses goes on working, so nothing changes in the middle of an event. */
+export const lutShut = (plan: unknown, e: Edit | null | undefined, ...had: unknown[]) => Boolean(!hasLut(plan) && e?.lut && !had.some((x) => String(x || "").includes(e.lut)));
 
 /** A new name each time: browsers keep a photo they have seen for a week. */
 export const editedKey = (eventId: string, photoId: string, small = false, tag = hex(4)) => `private/events/${eventId}/${photoId}_e${tag}${small ? "_t" : ""}.jpg`;
@@ -110,11 +114,11 @@ export async function lookRoutes(c: LookContext): Promise<Response | null> {
   if (!m || method !== "POST") return null;
   const photo = await db
     .prepare(
-      `SELECT p.id, p.event_id, p.duty, p.r2_key, p.thumb_key, p.raw_key, p.edit_json, p.size_bytes FROM source_photos p
+      `SELECT p.id, p.event_id, e.plan, e.looks, e.card_style, p.duty, p.r2_key, p.thumb_key, p.raw_key, p.edit_json, p.size_bytes FROM source_photos p
        JOIN events e ON e.id = p.event_id WHERE p.id = ? AND e.studio_id = ? AND e.archived_at IS NULL`,
     )
     .bind(m[1], session.studioId)
-    .first<{ id: string; event_id: string; duty: string; r2_key: string; thumb_key: string; raw_key: string; edit_json: string; size_bytes: number }>();
+    .first<{ id: string; event_id: string; plan: string; looks: string; card_style: string; duty: string; r2_key: string; thumb_key: string; raw_key: string; edit_json: string; size_bytes: number }>();
   if (!photo || (member && (member.eventId !== photo.event_id || member.duty !== photo.duty))) return json({ error: "ไม่พบรูป" }, 404);
   const form = await c.request.formData();
   const read = async (name: string, most: number) => {
@@ -136,6 +140,7 @@ export async function lookRoutes(c: LookContext): Promise<Response | null> {
   }
 
   const edit = readEdit(form.get("edit"));
+  if (lutShut(photo.plan, edit, photo.edit_json, photo.looks, photo.card_style)) return json({ error: LUT_LOCKED, code: "PLAN" }, 402);
   if (photo.edit_json && !photo.raw_key) return json({ error: "ไฟล์ต้นฉบับของรูปนี้ยังส่งไม่ถึง รอสักครู่แล้วลองใหม่", code: "RAW_LATE" }, 409);
   const raw = photo.raw_key || photo.r2_key;
   const thumb = await read("thumb", 2 * 1024 * 1024);

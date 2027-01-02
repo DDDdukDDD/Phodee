@@ -1,0 +1,21 @@
+/* The website's manual. Steps on one side, the real screen on the other. */
+.manual.gd { max-width: 1160px; gap: clamp(44px, calc(7*var(--vw)), 84px); }
+.gd header { display: grid; gap: 8px; }
+.gd nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gd nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--in, var(--bg)); color: var(--ink); text-decoration: none; font-weight: 500; }
+.gd nav a:hover { border-color: var(--acc); }
+.manual.gd > .gp { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(20px, calc(4*var(--vw)), 52px); align-items: center; }
+.gd .gp > div { display: grid; gap: 10px; }
+.gd .gp img { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); box-shadow: 0 18px 44px -22px rgba(11, 27, 43, .45); }
+.gd .tall img { max-width: 300px; justify-self: center; }
+.manual.gd .gp ol { list-style: none; counter-reset: s; padding: 0; margin: 8px 0 0; gap: 14px; }
+.gd .gp li { counter-increment: s; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; }
+.gd .gp li::before { content: counter(s); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--btn); color: var(--btn-ink); font-weight: 700; }
+.gd .gp li > span { padding-top: 3px; }
+.gd .tipb { background: var(--wall); border-radius: 12px; padding: 12px 16px; margin-top: 8px; }
+.gd .gf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 44px; align-items: start; }
+.gd .ge2 { display: grid; justify-items: center; }
+.gd .ge2 .go { width: min(100%, 320px); }
+@media (max-width: 760px) {
+  .manual.gd > .gp, .gd .gf { grid-template-columns: minmax(0, 1fr); }
+}
