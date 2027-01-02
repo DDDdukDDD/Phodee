@@ -104,6 +104,9 @@
 /* Viewfinder corners: four L shapes from one box. */
 /* Only the top of this phone shows, so its button comes before the card. */
 
+.lp .lp-proof { margin-top: 22px; font-size: clamp(19px, calc(1.75*var(--vw)), 25px); font-weight: 700; line-height: 1.6; }
+.lp-proof > span { margin-right: 0.35em; }
+.lp-proof mark { color: inherit; background: linear-gradient(transparent 62%, var(--sun) 62%, var(--sun) 92%, transparent 92%); }
 .lp-studio { --r: 22px; position: relative; margin-top: 40px; }
 .lp-studio img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 30px 70px #0b1b2b38; }
 .lp-studio > b, .lp-steps > li > b { display: grid; place-items: center; width: 40px; height: 40px; border: 3px solid #fff; border-radius: 50%; background: var(--ink); color: #fff; font-size: 18px; line-height: 1; }

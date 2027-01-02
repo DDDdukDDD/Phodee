@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { SlotAdjustment } from "../../../../packages/shared/src/crop";
 import { DEFAULT_CLOUD_LAB, type CloudPhotoFilter, type CloudPhotoLab } from "../lib/canvasComposer";
+import { cleanEdit, colourOf, type Edit, isPlain } from "../lib/develop";
 import { isColour } from "../lib/papers";
 import { getCloudTemplate } from "../lib/templates";
 import { cardTitle } from "../lib/unnamed";
@@ -21,11 +22,14 @@ export interface CardStyle {
   /** Which part of each photo shows, by photo. */
   crops: Record<string, SlotAdjustment>;
   tone: CloudPhotoFilter;
+  /** Skin and soft light. Its colour numbers are from before `fine`, and are turned into it when read. */
   lab: CloudPhotoLab;
+  /** Set by hand on top of the tone, for every photo of the card. The tone itself stays in `tone`. */
+  fine: Edit | null;
   words: Words;
 }
 
-const PLAIN_STYLE = { paper: "", fit: "cover", crops: {}, tone: "original", lab: DEFAULT_CLOUD_LAB } as const satisfies Partial<CardStyle>;
+const PLAIN_STYLE = { paper: "", fit: "cover", crops: {}, tone: "original", lab: DEFAULT_CLOUD_LAB, fine: null } as const satisfies Partial<CardStyle>;
 
 /**
  * How the next card looks. Kept with the event, so every device of the team makes the same card, and in this browser
@@ -54,18 +58,30 @@ function writeLocal(eventId: string, local: Local) {
   } catch {}
 }
 
+/** Nothing at all is kept as nothing, so an untouched card stays untouched. */
+export function tidyFine(raw: unknown): Edit | null {
+  const e = { ...colourOf(cleanEdit(raw)), tone: "original" };
+  return isPlain(e) ? null : e;
+}
+function readFine(was: Partial<Saved>, lab: CloudPhotoLab): Edit | null {
+  if (was.fine) return tidyFine(was.fine);
+  return tidyFine({ exposure: Math.log2(Math.max(0.1, 1 + lab.brightness / 100)) * 2.2, contrast: lab.contrast * 2.5, temp: lab.warmth * 1.6, saturation: lab.saturation });
+}
+
 function toStyle(event: StudioEvent, was: Partial<Saved> | null): CardStyle {
   const own = ownStyle(event);
   if (!was) return own;
   const words = was.said === JSON.stringify(own.words) && was.words ? { ...own.words, ...was.words } : own.words;
   if (was.base !== event.templateId) return { ...own, words };
+  const lab = { ...DEFAULT_CLOUD_LAB, ...(was.lab && typeof was.lab === "object" ? was.lab : {}) };
   return {
     templateId: was.templateId && getCloudTemplate(was.templateId).id === was.templateId ? was.templateId : own.templateId,
     paper: isColour(was.paper) ? was.paper : "",
     fit: was.fit === "contain" ? "contain" : "cover",
     crops: {},
     tone: typeof was.tone === "string" ? was.tone : "original",
-    lab: { ...DEFAULT_CLOUD_LAB, ...(was.lab && typeof was.lab === "object" ? was.lab : {}) },
+    lab: { ...DEFAULT_CLOUD_LAB, softGlow: lab.softGlow, skin: lab.skin },
+    fine: readFine(was, lab),
     words,
   };
 }
@@ -78,8 +94,8 @@ export function newest(event: Pick<StudioEvent, "cardStyle">, local: Local | nul
 export const savedStyle = (event: StudioEvent): CardStyle => toStyle(event, newest(event, readLocal(event.id)));
 
 const alike = (a: CardStyle, b: CardStyle) => {
-  const flat = ({ templateId, paper, fit, tone, lab, words: w }: CardStyle) =>
-    JSON.stringify([templateId, paper, fit, tone, Object.entries(lab).sort(([x], [y]) => (x < y ? -1 : 1)), w.title, w.subtitle, w.footer]);
+  const flat = ({ templateId, paper, fit, tone, lab, fine, words: w }: CardStyle) =>
+    JSON.stringify([templateId, paper, fit, tone, Object.entries(lab).sort(([x], [y]) => (x < y ? -1 : 1)), fine && Object.entries(fine).sort(([x], [y]) => (x < y ? -1 : 1)), w.title, w.subtitle, w.footer]);
   return flat(a) === flat(b);
 };
 

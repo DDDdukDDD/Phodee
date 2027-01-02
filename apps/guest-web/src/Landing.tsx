@@ -186,7 +186,7 @@ export function Landing() {
               <mark>ความทรงจำ</mark>
             </h1>
             <p className="lp-sub">
-              <span>โฟโต้บูธออนไลน์ แต่งการ์ดใน <b>Phodee Studio</b></span> <span>เก็บไว้เอง ส่งให้เพื่อน หรือให้แขกสแกน QR</span>
+              <span>ถ่ายแล้วแขกสแกน QR รับรูปได้ทันที</span> <span>คัดรูป แต่งรูป ทำการ์ด ครบใน <b>Phodee Studio</b></span>
             </p>
             {/* The first thing to do changes this picture, and the card below, without leaving the page. */}
             <div className="lp-start">
@@ -227,6 +227,10 @@ export function Landing() {
             </h2>
             <p className="lp-sub">
               <span>เปิดบนเว็บได้เลย ไม่ต้องลงโปรแกรม</span> <span>ใช้ได้ทั้งคอม มือถือ และ iPad</span>
+            </p>
+            {/* The years and jobs are the photographer's, not events done with Phodee. */}
+            <p className="lp-proof">
+              <span>ออกแบบจากประสบการณ์ช่างภาพ</span> <span>มากกว่า <mark>20 ปี</mark></span> <span>ผลงานมากกว่า <mark>1,500 งาน</mark></span>
             </p>
             <div className="lp-studio">
               <picture>

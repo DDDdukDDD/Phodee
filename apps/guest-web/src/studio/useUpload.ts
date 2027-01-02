@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type StudioEvent } from "./api";
 import { makeQueue, type QueueState } from "./queue";
-import { preparePhoto, uploadPhoto, worthRetry } from "./upload";
+import { lookFor, preparePhoto, uploadPhoto, worthRetry } from "./upload";
 
 const IDLE: QueueState = { total: 0, sent: 0, bad: 0, state: "idle", left: null };
 
@@ -30,7 +30,7 @@ export function useUpload(props: {
       send: async ({ file, duty, folder }) => {
         let ready;
         try {
-          ready = await preparePhoto(file);
+          ready = await preparePhoto(file, lookFor(latest.current.event, duty));
         } catch {
           return "bad";
         }

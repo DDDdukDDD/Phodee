@@ -3,6 +3,7 @@ import { AddPhotos, handheld } from "../AddPhotos";
 import { api, type Photo, type StudioEvent, type useLiveList } from "../api";
 import type { CameraFolder } from "../CameraFolder";
 import type { Uploads } from "../useUpload";
+import { Develop, lookName } from "./Develop";
 import { FullQr, nameOf, Net, PeopleTabs, QrSide, SendBar, Viewer } from "./Side";
 import { count, pushOut, type Work } from "./work";
 import { num } from "./words";
@@ -38,6 +39,7 @@ export function Roam(props: {
   const [full, setFull] = useState(false);
   const [open, setOpen] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const [dev, setDev] = useState<{ mode: "one" | "many" | "look"; items: Photo[]; start?: string } | null>(null);
   const [undo, setUndo] = useState<{ ids: string[]; from: State } | null>(null);
   const [busy, setBusy] = useState(false);
   const [auto, setAuto] = useState(Boolean(event.roamAuto));
@@ -120,6 +122,7 @@ export function Roam(props: {
           </div>
           <PeopleTabs work={work} duty="roam" mine={props.mine} by={props.by} onBy={props.onBy} />
           <span className="sp" />
+          {props.owner && <button type="button" className="pill" onClick={() => setDev({ mode: "look", items: photos.items })}>โทน: {lookName(event.looks?.roam)}</button>}
           {undo && <button type="button" className="lnk" onClick={() => void move(undo.ids, undo.from, state, true)}>ย้อนกลับ</button>}
           {photos.items.length > 0 && <button type="button" className="lnk" onClick={() => setPicked(every ? [] : photos.items.map((p) => p.id))}>{every ? "ไม่เลือกเลย" : "เลือกทั้งหมด"}</button>}
           <button type="button" className="pill qs" onClick={() => setNarrow(false)}>แสดง QR</button>
@@ -141,14 +144,30 @@ export function Roam(props: {
           <b>เลือก {num(every && photos.next && state === "wait" && props.by === null ? photos.total : picked.length)} รูป</b>
           <button type="button" className="lnk" onClick={() => setPicked([])}>ไม่เลือก</button>
           <span className="sp" />
+          <button type="button" className="pill" onClick={() => setDev({ mode: picked.length > 1 ? "many" : "one", items: photos.items.filter((p) => picked.includes(p.id)) })}>แต่งรูป</button>
           {moves((to) => void move(picked, to, state))}
         </div>
       </section>
       <QrSide event={event} line={`แขกเห็นแล้ว ${num(count(work, { duty: "roam", state: "out" }))} รูป`} onHide={() => setNarrow(true)} onFull={() => setFull(true)} />
       {full && <FullQr event={event} onClose={() => setFull(false)} />}
+      {dev && (
+        <Develop
+          event={event}
+          mode={dev.mode}
+          duty="roam"
+          items={dev.items.map((p) => photos.items.find((x) => x.id === p.id) ?? p)}
+          start={dev.start}
+          owner={props.owner}
+          onPhoto={(id, change) => photos.change((x) => (x.id === id ? { ...x, ...change } : x))}
+          onChanged={() => (setPicked([]), props.onChanged())}
+          onEventChanged={props.onEventChanged}
+          onClose={(last) => (setDev(null), dev.start && setOpen(last || ""))}
+          notify={notify}
+        />
+      )}
       {open && (
         <Viewer items={photos.items} id={open} onId={setOpen} onClose={() => setOpen("")} total={photos.total} by={(p) => (many ? nameOf(work, p.by, props.mine) : "")}>
-          {(p) => <div className="dos">{moves((to) => one(p, to))}</div>}
+          {(p) => <div className="dos"><button type="button" className="pill" onClick={() => (setOpen(""), setDev({ mode: "one", items: photos.items, start: p.id }))}>แต่งรูป</button>{moves((to) => one(p, to))}</div>}
         </Viewer>
       )}
     </main>

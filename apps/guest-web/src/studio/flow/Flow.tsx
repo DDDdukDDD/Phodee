@@ -402,8 +402,8 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
   if (example) {
     const own = (style?: CardStyle) => {
       if (style && event && !event.photoCount && !event.stripCount) {
-        const { templateId, paper, fit, tone, lab } = style;
-        keepStyle(event, { ...ownStyle(event), templateId, paper, fit, tone, lab });
+        const { templateId, paper, fit, tone, lab, fine } = style;
+        keepStyle(event, { ...ownStyle(event), templateId, paper, fit, tone, lab, fine });
       }
       go(event && duties.includes("booth") ? `e/${event.id}/booth` : owner && !events.length ? "new" : "home");
     };
@@ -436,7 +436,7 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
               }}
               onEventChanged={async () => {}}
               onSetup={() => {}}
-              sample={{ kind, sendTo: event && !member ? event.id : undefined, onKind: (k) => go(`try/${k}`), onOwn: own }}
+              sample={{ kind, owner, sendTo: event && !member ? event.id : undefined, onKind: (k) => go(`try/${k}`), onOwn: own }}
             />
           )}
         </div>
@@ -515,7 +515,7 @@ export function Flow(props: { me: Session; onMe: (part: Partial<Session>) => voi
     } else if (testing) {
       body = <FirstShot camera={camera} onGuide={() => setLinking(duty as Duty)} onSkip={() => setPassed((l) => [...l, passKey])} onHelp={() => setBox("help")} />;
     } else if (page === "backdrop" && duties.includes("backdrop")) {
-      body = <Wall event={event} photos={photos} work={work} mine={mine} by={by} onBy={setBy} camera={camera} uploads={uploads} owner={owner} away={turnHere} onChanged={changed} notify={notify} />;
+      body = <Wall event={event} photos={photos} work={work} mine={mine} by={by} onBy={setBy} camera={camera} uploads={uploads} owner={owner} away={turnHere} onChanged={changed} onEventChanged={loadEvents} notify={notify} />;
     } else if (page === "roam" && duties.includes("roam")) {
       body = <Roam event={event} photos={photos} work={work} mine={mine} by={by} onBy={setBy} state={state} onState={setState} camera={camera} uploads={uploads} owner={owner} onChanged={changed} onEventChanged={loadEvents} notify={notify} />;
     } else if (page === "booth" || page === "cards") {

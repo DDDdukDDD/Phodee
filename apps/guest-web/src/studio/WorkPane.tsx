@@ -22,6 +22,7 @@ import { printerText } from "./SentPane";
 import { SampleKinds, samplesFor, type SampleKind } from "./Samples";
 import { StyleTools } from "./StyleTools";
 import { useUndo } from "./Undo";
+import { CardFine } from "./flow/Develop";
 import type { Uploads } from "./useUpload";
 import { dayAndClock } from "./when";
 
@@ -98,7 +99,7 @@ export function WorkPane(props: {
   /** Opens the packages screen, for the owner. */
   onPlans?: () => void;
   /** An event to play with: nothing in it is kept, and `sendTo` lends its QR when there is an event to lend it. */
-  sample?: { kind: SampleKind; sendTo?: string; onKind: (kind: SampleKind) => void; onOwn: (style: CardStyle) => void };
+  sample?: { kind: SampleKind; owner: boolean; sendTo?: string; onKind: (kind: SampleKind) => void; onOwn: (style: CardStyle) => void };
 }) {
   const { event, photos, zone, look, notify, printer, camera, uploads, sample } = props;
   const owner = props.role === "owner";
@@ -109,6 +110,7 @@ export function WorkPane(props: {
   const [repeat, setRepeat] = useState(false);
   const [copies, setCopies] = useState(0);
   const [styling, setStyling] = useState<false | "frame" | "tone" | "text" | "place">(false);
+  const [fining, setFining] = useState(false);
   const [preview, setPreview] = useState("");
   const [previewError, setPreviewError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -160,6 +162,7 @@ export function WorkPane(props: {
       crops: picked.map((p) => style.crops[p.id]),
       filter: style.tone,
       photoLab: style.lab,
+      fine: style.fine,
       paper: style.paper,
       branding: {
         title: style.words.title,
@@ -184,10 +187,10 @@ export function WorkPane(props: {
       previewCard({
         ...cardInput,
         photoUrls,
-        ...(comparing && { filter: "original" as const, photoLab: DEFAULT_CLOUD_LAB }),
+        ...(comparing && { filter: "original" as const, photoLab: DEFAULT_CLOUD_LAB, fine: null }),
       })
         .then((url) => !gone && setPreview(url))
-        .catch(() => !gone && setPreviewError("เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"));
+        .catch((err: Error) => !gone && setPreviewError(err.message.includes("LUT") ? err.message : "เปิดรูปนี้ไม่ได้ ลองเลือกรูปอื่น"));
     }, 120);
     return () => {
       gone = true;
@@ -292,7 +295,7 @@ export function WorkPane(props: {
     }
   };
 
-  const auto = useAuto({ eventId: event.id, photos: photos.items, need, ready: props.active && !styling && !moving && !removing && !dividing, refresh: photos.refresh, onSet: choose, onMake: send });
+  const auto = useAuto({ eventId: event.id, photos: photos.items, need, ready: props.active && !styling && !fining && !moving && !removing && !dividing, refresh: photos.refresh, onSet: choose, onMake: send });
   /** Turned on while other photos were listed: starts once the new shots are in, so none of the old ones counts as new. */
   const [wanted, setWanted] = useState(false);
   useEffect(() => {
@@ -337,7 +340,7 @@ export function WorkPane(props: {
   };
 
   usePhotoKeys({
-    active: props.active && !busy && !styling,
+    active: props.active && !busy && !styling && !fining,
     single: need === 1 && !moving,
     onEnter: () => {
       if (!moving) void send();
@@ -395,6 +398,7 @@ export function WorkPane(props: {
           examples={examples}
           accent={event.themeAccent}
           logo={event.logoCardUrl || ""}
+          onFine={() => setFining(true)}
           onCompare={setComparing}
           history={history}
           onReset={() => restyle(ownStyle(event))}
@@ -659,6 +663,7 @@ export function WorkPane(props: {
                 accent={event.themeAccent}
                 logo={event.logoCardUrl || ""}
                 onOpen={setStyling}
+                onFine={() => setFining(true)}
                 onUndo={history.canUndo ? history.undo : undefined}
               />
             ) : (
@@ -750,6 +755,17 @@ export function WorkPane(props: {
         )}
       </section>
 
+      {fining && (
+        <CardFine
+          event={event}
+          items={picked.length ? picked : photos.items.slice(0, 1)}
+          owner={sample ? sample.owner : owner}
+          style={style}
+          onUse={restyle}
+          onClose={() => setFining(false)}
+          notify={notify}
+        />
+      )}
       {removing && (
         <Dialog title="ลบรูปนี้" onClose={() => setRemoving(null)}>
           <div className="stack">

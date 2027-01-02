@@ -3,6 +3,7 @@ import { AddPhotos, handheld } from "../AddPhotos";
 import { api, type Photo, type StudioEvent, type useLiveList } from "../api";
 import type { CameraFolder } from "../CameraFolder";
 import type { Uploads } from "../useUpload";
+import { Develop, lookName } from "./Develop";
 import { FullQr, nameOf, Net, PeopleTabs, QrSide, SendBar, useFresh, Viewer } from "./Side";
 import { count, isLegacy, pushOut, type Work } from "./work";
 import { num } from "./words";
@@ -20,6 +21,7 @@ export function Wall(props: {
   owner: boolean;
   away: React.ReactNode;
   onChanged: () => Promise<unknown>;
+  onEventChanged: () => Promise<void>;
   notify: (m: string) => void;
 }) {
   const { event, photos, work, notify } = props;
@@ -28,6 +30,8 @@ export function Wall(props: {
   const [full, setFull] = useState(false);
   const [open, setOpen] = useState("");
   const [asking, setAsking] = useState("");
+  /** The photo being developed, or "look" for the tone of every new one. */
+  const [dev, setDev] = useState("");
   const { ref, fresh, toTop } = useFresh(photos.items, `${event.id}|${props.by}`);
   const many = !props.by && new Set(photos.items.map((p) => p.by || "")).size > 1;
   const hid = (p: Photo) => (legacy ? p.share === "hidden" : p.state === "hidden");
@@ -73,6 +77,7 @@ export function Wall(props: {
                 <AddPhotos uploads={props.uploads} className="pill">แกลเลอรี</AddPhotos>
               </>
             )}
+            {props.owner && !legacy && <button type="button" className="pill" onClick={() => setDev("look")}>โทน: {lookName(event.looks?.backdrop)}</button>}
             <button type="button" className="pill qs" onClick={() => setNarrow(false)}>แสดง QR</button>
           </div>
           {props.uploads.q.state !== "idle" && <div className="up up1"><SendBar uploads={props.uploads} /></div>}
@@ -93,6 +98,21 @@ export function Wall(props: {
       </section>
       <QrSide event={event} line={`${num(seen)} รูปในอัลบั้ม`} onHide={() => setNarrow(true)} onFull={() => setFull(true)} />
       {full && <FullQr event={event} onClose={() => setFull(false)} />}
+      {dev && (
+        <Develop
+          event={event}
+          mode={dev === "look" ? "look" : "one"}
+          duty="backdrop"
+          items={photos.items}
+          start={dev}
+          owner={props.owner}
+          onPhoto={(id, change) => photos.change((x) => (x.id === id ? { ...x, ...change } : x))}
+          onChanged={props.onChanged}
+          onEventChanged={props.onEventChanged}
+          onClose={(last) => (setDev(""), dev !== "look" && setOpen(last || ""))}
+          notify={notify}
+        />
+      )}
       {open && (
         <Viewer items={photos.items} id={open} onId={(id) => (setOpen(id), setAsking(""))} onClose={() => (setOpen(""), setAsking(""))} total={photos.total} by={(p) => (many ? nameOf(work, p.by, props.mine) : "")} hid={hid}>
           {(p) =>
@@ -103,6 +123,7 @@ export function Wall(props: {
               </>
             ) : (
               <>
+                <button type="button" className="pill" onClick={() => (setOpen(""), setDev(p.id))}>แต่งรูป</button>
                 <button type="button" className="pill" onClick={() => void show(p, hid(p))}>{hid(p) ? "ให้แขกเห็นอีกครั้ง" : "ซ่อนจากแขก"}</button>
                 {props.owner && <button type="button" className="pill" onClick={() => setAsking(p.id)}>ลบ</button>}
               </>

@@ -6,6 +6,7 @@ import type { CardStyle } from "./cardStyle";
 import { CardChoices } from "./CardChoices";
 import { Dialog } from "./Dialog";
 import { Icon } from "./Icon";
+import { isPlain } from "../lib/develop";
 import { TonePicker } from "./Tools";
 
 /** Room beside the card for the tools used most: a wide screen, or a tablet held upright. The same line is drawn in studio.css. */
@@ -55,6 +56,20 @@ const SHAPES: [string, (t: CloudTemplate) => boolean][] = [
 /** Kept while the screen is turned or automatic mode puts the tools away. */
 let lastKind: Kind = "frame";
 
+/** A tone takes the place of a look file; the other settings stay. */
+export const withTone = (style: CardStyle, tone: CardStyle["tone"]): Partial<CardStyle> => {
+  const fine = style.fine && { ...style.fine, lut: "" };
+  return { tone, fine: fine && isPlain(fine) ? null : fine };
+};
+export function FineButton({ style, onClick }: { style: CardStyle; onClick: () => void }) {
+  return (
+    <button type="button" className="s-pill s-fine" aria-haspopup="dialog" onClick={onClick}>
+      ปรับละเอียด
+      {(style.fine || style.lab.skin > 0 || style.lab.softGlow > 0) && <i role="img" aria-label="ปรับแล้ว" />}
+    </button>
+  );
+}
+
 /** Frame, colour and tone beside the card. One kind is open at a time, in a space of one height, so nothing crowds or jumps. */
 export function QuickStyle(props: {
   style: CardStyle;
@@ -65,6 +80,7 @@ export function QuickStyle(props: {
   accent?: string;
   logo?: string;
   onOpen: (part: "text" | "place") => void;
+  onFine: () => void;
   /** Left out while there is nothing to take back. */
   onUndo?: () => void;
 }) {
@@ -74,7 +90,7 @@ export function QuickStyle(props: {
   const at = CLOUD_TEMPLATES.findIndex((t) => t.id === template.id);
   const step = (by: number) => onChange({ templateId: CLOUD_TEMPLATES[(at + by + CLOUD_TEMPLATES.length) % CLOUD_TEMPLATES.length].id });
   // The big card is drawn first; the small ones follow when there is time.
-  const { words, crops, paper, fit, tone } = useDeferredValue(style);
+  const { words, crops, paper, fit, tone, fine } = useDeferredValue(style);
   const shots = useDeferredValue(picked);
   const photos = useMemo(
     () => (shots.length ? shots : sample ? [sample] : []).map((p) => ({ src: p.thumbUrl, at: crops[p.id], width: p.width, height: p.height })),
@@ -90,7 +106,7 @@ export function QuickStyle(props: {
   const choices = {
     value: template.id,
     photos: photos.length ? photos : props.examples,
-    look: { paper, fit, filter: tone, branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo } },
+    look: { paper, fit, filter: tone, fine, branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo } },
   };
   const kinds = KINDS.filter(([k]) => k !== "paper" || !template.plain);
   const kind = kinds.some(([k]) => k === picking) ? picking : "frame";
@@ -125,7 +141,7 @@ export function QuickStyle(props: {
           </>
         )}
         {kind === "paper" && <PaperDots style={style} accent={props.accent} onChange={onChange} />}
-        {kind === "tone" && <TonePicker photo={(picked[0] || sample)?.thumbUrl || props.examples[0]?.src} value={style.tone} onChange={(t) => onChange({ tone: t })} />}
+        {kind === "tone" && <TonePicker photo={(picked[0] || sample)?.thumbUrl || props.examples[0]?.src} value={style.fine?.lut ? "" : style.tone} onChange={(t) => onChange(withTone(style, t))} />}
       </div>
       {all && (
         <Dialog title="เลือกแบบการ์ด" onClose={() => setAll(false)}>
@@ -148,6 +164,7 @@ export function QuickStyle(props: {
         </Dialog>
       )}
       <div className="s-more">
+        {kind === "tone" && <FineButton style={style} onClick={props.onFine} />}
         {!template.plain && (
           <button type="button" className="s-pill" onClick={() => props.onOpen("text")}>
             ข้อความ

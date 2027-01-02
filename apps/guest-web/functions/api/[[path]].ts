@@ -23,6 +23,8 @@ import {
   crewSession,
 } from "../../server/accounts";
 import { codeEmail, mailSender } from "../../server/email";
+import { cleanEdit, colourOf } from "../../src/lib/develop";
+import { cleanLooks, editedKey, editTag, LOOK_COLUMNS, LOOK_TABLES, lookRoutes, readEdit, readLooks } from "../../server/looks";
 import { cleanContact, cleanCoverText, cleanDuties, cleanLinks, isDuty, joinRoutes, type Member, memberMay, memberOf, readCoverText, readDuties, readLinks, startsReleased, takenAt, WORK_COLUMNS, WORK_TABLES, workRoutes } from "../../server/work";
 import { adminEmail, isAdmin, PAID_PLANS, PLAN_TABLES, planRoutes } from "../../server/plans";
 
@@ -224,6 +226,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
   ...ACCOUNT_COLUMNS,
   ...ADMIN_COLUMNS,
   ...WORK_COLUMNS,
+  ...LOOK_COLUMNS,
 ];
 // Only "done" is remembered between requests. Workers refuse to let one request wait on a promise
 // another request started, so each request that finds the work unfinished does it itself; running the
@@ -231,7 +234,7 @@ const ADDED_COLUMNS: Array<[string, string, string]> = [
 const schemaDone = new WeakSet<object>();
 async function ensureSchema(db: D1Database): Promise<void> {
   if (schemaDone.has(db)) return;
-  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES, ...WORK_TABLES]) await db.prepare(sql).run();
+  for (const sql of [...ACCOUNT_TABLES, ...PLAN_TABLES, ...ADMIN_TABLES, ...WORK_TABLES, ...LOOK_TABLES]) await db.prepare(sql).run();
   for (const [table, column, type] of ADDED_COLUMNS) {
     try {
       await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
@@ -318,6 +321,7 @@ function cleanStyle(body: Record<string, any>, at: number) {
         .filter(([k, v]) => /^[a-zA-Z]{1,20}$/.test(k) && typeof v === "number" && Math.abs(v) <= 1000)
         .slice(0, 12),
     ),
+    ...(body.fine && typeof body.fine === "object" && { fine: colourOf(cleanEdit(body.fine)) }),
     words: { title: text(body.words?.title, 100), subtitle: text(body.words?.subtitle, 100), footer: text(body.words?.footer, 120) },
     base: text(body.base, 64),
     said: text(body.said, 600),
@@ -357,6 +361,7 @@ function mapEvent(row: any, env: Env) {
     cardStyle: readStyle(row.card_style),
     duties: readDuties(row.duties),
     roamAuto: Boolean(row.roam_auto),
+    looks: readLooks(row.looks),
     deliveredAt: row.delivered_at || null,
     coverText: readCoverText(row.cover_text),
     links: readLinks(row.links),
@@ -397,6 +402,58 @@ async function isBridgeAuthorized(req: Request, env: Env): Promise<boolean> {
   return timingSafeEq(key, env.BRIDGE_KEY.trim());
 }
 
+interface AlbumRow {
+  id: string;
+  uuid: string;
+  folder: string;
+  created_at: string;
+  duty: string | null;
+  taken_at: string | null;
+  r2_key: string | null;
+}
+const albumRows = async (env: Env, eventId: string, limit: number): Promise<AlbumRow[]> =>
+  (
+    await env
+      .DB!.prepare(
+        `SELECT s.id, s.uuid, s.folder, s.created_at, p.duty, p.taken_at, p.r2_key FROM strips s LEFT JOIN source_photos p ON p.id = substr(s.id, 5) AND s.id LIKE 'str-ph-%'
+         WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC LIMIT ${limit}`,
+      )
+      .bind(eventId)
+      .all<AlbumRow>()
+  ).results || [];
+const albumItem = (r: AlbumRow, pub: string) => ({
+  uuid: r.uuid,
+  // Developed again: the same file, but a new address, so phones do not keep showing the old picture.
+  stripUrl: `${pub}/strips/${r.uuid}.jpg${editTag(r.r2_key) && `?e=${editTag(r.r2_key)}`}`,
+  // Straight from the camera: the album shows the small copy next to it.
+  ...(isSharedPhoto(r.id) && { thumb: true }),
+  folder: r.folder || "",
+  createdAt: r.created_at,
+  ...(r.duty && { duty: r.duty }),
+  ...(r.taken_at && { takenAt: r.taken_at }),
+});
+
+/**
+ * The newest few photos in a tiny file of their own. Guests' phones ask for this every few seconds, so a new photo
+ * shows at once without fetching a list of thousands. `full` says which full list goes with it.
+ */
+const newestKey = (eventId: string) => `albums/${eventId}.new.json`;
+const NEWEST = 24;
+async function writeNewest(env: Env, eventId: string): Promise<void> {
+  const read = async () => {
+    const evt = await env.DB!.prepare(`SELECT album_at FROM events WHERE id = ? AND archived_at IS NULL`).bind(eventId).first<{ album_at: number }>();
+    return evt && JSON.stringify({ full: Number(evt.album_at || 0), items: (await albumRows(env, eventId, NEWEST)).map((r) => albumItem(r, r2Base(env))) });
+  };
+  let now = await read();
+  // Photos sent side by side may finish in any order: look again after writing, so the last word is always right.
+  for (let i = 0; now && i < 3; i++) {
+    await env.R2!.put(newestKey(eventId), now, { httpMetadata: { contentType: "application/json; charset=utf-8", cacheControl: "no-cache" } });
+    const again = await read();
+    if (again === now) return;
+    now = again;
+  }
+}
+
 async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
   if (!env.DB || !env.R2) return;
   const evtRow = await env.DB.prepare(`SELECT * FROM events WHERE id = ?`).bind(eventId).first();
@@ -404,13 +461,9 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
   const evt = mapEvent(evtRow, env);
   const pub = r2Base(env);
 
-  const stripsRes = await env.DB.prepare(
-    `SELECT s.id, s.uuid, s.folder, s.created_at, p.duty, p.taken_at FROM strips s LEFT JOIN source_photos p ON p.id = substr(s.id, 5) AND s.id LIKE 'str-ph-%'
-     WHERE s.event_id = ? AND s.deleted_at IS NULL AND s.id NOT LIKE 'str-try-%' ORDER BY s.created_at DESC LIMIT ${MAX_ALBUM_ITEMS}`,
-  )
-    .bind(eventId)
-    .all<{ id: string; uuid: string; folder: string; created_at: string; duty: string | null; taken_at: string | null }>();
-  const rows = stripsRes.results || [];
+  // The moment this list was read: phones compare it to know whether theirs is still the same one.
+  const version = Date.now();
+  const rows = await albumRows(env, eventId, MAX_ALBUM_ITEMS);
 
   const folders = Array.from(
     new Set([...evt.folders, ...rows.map((r) => r.folder || "").filter(Boolean)]),
@@ -433,16 +486,8 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
     logoUrl: evt.logoUrl,
     folders,
     updatedAt: nowIso(),
-    items: rows.map((r) => ({
-      uuid: r.uuid,
-      stripUrl: pub ? `${pub}/strips/${r.uuid}.jpg` : `/strips/${r.uuid}.jpg`,
-      // Straight from the camera: the album shows the small copy next to it.
-      ...(isSharedPhoto(r.id) && { thumb: true }),
-      folder: r.folder || "",
-      createdAt: r.created_at,
-      ...(r.duty && { duty: r.duty }),
-      ...(r.taken_at && { takenAt: r.taken_at }),
-    })),
+    version,
+    items: rows.map((r) => albumItem(r, pub)),
   });
 
   await env.R2.put(`albums/${evt.id}.json`, payload, {
@@ -451,7 +496,8 @@ async function syncAlbumToR2(env: Env, eventId: string): Promise<void> {
       cacheControl: "public, max-age=30",
     },
   });
-  await env.DB.prepare(`UPDATE events SET album_at = ?, album_due = 0 WHERE id = ?`).bind(Date.now(), eventId).run();
+  await env.DB.prepare(`UPDATE events SET album_at = ?, album_due = 0 WHERE id = ?`).bind(version, eventId).run();
+  await writeNewest(env, eventId);
   // "latest" used to expose whichever couple synced last to every guest. Remove any old copy.
   await env.R2.delete("albums/latest.json");
 }
@@ -597,6 +643,31 @@ async function sharePhoto(env: Env, evt: ReturnType<typeof mapEvent>, photo: any
   return true;
 }
 
+/** The guests' copy follows when a photo they already have is developed again. */
+async function shareAgain(env: Env, photoId: string, origin: string): Promise<void> {
+  const photo = await env.DB!.prepare(`SELECT * FROM source_photos WHERE id = ?`).bind(photoId).first<any>();
+  const strip = await env.DB!.prepare(`SELECT uuid FROM strips WHERE id = ? AND deleted_at IS NULL`).bind(sharedId(photoId)).first<{ uuid: string }>();
+  if (!photo || !strip) return;
+  const [full, small] = await Promise.all([readPhoto(env, photo.r2_key, origin), readPhoto(env, photo.thumb_key, origin)]);
+  if (!full) return;
+  const put = (key: string, file: { bytes: ArrayBuffer; type: string }) =>
+    env.R2!.put(key, file.bytes, { httpMetadata: { contentType: file.type, cacheControl: "public, max-age=86400" } });
+  await Promise.all([put(`strips/${strip.uuid}.jpg`, full), put(`strips/${strip.uuid}_t.jpg`, small || full)]);
+  await env.DB!.prepare(`UPDATE strips SET strip_bytes = ? WHERE id = ?`).bind(full.bytes.byteLength + (small?.bytes.byteLength || 0), sharedId(photoId)).run();
+  const kept = await env.DB!.prepare(`SELECT id FROM strips WHERE id = ? AND deleted_at IS NULL`).bind(sharedId(photoId)).first();
+  if (!kept) return void (await deleteKeys(env, sharedKeys(strip.uuid)));
+  await albumSoon(env, photo.event_id);
+}
+
+/** Writing the whole list for every photo of a 3,000-photo event would be slow and costly. */
+async function albumSoon(env: Env, eventId: string): Promise<void> {
+  const row = await env.DB!.prepare(`SELECT album_at, (SELECT COUNT(*) FROM strips WHERE event_id = events.id) AS n FROM events WHERE id = ?`).bind(eventId).first<{ album_at: number; n: number }>();
+  if (Number(row?.n || 0) > ALBUM_BIG && Date.now() - Number(row?.album_at || 0) < ALBUM_EVERY_MS) {
+    await env.DB!.prepare(`UPDATE events SET album_due = 1 WHERE id = ?`).bind(eventId).run();
+    await writeNewest(env, eventId);
+  } else await syncAlbumToR2(env, eventId);
+}
+
 /** For a photo that has just arrived. A failure here must not fail the upload: Studio sends the rest again. */
 async function shareNewPhoto(env: Env, eventId: string, photoId: string, origin: string): Promise<void> {
   try {
@@ -605,11 +676,7 @@ async function shareNewPhoto(env: Env, eventId: string, photoId: string, origin:
     const photo = await env.DB!.prepare(`SELECT * FROM source_photos WHERE id = ?`).bind(photoId).first<any>();
     if (!photo || !(photo.duty ? photo.released === 1 : readFolders(evt.folders_json).all)) return;
     await sharePhoto(env, mapEvent(evt, env), photo, origin);
-    // Writing the whole list for every photo of a 3,000-photo event would be slow and costly.
-    const n = await env.DB!.prepare(`SELECT COUNT(*) AS n FROM strips WHERE event_id = ?`).bind(eventId).first<{ n: number }>();
-    if (Number(n?.n || 0) > ALBUM_BIG && Date.now() - Number(evt.album_at || 0) < ALBUM_EVERY_MS) {
-      await env.DB!.prepare(`UPDATE events SET album_due = 1 WHERE id = ?`).bind(eventId).run();
-    } else await syncAlbumToR2(env, eventId);
+    await albumSoon(env, eventId);
   } catch (err) {
     console.error("[PagesAPI] share", err);
   }
@@ -631,7 +698,7 @@ async function purgeEventFiles(env: Env, eventId: string, dryRun = false): Promi
   const photos =
     (
       await db
-        .prepare(`SELECT r2_key, thumb_key, size_bytes FROM source_photos WHERE event_id = ?`)
+        .prepare(`SELECT r2_key, thumb_key, raw_key, size_bytes FROM source_photos WHERE event_id = ?`)
         .bind(eventId)
         .all<any>()
     ).results || [];
@@ -649,13 +716,14 @@ async function purgeEventFiles(env: Env, eventId: string, dryRun = false): Promi
   for (const s of strips) counts.bytes += Number(s.strip_bytes || 0) + Number(s.print_bytes || 0);
   if (dryRun) return counts;
 
-  const keys: string[] = [`albums/${eventId}.json`];
+  const keys: string[] = [`albums/${eventId}.json`, newestKey(eventId)];
   const add = (k?: string | null) => {
     if (k && !k.startsWith("static:")) keys.push(k);
   };
   for (const p of photos) {
     add(p.r2_key);
     add(p.thumb_key);
+    add(p.raw_key);
   }
   for (const s of strips) {
     // Old demo rows borrowed another event's files; never delete those.
@@ -1286,6 +1354,20 @@ async function answer(context: {
     });
     if (work) return work;
 
+    const looks = await lookRoutes({
+      ...accounts,
+      session,
+      put: async (key, bytes) => {
+        await privateBucket(env).put(key, bytes, { httpMetadata: { contentType: key.endsWith(".bin") ? "application/octet-stream" : "image/jpeg", cacheControl: "private, max-age=604800" } });
+      },
+      get: async (key) => (await getPrivate(env, key))?.arrayBuffer() ?? null,
+      remove: (keys) => deleteKeys(env, keys),
+      isJpeg: (bytes) => isValidImageMagic(bytes, "image/jpeg"),
+      maxBytes: MAX_UPLOAD_BYTES,
+      again: (photoId) => shareAgain(env, photoId, url.origin),
+    });
+    if (looks) return looks;
+
     // -------- Paid plans: owners ask, the person who runs Phodee opens --------
     const plans = await planRoutes({
       ...accounts,
@@ -1321,7 +1403,7 @@ async function answer(context: {
       const eventId = key.match(/^private\/events\/([\w-]+)\//)?.[1];
       if (!eventId || !(await ownsEvent(eventId))) return json({ error: "Not found" }, 404);
       if (member) {
-        const mine = await env.DB.prepare(`SELECT id FROM source_photos WHERE event_id = ? AND duty = ? AND (r2_key = ? OR thumb_key = ?)`).bind(eventId, member.duty, key, key).first();
+        const mine = await env.DB.prepare(`SELECT id FROM source_photos WHERE event_id = ? AND duty = ? AND (r2_key = ? OR thumb_key = ? OR raw_key = ?)`).bind(eventId, member.duty, key, key, key).first();
         if (!mine) return json({ error: "Not found" }, 404);
       }
       const obj = await getPrivate(env, key);
@@ -1479,13 +1561,14 @@ async function answer(context: {
         .run();
       const duties = cleanDuties(body.duties);
       if (body.duties !== undefined && !duties) return json({ error: "เลือกอย่างน้อย 1 อย่าง" }, 400);
-      await env.DB.prepare(`UPDATE events SET duties = ?, roam_auto = ?, cover_text = ?, links = ?, kind_name = ? WHERE id = ?`)
+      await env.DB.prepare(`UPDATE events SET duties = ?, roam_auto = ?, cover_text = ?, links = ?, kind_name = ?, looks = ? WHERE id = ?`)
         .bind(
           duties ? duties.join(",") : existing.duties || "",
           typeof body.roamAuto === "boolean" ? Number(body.roamAuto) : Number(existing.roam_auto || 0),
           body.coverText !== undefined ? JSON.stringify(cleanCoverText(body.coverText)) : existing.cover_text || "",
           body.links !== undefined ? JSON.stringify(cleanLinks(body.links)) : existing.links || "",
           body.kindName !== undefined ? String(body.kindName ?? "").trim().slice(0, 40) : existing.kind_name || "",
+          body.looks !== undefined ? JSON.stringify(cleanLooks({ ...readLooks(existing.looks), ...body.looks })) : existing.looks || "",
           id,
         )
         .run();
@@ -1838,6 +1921,8 @@ async function answer(context: {
         by: r.person_id || "",
         state: Number(r.released) < 0 ? "hidden" : Number(r.released) ? "out" : "wait",
         takenAt: r.taken_at || r.created_at,
+        // The file as it was taken, and how it was developed. Without rawUrl the original is still on its way.
+        ...(r.edit_json && { edit: readEdit(r.edit_json), rawUrl: privateKeyUrl(r.raw_key || null) }),
         share: !r.share || r.share === "pending" ? "" : r.share === "shown" ? "shown" : "hidden",
       }));
       return json({
@@ -1886,8 +1971,10 @@ async function answer(context: {
       }
 
       const ext = mime === "image/png" ? "png" : "jpg";
-      const fullKey = `private/events/${eventId}/${id}.${ext}`;
-      const thumbKey = `private/events/${eventId}/${id}_t.jpg`;
+      // Developed on the way in: this is the finished copy, and the original follows on its own.
+      const edit = mime === "image/jpeg" ? readEdit(form.get("edit")) : null;
+      const fullKey = edit ? editedKey(eventId, id) : `private/events/${eventId}/${id}.${ext}`;
+      const thumbKey = edit ? fullKey.replace(/\.jpg$/, "_t.jpg") : `private/events/${eventId}/${id}_t.jpg`;
       await privateBucket(env).put(fullKey, bytes, {
         httpMetadata: { contentType: mime, cacheControl: "private, max-age=604800" },
       });
@@ -1903,8 +1990,8 @@ async function answer(context: {
       }
 
       await env.DB.prepare(
-        `INSERT INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, width, height, origin, created_at, duty, person_id, taken_at, released)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'cloud', ?, ?, ?, ?, ?)`,
+        `INSERT INTO source_photos (id, event_id, folder, r2_key, thumb_key, filename, size_bytes, width, height, origin, created_at, duty, person_id, taken_at, released, edit_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'cloud', ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           id,
@@ -1921,6 +2008,7 @@ async function answer(context: {
           member?.id || "",
           taken,
           startsReleased(duty, Boolean(evt.roam_auto)),
+          edit ? JSON.stringify(edit) : "",
         )
         .run();
       if (isFree(planOf(evt.plan)) && !evt.expires_at) {
@@ -1956,17 +2044,17 @@ async function answer(context: {
       if (session.role !== "owner") return json({ error: "เฉพาะ Owner เท่านั้นที่ลบรูปได้" }, 403);
       const id = sanitizeId(delPhotoMatch[1]);
       const row = await env.DB.prepare(
-        `SELECT p.r2_key, p.thumb_key, p.event_id, s.uuid FROM source_photos p JOIN events e ON e.id = p.event_id
+        `SELECT p.r2_key, p.thumb_key, p.raw_key, p.event_id, s.uuid FROM source_photos p JOIN events e ON e.id = p.event_id
          LEFT JOIN strips s ON s.id = 'str-' || p.id WHERE p.id = ? AND e.studio_id = ?`,
       )
         .bind(id, session.studioId)
-        .first<{ r2_key: string; thumb_key: string; event_id: string; uuid: string | null }>();
+        .first<{ r2_key: string; thumb_key: string; raw_key: string; event_id: string; uuid: string | null }>();
       if (!row) return json({ error: "ไม่พบรูป" }, 404);
       if (row.uuid) {
         // The row stays, marked deleted, so the guest's link says the photo is closed.
         await env.DB.prepare(`UPDATE strips SET deleted_at = ? WHERE id = ?`).bind(nowIso(), sharedId(id)).run();
       }
-      const delKeys = [row.r2_key, row.thumb_key].filter((k) => k && !k.startsWith("static:"));
+      const delKeys = [row.r2_key, row.thumb_key, row.raw_key].filter((k) => k && !k.startsWith("static:"));
       if (row.uuid) delKeys.push(...sharedKeys(row.uuid));
       if (delKeys.length > 0) await deleteKeys(env, delKeys);
       await env.DB.prepare(`DELETE FROM source_photos WHERE id = ?`).bind(id).run();
@@ -2312,6 +2400,7 @@ async function answer(context: {
         const res = await env.DB.prepare(
           `SELECT k FROM (
              SELECT r2_key AS k FROM source_photos UNION SELECT thumb_key FROM source_photos
+             UNION SELECT raw_key FROM source_photos WHERE raw_key != ''
              UNION SELECT print_r2_key FROM strips WHERE print_r2_key IS NOT NULL
            ) WHERE k > ? AND k NOT LIKE 'static:%' ORDER BY k LIMIT 60`,
         )

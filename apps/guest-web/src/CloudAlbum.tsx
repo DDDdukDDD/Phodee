@@ -24,12 +24,14 @@ export interface Album extends EventLook {
   coverUrl?: string | null;
   coverText?: CoverText | null;
   folders?: string[];
+  /** Which writing of the list this is. The small file of newest photos names the one it belongs to. */
+  version?: number;
   contact?: { name: string; logoUrl?: string | null; photographer?: string; phone?: string; lineId?: string };
   items: Item[];
 }
 
 /** Photos straight from the camera have a small copy, so a wall of hundreds opens quickly. */
-const smallUrl = (x: Item) => (x.thumb ? x.stripUrl.replace(/\.jpg$/, "_t.jpg") : x.stripUrl);
+const smallUrl = (x: Item) => (x.thumb ? x.stripUrl.replace(/\.jpg(?=\?|$)/, "_t.jpg") : x.stripUrl);
 const kindOf = (x: Item) => (!x.thumb ? "card" : x.duty === "roam" ? "roam" : "backdrop");
 const KINDS: Record<string, string> = { backdrop: "Backdrop", roam: "บรรยากาศ", card: "การ์ด" };
 const n = (x: number) => x.toLocaleString("th-TH-u-nu-latn");
@@ -39,7 +41,7 @@ export const albumUrl = (r2: string, eventId: string) =>
 
 const touch = () => window.matchMedia("(pointer: coarse)").matches;
 const bytesOf = async (x: Item) => {
-  const r = await fetch(`${x.stripUrl}?save=1`).catch(() => null);
+  const r = await fetch(`${x.stripUrl}${x.stripUrl.includes("?") ? "&" : "?"}save=1`).catch(() => null);
   return r?.ok ? r.arrayBuffer().catch(() => null) : null;
 };
 const fileOf = (x: Item, bytes: ArrayBuffer) => new File([bytes], `photo_${x.uuid}.jpg`, { type: "image/jpeg" });
@@ -117,27 +119,52 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
   const [ready, setReady] = useState<File[]>([]);
   const [shown, setShown] = useState(240);
   const many = useRef(0);
+  const [newest, setNewest] = useState<Item[]>([]);
 
   useEffect(() => {
     let gone = false;
-    const load = () =>
-      fetch(albumUrl(r2PublicUrl, eventId))
+    let asked = 0;
+    let version: number | undefined;
+    const load = (v?: number) => {
+      asked = Date.now();
+      return fetch(v ? `${r2PublicUrl}/albums/${encodeURIComponent(eventId)}.json?v=${v}` : albumUrl(r2PublicUrl, eventId))
         .then((r) => (r.ok ? r.json() : null))
         .then((a) => {
           if (gone) return;
           many.current = a?.items?.length || 0;
+          version = a?.version;
           setAlbum(a);
         })
         .catch(() => !gone && setAlbum((old) => old ?? null));
-    void load();
-    // Keep the wall growing while the party is still on. A long list is heavy on a guest's phone, so it is asked for less often.
-    let round = 0;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && (many.current < 500 || ++round % 3 === 0)) void load();
-    }, 30_000);
+    };
+    // A new photo must show within seconds. The newest few come in a tiny file of their own; the whole list is
+    // heavy on a guest's phone, so it is fetched only when it changed, and not too often.
+    let busy = false;
+    const look = async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const r = await fetch(`${r2PublicUrl}/albums/${encodeURIComponent(eventId)}.new.json`, { cache: "no-cache" });
+        const now: { full: number; items: Item[] } | null = r.ok ? await r.json() : null;
+        if (gone) return;
+        if (now) setNewest((old) => (old.length === now.items.length && old.every((x, i) => x.uuid === now.items[i].uuid && x.stripUrl === now.items[i].stripUrl) ? old : now.items));
+        const rest = many.current < 500 ? 15_000 : 90_000;
+        // No small file: an event from before there was one.
+        if (now ? now.full !== version && Date.now() - asked > rest : Date.now() - asked > 30_000) await load(now?.full);
+      } catch {
+        // The line is gone for a moment; the next round tries again.
+      } finally {
+        busy = false;
+      }
+    };
+    void load().then(look);
+    const timer = window.setInterval(() => void look(), 3000);
+    const back = () => void look();
+    document.addEventListener("visibilitychange", back);
     return () => {
       gone = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [r2PublicUrl, eventId]);
 
@@ -154,8 +181,10 @@ export function CloudAlbum({ r2PublicUrl, eventId }: { r2PublicUrl: string; even
 
   const items = useMemo(() => {
     const at = (x: Item) => x.takenAt || x.createdAt || "";
-    return [...(album?.items || [])].sort((a, b) => at(b).localeCompare(at(a)));
-  }, [album]);
+    // The small file is always the later word on a photo that is in both.
+    const late = new Set(newest.map((x) => x.uuid));
+    return [...newest, ...(album?.items || []).filter((x) => !late.has(x.uuid))].sort((a, b) => at(b).localeCompare(at(a)));
+  }, [album, newest]);
   const kinds = Object.keys(KINDS).filter((k) => items.some((x) => kindOf(x) === k));
   const list = kind ? items.filter((x) => kindOf(x) === kind) : items;
   // Parts of the day in the order they happened, each with its own photos; the rest comes last.

@@ -62,7 +62,8 @@ CREATE TABLE IF NOT EXISTS events (
   links TEXT NOT NULL DEFAULT '',
   kind_name TEXT NOT NULL DEFAULT '',
   album_at INTEGER NOT NULL DEFAULT 0,
-  album_due INTEGER NOT NULL DEFAULT 0
+  album_due INTEGER NOT NULL DEFAULT 0,
+  looks TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_studio ON events(studio_id, created_at DESC);
@@ -83,7 +84,10 @@ CREATE TABLE IF NOT EXISTS source_photos (
   duty TEXT NOT NULL DEFAULT '',
   person_id TEXT NOT NULL DEFAULT '',
   taken_at TEXT NOT NULL DEFAULT '',
-  released INTEGER NOT NULL DEFAULT 0
+  released INTEGER NOT NULL DEFAULT 0,
+  -- Developed photos: r2_key is the finished copy, raw_key the file as it was taken.
+  raw_key TEXT NOT NULL DEFAULT '',
+  edit_json TEXT NOT NULL DEFAULT ''
 );
 
 CREATE INDEX IF NOT EXISTS idx_photos_event ON source_photos(event_id, created_at DESC);
@@ -172,6 +176,13 @@ CREATE TABLE IF NOT EXISTS event_people (
   left_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_event_people_event ON event_people (event_id);
+CREATE TABLE IF NOT EXISTS studio_luts (
+  id TEXT PRIMARY KEY,
+  studio_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_studio_luts_studio ON studio_luts (studio_id);
 
 -- Accounts: one email, one studio
 CREATE TABLE IF NOT EXISTS users (

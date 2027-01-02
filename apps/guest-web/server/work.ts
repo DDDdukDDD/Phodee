@@ -159,10 +159,12 @@ const iso = () => new Date().toISOString();
 export function memberMay(m: Member, method: string, path: string): boolean {
   const own = `/events/${m.eventId}`;
   if (method === "GET") {
-    return ["/events", `${own}/photos`, `${own}/work`, "/print-queue", "/bridge/status"].includes(path) || (m.duty === "booth" && [`${own}/strips`, `${own}/logo`].includes(path)) || path.startsWith(`/media/private/events/${m.eventId}/`);
+    return ["/events", `${own}/photos`, `${own}/work`, "/print-queue", "/bridge/status", "/luts"].includes(path) || /^\/luts\/lut-[a-f0-9]+$/.test(path) || (m.duty === "booth" && [`${own}/strips`, `${own}/logo`].includes(path)) || path.startsWith(`/media/private/events/${m.eventId}/`);
   }
   if (method !== "POST") return false;
   if (path === `${own}/photos` || path === `${own}/share` || path === "/speed") return true;
+  // Only their own duty's photos: the route itself checks whose photo it is.
+  if (/^\/photos\/[\w-]+\/(edit|original)$/.test(path)) return true;
   if (m.duty !== "booth") return path === `${own}/release`;
   return [`${own}/strips`, `${own}/style`].includes(path);
 }

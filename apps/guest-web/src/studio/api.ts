@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Edit } from "../lib/develop";
 
 export type Role = "owner" | "staff";
 
@@ -64,6 +65,8 @@ export interface StudioEvent {
   duties?: Duty[];
   /** Candid photos go to the guests without waiting to be chosen. */
   roamAuto?: boolean;
+  /** What new photos of each duty are developed with. */
+  looks?: Partial<Record<"backdrop" | "roam", Edit>>;
   deliveredAt?: string | null;
   coverText?: CoverText | null;
   /** Sent to the customer with the album; guests never see them. */
@@ -137,6 +140,9 @@ export interface Photo {
   by?: string;
   state?: "wait" | "out" | "hidden";
   takenAt?: string;
+  /** How it was developed, and the file as it was taken. No rawUrl: the original is still on its way. */
+  edit?: Edit | null;
+  rawUrl?: string | null;
 }
 
 export interface Strip {

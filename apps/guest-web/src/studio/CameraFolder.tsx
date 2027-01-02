@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type StudioEvent } from "./api";
-import { preparePhoto, uploadPhoto } from "./upload";
+import { lookFor, preparePhoto, uploadPhoto } from "./upload";
 
 type Dir = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemHandle>;
@@ -92,8 +92,8 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
   /** The page opened again while this event's camera was on, and the browser wants a tap to carry on. */
   const [cutOff, setCutOff] = useState(false);
   const stopRef = useRef<() => void>(() => {});
-  const latest = useRef({ into: "", duty, onAdded });
-  latest.current = { into: event?.activeFolder || "", duty, onAdded };
+  const latest = useRef({ into: "", duty, onAdded, event });
+  latest.current = { into: event?.activeFolder || "", duty, onAdded, event };
   const eventId = event?.id;
   // Counts each event switch, so an answer that arrives late never starts watching for the wrong event.
   const turn = useRef(0);
@@ -147,6 +147,11 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
     let over = false;
     let count = 0;
     let misses = 0;
+    // On their way now. A burst goes a few at a time, and the folder is still looked at meanwhile.
+    const going = new Set<string>();
+    /** In the album already, with the original still to follow. They no longer hold up the next photo. */
+    const shownAlready = new Set<string>();
+    let stuck = "";
     // A full trial event refuses photos; ask again only now and then, so a long day does not hammer it.
     let fullUntil = 0;
     let noted = 0;
@@ -158,6 +163,42 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
       keep();
       setOlder(0);
       void look();
+    };
+
+    type Shot = Awaited<ReturnType<typeof list>>["pictures"][number];
+    const send = async (p: Shot) => {
+      let ready;
+      try {
+        ready = await preparePhoto(await p.handle.getFile(), lookFor(latest.current.event, latest.current.duty));
+      } catch {
+        const n = (tries.get(p.key) || 0) + 1;
+        tries.set(p.key, n);
+        if (n >= 5) stuck = `เปิดไฟล์ ${p.handle.name} ไม่ได้`;
+        return;
+      }
+      if (over) return;
+      try {
+        await uploadPhoto(eventId, ready, latest.current.into, latest.current.duty, () => {
+          if (over || shownAlready.has(p.key)) return;
+          shownAlready.add(p.key);
+          stuck = "";
+          setSent(++count);
+          void look();
+          void latest.current.onAdded();
+        });
+      } catch (err) {
+        const full = err instanceof ApiError && err.code === "TRIAL_LIMIT";
+        if (full) fullUntil = Date.now() + 30_000;
+        stuck = full
+          ? `${err.message} รูปที่เหลือยังอยู่ในกล้อง จะส่งต่อให้เองเมื่อเปิดงานจริง`
+          : "ส่งรูปขึ้นไม่ได้ กำลังลองใหม่เอง ดูว่าเครื่องนี้มีเน็ต";
+        if (!over) setTrouble(stuck);
+        return;
+      }
+      stuck = "";
+      seen.add(p.key);
+      known.add(p.key.slice(0, p.key.lastIndexOf("|")));
+      keep();
     };
 
     const look = async () => {
@@ -174,40 +215,17 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
           } catch {}
         }
         for (const p of now.pictures) {
-          if (over) return;
-          if (seen.has(p.key)) continue;
+          if (going.size - [...shownAlready].filter((k) => going.has(k)).length >= 3) break;
+          if (seen.has(p.key) || going.has(p.key)) continue;
           // Wait until the camera program has finished writing.
           if (!p.size || sizes.get(p.key) !== p.size) {
             sizes.set(p.key, p.size);
             continue;
           }
-          let ready;
-          try {
-            ready = await preparePhoto(await p.handle.getFile());
-          } catch {
-            const n = (tries.get(p.key) || 0) + 1;
-            tries.set(p.key, n);
-            if (n >= 5) problem = `เปิดไฟล์ ${p.handle.name} ไม่ได้`;
-            continue;
-          }
-          if (over) return;
-          try {
-            await uploadPhoto(eventId, ready, latest.current.into, latest.current.duty);
-          } catch (err) {
-            const full = err instanceof ApiError && err.code === "TRIAL_LIMIT";
-            if (full) fullUntil = Date.now() + 30_000;
-            problem = full
-                ? `${err.message} รูปที่เหลือยังอยู่ในกล้อง จะส่งต่อให้เองเมื่อเปิดงานจริง`
-                : "ส่งรูปขึ้นไม่ได้ กำลังลองใหม่เอง ดูว่าเครื่องนี้มีเน็ต";
-            break;
-          }
-          seen.add(p.key);
-          known.add(p.key.slice(0, p.key.lastIndexOf("|")));
-          keep();
-          setSent(++count);
-          await latest.current.onAdded();
+          going.add(p.key);
+          void send(p).finally(() => going.delete(p.key));
         }
-        if (!problem && count === 0 && now.raws.some((r) => !raws.has(r)) && now.pictures.every((p) => seen.has(p.key))) {
+        if (!problem && !going.size && count === 0 && now.raws.some((r) => !raws.has(r)) && now.pictures.every((p) => seen.has(p.key))) {
           problem = "กล้องส่งมาแต่ไฟล์ RAW ตั้งกล้องเป็น RAW+JPG แล้วถ่ายใหม่";
         }
       } catch {
@@ -225,13 +243,13 @@ export function useCameraFolder(event: StudioEvent | undefined, onAdded: () => P
         if (++misses >= 4) problem = `อ่านโฟลเดอร์ ${dir.name} ไม่ได้ กำลังลองใหม่เอง ถ้ายังไม่หาย ดูว่าโปรแกรมกล้องยังเปิดอยู่`;
       } finally {
         busy = false;
-        if (!over) setTrouble(problem);
+        if (!over) setTrouble(stuck || problem);
       }
     };
 
     // The camera program usually covers this window, and browsers slow down timers of covered pages.
     // A worker's timer keeps going.
-    const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),1500)"], { type: "text/javascript" }));
+    const url = URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0),1000)"], { type: "text/javascript" }));
     const clock = new Worker(url);
     clock.onmessage = () => void look();
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();

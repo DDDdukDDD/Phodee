@@ -56,7 +56,7 @@ test("deleting an event removes every file, including the public album", async (
   await owner("POST", `/events/${a.id}/cover`, { photoId: photo.id });
   const strip = (await owner("POST", `/events/${a.id}/strips`, stripForm())).data;
   assert.equal((await owner("DELETE", `/events/${a.id}`)).status, 200);
-  assert.deepEqual([...open.files.keys()], [`albums/${b.id}.json`]);
+  assert.deepEqual([...open.files.keys()].sort(), [`albums/${b.id}.json`, `albums/${b.id}.new.json`]);
   assert.equal(secret!.files.size, 0);
   assert.equal((await call("GET", `/public/photo/${strip.uuid}`)).data.known, false);
 });
@@ -366,7 +366,7 @@ test("deleting or expiring an event also removes the photos guests saw", async (
       sqlite.prepare("UPDATE events SET expires_at = '2020-01-01' WHERE id = ?").run(a.id);
       await owner("GET", "/events");
     }
-    assert.deepEqual([...open.files.keys()], [`albums/${b.id}.json`], how);
+    assert.deepEqual([...open.files.keys()].sort(), [`albums/${b.id}.json`, `albums/${b.id}.new.json`], how);
     assert.equal(secret!.files.size, 0, how);
   }
 });

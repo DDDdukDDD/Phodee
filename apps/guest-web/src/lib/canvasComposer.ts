@@ -4,6 +4,8 @@ import { coloursOf, type CardFont, type CloudTemplate, type PhotoSlot, type Word
 // From source, because the website is built without building the shared package first.
 import { DEFAULT_CROP, placePhoto, type SlotAdjustment } from "../../../../packages/shared/src/crop";
 import { smoothSkin } from "../../../../packages/shared/src/skin";
+import { loadLut, tableOf } from "./darkroom";
+import { type Edit, isPlain, paint, sharpen, type Table } from "./develop";
 import { applyMatrix, toneMatrix, type CloudPhotoFilter, type CloudPhotoLab } from "./tone";
 
 export type { CloudPhotoFilter, CloudPhotoLab };
@@ -68,7 +70,7 @@ async function decodeToCanvasBitmap(file: Blob): Promise<{
   };
 }
 
-function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
+export function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error("สร้างไฟล์ JPEG ไม่สำเร็จ"))),
@@ -79,7 +81,8 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality: number): Promise<B
 }
 
 // Client-side resize: 2400px q88 (~400 KB) + 480px q80 thumb (~25 KB)
-export async function resizeImageForCloud(file: File, maxEdge = 2400, quality = 0.88): Promise<ResizedUpload> {
+// "also" may take the full picture for more work before it is let go.
+export async function resizeImageForCloud(file: File, maxEdge = 2400, quality = 0.88, also?: (full: HTMLCanvasElement) => Promise<void>): Promise<ResizedUpload> {
   const decoded = await decodeToCanvasBitmap(file);
   try {
     const scale = Math.min(1, maxEdge / Math.max(decoded.width, decoded.height));
@@ -103,6 +106,7 @@ export async function resizeImageForCloud(file: File, maxEdge = 2400, quality = 
     const tctx = thumbCanvas.getContext("2d")!;
     tctx.drawImage(fullCanvas, 0, 0, tw, th);
     const thumbBlob = await canvasToJpegBlob(thumbCanvas, 0.8);
+    await also?.(fullCanvas);
 
     return {
       fullBlob,
@@ -145,6 +149,32 @@ function newCanvas(width: number, height: number) {
   return { canvas, ctx: canvas.getContext("2d", { willReadFrequently: true })! };
 }
 
+/** Fine settings of a card, with their colour table worked out. */
+type Fine = { table: Table; sharpen: number };
+async function fineOf({ fine, filter }: CardInput): Promise<Fine | null> {
+  if (!fine || isPlain(fine)) return null;
+  const e = { ...fine, tone: fine.lut ? "original" : filter };
+  return { table: tableOf(e, await loadLut(e.lut)), sharpen: e.sharpen };
+}
+
+/** A soft light over the photo. `scale`: how large it is beside a full-size card. */
+export function glow(canvas: HTMLCanvasElement, amount: number, scale: number) {
+  if (amount <= 0) return;
+  const { width, height } = canvas;
+  const ctx = canvas.getContext("2d")!;
+  // Shrinking and enlarging is a blur that every browser supports.
+  const radius = Math.max(2, amount / 5) * 1.6 * scale;
+  const small = newCanvas(width / radius, height / radius);
+  small.ctx.imageSmoothingQuality = "high";
+  small.ctx.drawImage(canvas, 0, 0, small.canvas.width, small.canvas.height);
+  ctx.save();
+  ctx.globalAlpha = Math.min(0.45, (amount / 100) * 0.55);
+  ctx.globalCompositeOperation = "screen";
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(small.canvas, 0, 0, width, height);
+  ctx.restore();
+}
+
 function drawSlotPhoto(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -153,7 +183,8 @@ function drawSlotPhoto(
   matteBg: string,
   filter: CloudPhotoFilter,
   lab: CloudPhotoLab,
-  glowScale = 1
+  glowScale = 1,
+  fine: Fine | null = null
 ) {
   ctx.fillStyle = matteBg;
   ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
@@ -167,25 +198,19 @@ function drawSlotPhoto(
   const { width, height } = photo.canvas;
   photo.ctx.drawImage(img, Math.min(0, place.x), Math.min(0, place.y), place.width, place.height);
 
-  const matrix = toneMatrix(filter, lab);
-  if (matrix || lab.skin > 0) {
+  const matrix = fine ? null : toneMatrix(filter, lab);
+  if (fine || matrix || lab.skin > 0) {
     const data = photo.ctx.getImageData(0, 0, width, height);
     smoothSkin(data.data, width, height, lab.skin);
     if (matrix) applyMatrix(data.data, matrix);
+    if (fine) {
+      paint(data.data, fine.table);
+      sharpen(data.data, width, height, fine.sharpen * Math.min(1, glowScale));
+    }
     photo.ctx.putImageData(data, 0, 0);
   }
 
-  if (lab.softGlow > 0) {
-    // Shrinking and enlarging is a blur that every browser supports.
-    const radius = Math.max(2, lab.softGlow / 5) * 1.6 * glowScale;
-    const small = newCanvas(width / radius, height / radius);
-    small.ctx.imageSmoothingQuality = "high";
-    small.ctx.drawImage(photo.canvas, 0, 0, small.canvas.width, small.canvas.height);
-    photo.ctx.globalAlpha = Math.min(0.45, (lab.softGlow / 100) * 0.55);
-    photo.ctx.globalCompositeOperation = "screen";
-    photo.ctx.imageSmoothingQuality = "high";
-    photo.ctx.drawImage(small.canvas, 0, 0, width, height);
-  }
+  glow(photo.canvas, lab.softGlow, glowScale);
 
   ctx.drawImage(photo.canvas, rect.x + (rect.width - width) / 2, rect.y + (rect.height - height) / 2);
 }
@@ -198,6 +223,8 @@ export interface CardInput {
   crops?: Array<SlotAdjustment | undefined>;
   filter: CloudPhotoFilter;
   photoLab: CloudPhotoLab;
+  /** Light, colour and sharpness set by hand, on top of the tone. */
+  fine?: Edit | null;
   branding: CloudBranding;
   /** Background colour chosen for the card. Without it the frame keeps its own. */
   paper?: string;
@@ -268,12 +295,12 @@ function stampSample(...canvases: HTMLCanvasElement[]) {
 /** The whole photo in its own shape. Colour and zoom still apply; nothing is written on it. */
 async function drawPlain(params: CardInput, maxEdge = Infinity): Promise<{ print: HTMLCanvasElement; strip: HTMLCanvasElement }> {
   const { template, photoUrls, crops = [], filter, photoLab } = params;
-  const img = await loadImageUrl(photoUrls[0]);
+  const [img, fine] = await Promise.all([loadImageUrl(photoUrls[0]), fineOf(params)]);
   const at = { ...(crops[0] || DEFAULT_CROP), fit: "cover" as const };
   const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight));
   const strip = newCanvas(img.naturalWidth * scale, img.naturalHeight * scale);
   const { width, height } = strip.canvas;
-  drawSlotPhoto(strip.ctx, img, { x: 0, y: 0, width, height }, at, "#FFFFFF", filter, photoLab, Math.min(width, height) / 1000);
+  drawSlotPhoto(strip.ctx, img, { x: 0, y: 0, width, height }, at, "#FFFFFF", filter, photoLab, Math.min(width, height) / 1000, fine);
   if (maxEdge < Infinity) return { print: strip.canvas, strip: strip.canvas };
 
   // Borderless paper is 6×4, so other shapes lose a little at the edges in print only.
@@ -359,8 +386,9 @@ async function drawOne(params: CardInput, scale = 1): Promise<HTMLCanvasElement>
   const { width, height } = t;
   const { canvas, ctx } = newCanvas(width * scale, height * scale);
   ctx.imageSmoothingQuality = "high";
+  const fine = await fineOf(params);
   if (t.plain) {
-    drawSlotPhoto(ctx, await loadImageUrl(photoUrls[0]), { x: 0, y: 0, width: canvas.width, height: canvas.height }, crops[0] || DEFAULT_CROP, "#FFFFFF", filter, photoLab, scale);
+    drawSlotPhoto(ctx, await loadImageUrl(photoUrls[0]), { x: 0, y: 0, width: canvas.width, height: canvas.height }, crops[0] || DEFAULT_CROP, "#FFFFFF", filter, photoLab, scale, fine);
     return canvas;
   }
   const { paper, ink } = coloursOf(t, isColour(params.paper) ? params.paper : "", isColour(branding.accent) ? branding.accent : "");
@@ -387,7 +415,7 @@ async function drawOne(params: CardInput, scale = 1): Promise<HTMLCanvasElement>
     // Drawn on its own first, so a tilted or arched photo keeps its colours and crop.
     const one = newCanvas(w, h);
     const at = { ...(crops[i % photoUrls.length] || DEFAULT_CROP), fit };
-    drawSlotPhoto(one.ctx, photos[i]!, { x: 0, y: 0, width: one.canvas.width, height: one.canvas.height }, at, paper, filter, photoLab, scale);
+    drawSlotPhoto(one.ctx, photos[i]!, { x: 0, y: 0, width: one.canvas.width, height: one.canvas.height }, at, paper, filter, photoLab, scale, fine);
     ctx.save();
     ctx.translate(slot.x * scale + w / 2, slot.y * scale + h / 2);
     if (slot.turn) ctx.rotate((slot.turn * Math.PI) / 180);

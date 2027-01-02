@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LUT_BYTES, PLAIN } from "../src/lib/develop.ts";
 import { groupPhotos } from "../src/studio/groups.ts";
 import { localCloud, photoForm, stripForm } from "./cloud-env.ts";
 
@@ -161,4 +162,22 @@ test("the owner deletes a card: its link closes, its print is cancelled, the pho
   assert.equal((await cloud.call("GET", `/public/photo/${a.uuid}`)).status, 410);
   assert.equal((await cloud.call("GET", `/public/photo/${b.uuid}`)).status, 200);
   assert.equal((await own("GET", `${base}/photos`)).data.photos.length, 1);
+});
+
+test("fine settings of the cards are kept clean with the event, and a look file they use is not deleted", async () => {
+  const cloud = localCloud();
+  const own = await cloud.signUp("a@x.co");
+  const fd = new FormData();
+  fd.append("name", "ฟิล์มของฉัน");
+  fd.append("table", new Blob([new Uint8Array(LUT_BYTES)]), "t.bin");
+  const lut = (await own("POST", "/luts", fd)).data.lut.id;
+  const path = `/events/${own.event.id}/style`;
+  const kept = async () => (await own("GET", "/events")).data.events[0].cardStyle;
+  const look = { templateId: "film-4", tone: "original", words: {}, fine: { lut, exposure: 50, angle: 9, evil: 1 } };
+  assert.equal((await own("POST", path, look)).status, 200);
+  assert.deepEqual((await kept()).fine, { ...PLAIN, lut, exposure: 2 });
+  assert.equal((await own("DELETE", `/luts/${lut}`)).status, 409);
+  await own("POST", path, { ...look, fine: null });
+  assert.equal((await kept()).fine, undefined);
+  assert.equal((await own("DELETE", `/luts/${lut}`)).status, 200);
 });

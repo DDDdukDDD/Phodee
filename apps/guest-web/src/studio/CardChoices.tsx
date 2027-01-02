@@ -8,7 +8,7 @@ export function CardChoices(props: {
   value: string;
   onChange: (id: string) => void;
   photos: Array<{ src: string; at?: SlotAdjustment; width?: number; height?: number }>;
-  look: Pick<CardInput, "branding" | "fit" | "filter" | "paper">;
+  look: Pick<CardInput, "branding" | "fit" | "filter" | "fine" | "paper">;
   /** Only these designs. */
   only?: (t: CloudTemplate) => boolean;
   /** How finely each is drawn, in page pixels. */

@@ -5,18 +5,10 @@ import type { Photo } from "./api";
 import type { CardStyle, Words } from "./cardStyle";
 import { CardChoices } from "./CardChoices";
 import { Icon } from "./Icon";
-import { PaperDots } from "./QuickStyle";
+import { FineButton, PaperDots, withTone } from "./QuickStyle";
 import { Slider } from "./Slider";
 import { TonePicker } from "./Tools";
 
-const SLIDERS = [
-  ["brightness", "ความสว่าง", 30],
-  ["contrast", "คอนทราสต์", 30],
-  ["warmth", "โทนอุ่น", 30],
-  ["saturation", "ความสดสี", 50],
-  ["softGlow", "ความนุ่ม", 40],
-  ["skin", "ผิวเนียน", 100],
-] as const;
 const AXES = [
   ["zoom", "ซูม", 1, 2.2],
   ["offsetX", "ซ้าย ขวา", -1, 1],
@@ -42,6 +34,7 @@ export function StyleTools(props: {
   examples: Array<{ src: string }>;
   accent?: string;
   logo?: string;
+  onFine: () => void;
   /** Held down: the card shows the photo as it was taken. */
   onCompare: (on: boolean) => void;
   history: { undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean };
@@ -49,7 +42,7 @@ export function StyleTools(props: {
   onDone: () => void;
 }) {
   const { style, onChange, picked, history } = props;
-  const { lab, words, crops } = style;
+  const { words, crops } = style;
   const [tab, setTab] = useState<(typeof TABS)[number][0]>(props.start);
   const [cropping, setCropping] = useState("");
   const template = getCloudTemplate(style.templateId);
@@ -98,34 +91,15 @@ export function StyleTools(props: {
               paper: style.paper,
               fit: style.fit,
               filter: style.tone,
+              fine: style.fine,
               branding: { title: words.title, subtitle: words.subtitle, footerText: words.footer, accent: props.accent, logoUrl: props.logo },
             }}
           />
         )}
         {tab === "tone" && (
           <>
-            <TonePicker photo={(picked[0] || props.sample)?.thumbUrl} value={style.tone} onChange={(tone) => onChange({ tone })} />
-            <details open={SLIDERS.some(([k]) => lab[k]) || undefined}>
-              <summary>
-                <Icon name="plus" />
-                ปรับละเอียด
-              </summary>
-              <div className="s-sliders">
-                {SLIDERS.map(([key, label, max]) => (
-                  <Slider
-                    key={key}
-                    id={`lab-${key}`}
-                    label={label}
-                    min={key === "softGlow" || key === "skin" ? 0 : -max}
-                    max={max}
-                    step={key === "skin" ? 10 : 1}
-                    rest={0}
-                    value={lab[key]}
-                    onChange={(v) => onChange({ lab: { ...lab, [key]: v } })}
-                  />
-                ))}
-              </div>
-            </details>
+            <TonePicker photo={(picked[0] || props.sample)?.thumbUrl} value={style.fine?.lut ? "" : style.tone} onChange={(tone) => onChange(withTone(style, tone))} />
+            <FineButton style={style} onClick={props.onFine} />
             {picked.length > 0 && (
               <button
                 type="button"
